@@ -17,7 +17,10 @@ func open(g, location = "user://mist-v1.cfg"):
 	g.music.volume = clampf(file.get_value("options", "bgm", 1.0), 0, 1)
 	g.sounds.volume = clampf(file.get_value("options", "sfx", 1.0), 0, 1)
 	g.shake_enabled = file.get_value("options", "shake", true)
-	g.fixed_wheel = file.get_value("options", "fixed_wheel", true)
+	var fallback = (
+		g.Wheel.PLAYER if file.get_value("options", "fixed_wheel", true) else g.Wheel.FLOATING
+	)
+	g.wheel_mode = clampi(file.get_value("options", "wheel_mode", fallback), 0, g.Wheel.size() - 1)
 	g.full_effects = file.get_value("options", "effects", true)
 	g.hard = file.get_value("options", "hard", false)
 
@@ -36,7 +39,7 @@ func settings(g):
 		"sfx": g.sounds.volume,
 		"shake": g.shake_enabled,
 		"effects": g.full_effects,
-		"fixed_wheel": g.fixed_wheel,
+		"wheel_mode": g.wheel_mode,
 		"hard": g.hard
 	}
 	for key in value:

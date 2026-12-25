@@ -358,6 +358,20 @@ func arrive_at_fork(g):
 func check_clock_and_slide():
 	var g = preload("res://main.gd").new()
 	g.start_run()
+	var spawn = g.player
+	g.player = Vector2(38, 290)
+	check(
+		g.choice_side() == 1 and g.player_choice_anchor().x >= 230,
+		"Player choices clipped at top left"
+	)
+	g.player.y = 333
+	check(g.choice_side() == 1, "Choice side jittered")
+	g.player = Vector2(940, 665)
+	check(
+		g.choice_side() == -1 and g.player_choice_anchor().x <= 754,
+		"Choices clipped at bottom right"
+	)
+	g.player = spawn
 	check("1阶" in g.aid_preview(2), "Missing initial aid level")
 	g.levels[2] = 1
 	check("2阶" in g.aid_preview(2), "Missing next aid level")
@@ -376,7 +390,7 @@ func check_clock_and_slide():
 	drag.index = 5
 	touch(g, 2, Vector2(240, 420))
 	for origin in [Vector2(785, 655), Vector2(785, 390)]:
-		g.fixed_wheel = origin.y > 600
+		g.wheel_mode = g.Wheel.FIXED if origin.y > 600 else g.Wheel.PLAYER
 		check(
 			(g.quick_box(0).position.x < g.quick_box(1).position.x) == g.fixed_wheel,
 			"Wrong offer layout"
@@ -1223,7 +1237,9 @@ func check_records():
 	key_press(g, KEY_LEFT)
 	g.tap(g.journal.option(1, 0).get_center())
 	g.tap(g.journal.option(2, 1).get_center())
-	check(g.fixed_wheel, "Fixed wheel should be default")
+	check(g.wheel_mode == g.Wheel.PLAYER, "Expected near-player options")
+	g.tap(g.journal.option(4, 1).get_center())
+	check(g.fixed_wheel, "Fixed wheel missing")
 	g.tap(g.journal.option(4, 1).get_center())
 	check(not g.fixed_wheel, "Wheel setting failed")
 	key_press(g, KEY_ESCAPE)
@@ -1288,9 +1304,9 @@ func check_records():
 	g.mode = g.Mode.RESULT
 	g.book.finish(g)
 	g.book = preload("res://chronicle.gd").new()
-	g.fixed_wheel = true
+	g.wheel_mode = g.Wheel.PLAYER
 	g.book.open(g, location)
-	check(not g.fixed_wheel, "Wheel preference lost")
+	check(g.wheel_mode == g.Wheel.FLOATING, "Wheel preference lost")
 	check(
 		g.book.history().size() == 1 and g.book.best(g) > 0 and g.book.seen(14),
 		"History load failed"

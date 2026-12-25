@@ -72,7 +72,12 @@ var aid_feedback := -1
 var aid_time := 0.0
 var skill_flash := 0.0
 var spell_flash := 0.0
-var fixed_wheel := true
+enum Wheel { PLAYER, FIXED, FLOATING }
+var wheel_mode := Wheel.PLAYER
+var choices_below := false
+var fixed_wheel: bool:
+	get:
+		return wheel_mode == Wheel.FIXED
 const WHEEL_CENTER = Vector2(1131, 550)
 var action_started := 0
 var action_offset := Vector2.ZERO
@@ -871,6 +876,9 @@ func _draw():
 			for side in [-1, 1]:
 				diamond(player.x + side * 36, player.y, 4, SKY)
 		MagicFx.draw_graze(self)
+		# The field child draws hostile bullets over these controls.
+		if touch_ui and mode == Mode.PLAY and wheel_mode == Wheel.PLAYER:
+			draw_player_choices()
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * (0.6 if full_effects else 0.23)))
 
@@ -1619,8 +1627,88 @@ func draw_speed_panel():
 	if not fixed_wheel:
 		if slide_box.has_area():
 			trim(slide_box, GOLD)
-		if slow:
+		if slow and wheel_mode == Wheel.FLOATING:
 			draw_action_stick()
+
+
+func player_choice_anchor():
+	# Leave space for the boss HUD above and the enemy marker below.
+	return Vector2(clampf(player.x, 230, 754), player.y)
+
+
+func choice_side():
+	# Keep the current side through small dodges near the switching point.
+	if player.y < 302:
+		choices_below = true
+	elif player.y > 366:
+		choices_below = false
+	return 1 if choices_below else -1
+
+
+func draw_player_choices():
+	var p = player_choice_anchor()
+	var side = choice_side()
+	var showing = stick.concentrated() and action_offset.length() >= DRAG_THRESHOLD
+	var available = not offers.is_empty() and not trial_active
+	if not showing:
+		var text = ""
+		if aid_time > 0.55:
+			text = CARDS[aid_feedback] + " · %d阶" % levels[aid_feedback]
+		elif available and assist_flash > 0.35:
+			text = "上推选援助"
+		if text:
+			var pos = Vector2(clampf(player.x, 116, 868), p.y + side * 93)
+			draw_rect(Rect2(pos - Vector2(87, 15), Vector2(174, 30)), Color(DARK, 0.8))
+			mid(text, pos.x, pos.y + 7, 19, GOLD)
+		return
+	for i in 5:
+		var skill = i == 0
+		if skill or i == 4:
+			var box = TOUCH_SKILL if skill else TOUCH_SPELL
+			var pos = p + Vector2(-168 if skill else 168, side * 99)
+			var selected = slide_box == box
+			var ink = GOLD if selected else SKY
+			draw_circle(pos, 36, Color(DARK, 0.83))
+			draw_arc(pos, 36, 0, TAU, 36, ink, 3 if selected else 1.5, true)
+			var name = "技能" if skill else "符卡"
+			if skill and skill_cd > 0:
+				name = "%.1fs" % skill_cd
+			if not skill and sp < 100:
+				name = "%d%%" % sp
+			mid(name, pos.x, pos.y + 8, 22, ink)
+		elif available:
+			var slot = i - 1
+			var id = offers[slot]
+			var pos = p + Vector2((i - 2) * 96, side * (159 if i == 2 else 133))
+			var selected = slide_slot == slot and slide_id == id
+			var r = Rect2(pos - Vector2(32, 32), Vector2(64, 64))
+			var ink = GOLD if selected else WHITE
+			portrait(ALLY[id], r)
+			draw_rect(r.grow(2), ink, false, 4 if selected else 1)
+			var badge = "%d阶" % (levels[id] + 1)
+			if new_bonds(id):
+				badge += "觉醒"
+			draw_rect(Rect2(pos + Vector2(-44, 34), Vector2(88, 26)), Color(DARK, 0.86))
+			mid(badge, pos.x, pos.y + 54, 20, ink)
+	var headline = ""
+	var detail = ""
+	if available and slide_id >= 0 and offers[slide_slot] == slide_id:
+		headline = CARDS[slide_id] + " · " + aid_preview(slide_id)
+		detail = quick_hint(slide_id)
+	elif slide_box == TOUCH_SKILL:
+		headline = "试炼护盾" if trial_active else SKILL[hero]
+	elif slide_box == TOUCH_SPELL:
+		headline = SPELL[hero]
+	if headline:
+		var pos = p + Vector2(0, side * (239 if available else 119))
+		if side > 0 and available:
+			pos.y += 6
+		draw_rect(
+			Rect2(pos - Vector2(176, 17), Vector2(352, 56 if detail else 34)), Color(DARK, 0.82)
+		)
+		mid(headline, pos.x, pos.y + 7, 21, GOLD, true)
+		if detail:
+			mid(detail, pos.x, pos.y + 30, 19, WHITE)
 
 
 func aid_preview(id):

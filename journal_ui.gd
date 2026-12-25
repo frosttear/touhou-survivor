@@ -47,7 +47,7 @@ func change(g, i, side):
 		3:
 			g.full_effects = not g.full_effects
 		4:
-			g.fixed_wheel = not g.fixed_wheel
+			g.wheel_mode = posmod(g.wheel_mode + (1 if side else -1), g.Wheel.size())
 	g.book.settings(g)
 
 
@@ -132,7 +132,7 @@ func draw(g):
 				"%d%%" % roundi(g.sounds.volume * 100),
 				"开" if g.shake_enabled else "关",
 				"完整" if g.full_effects else "精简",
-				"固定" if g.fixed_wheel else "浮动"
+				["自机附近", "固定", "浮动"][g.wheel_mode]
 			]
 			for i in 5:
 				var y = option(i, 0).get_center().y + 8
@@ -148,7 +148,7 @@ func draw(g):
 				g.mid(choices[i], 795, y, 24, g.WHITE)
 			g.mid(
 				(
-					"固定在右侧栏，或浮动在指尖上方"
+					["推杆时在自机附近显示选项", "轮盘固定在右侧栏", "轮盘跟随指尖上移"][g.wheel_mode]
 					if row == 4
 					else ("按左右键调整，上下键选项" if not g.touch_ui else "点击两侧箭头调整")
 				),
