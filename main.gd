@@ -959,13 +959,22 @@ func wheel_mark(id, r):
 	mid(MARKS[id], pos.x, pos.y + radius * 0.46, int(radius * 1.32), ink, true)
 
 
-func portrait(tex, r):
-	var frame = Color("f4ddb488")
-	if tex is int:
-		frame = HUES[tex]
-		tex = ALLY[tex]
-	canvas.draw_texture_rect(tex, r, false)
-	canvas.draw_rect(r, frame, false, 1)
+# Hero textures have no aid mark. Every aid portrait carries the exact
+# glyph and color used by the corresponding wheel slot.
+func portrait(subject, r):
+	if subject is Texture2D:
+		canvas.draw_texture_rect(subject, r, false)
+		canvas.draw_rect(r, Color("f4ddb488"), false, 1)
+		return
+	var ink = HUES[subject]
+	canvas.draw_texture_rect(ALLY[subject], r, false)
+	canvas.draw_rect(r, ink, false, 1)
+	var radius = clampf(r.size.x * 0.24, 8.5, 26)
+	var center = (r.end - Vector2.ONE * (radius - 2)).round()
+	canvas.draw_circle(center, radius + 1, DARK)
+	canvas.draw_arc(center, radius, 0, TAU, 32, ink, 1.2, true)
+	var size = roundi(radius * 1.52)
+	mid(MARKS[subject], center.x, center.y + roundi(size * 0.36), size, ink, true)
 
 
 func pair_portraits(i, x, y, size):

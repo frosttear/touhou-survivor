@@ -422,7 +422,7 @@ func draw(g):
 				var x = 131 + i % 15 * 72
 				var top = 445 + i / 15 * 73
 				if i < 2 or g.book.seen(i + 8):
-					g.portrait(g.ART[i] if i < 2 else g.ALLY[i - 2], Rect2(x - 22, top, 44, 44))
+					g.portrait(g.ART[i] if i < 2 else i - 2, Rect2(x - 22, top, 44, 44))
 					g.mid(g.HERO[i] if i < 2 else g.ALLIES[i - 2], x, top + 62, 13)
 				else:
 					g.trim(Rect2(x - 22, top, 44, 44), g.RULE)
@@ -461,7 +461,7 @@ func result(g):
 	var id = g.stats.lead(g)
 	g.mid("输出最高的援助" if id >= 0 else "援助消弹", 1154, 311, 17, g.MUTED)
 	if id >= 0:
-		g.portrait(g.ALLY[id], Rect2(1116, 336, 76, 76))
+		g.portrait(id, Rect2(1116, 336, 76, 76))
 		g.mid(g.CARDS[id], 1154, 445, 20, g.HUES[id])
 	else:
 		g.mid("%d 发" % g.contrib[2], 1154, 393, 25, g.SKY)
