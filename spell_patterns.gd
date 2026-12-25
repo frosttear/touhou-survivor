@@ -29,6 +29,15 @@ static func step(g):
 		var p = position(g.phase, at)
 		var turn = -1 if cycle % 2 else 1
 		var a = cycle * PI / 10
+		if g.hard and i in [1, 3]:
+			# Weave paired rays through the negative spaces between lobes.
+			var arms = 5 if g.phase == 2 else 6
+			for j in arms:
+				var ray = a + (j + 0.5) * TAU / arms
+				for side in [-1, 1]:
+					g.field.shard(
+						p, Vector2.from_angle(ray + side * 0.075) * 182, Field.ROSE, turn * 0.18
+					)
 		match g.phase:
 			1:
 				if i == 0:

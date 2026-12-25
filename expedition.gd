@@ -277,7 +277,6 @@ func enter_hall(index):
 	barrier_left = 0
 	hp = mini(5, hp + 2)
 	inv = 2
-	spawn_cd = 0
 	pact_cd = 1.5
 	announce("冰晶回廊  ·  " + PACT_NAMES[pact])
 
@@ -323,12 +322,8 @@ func waves(dt):
 		return
 	hall_time += dt
 	if phase == 3:
-		spawn_cd -= dt
-		if spawn_cd <= 0:
-			summon()
-			summon()
-			spawn_cd = 0.57
 		if hall_time < HALL_SECONDS:
+			director.dispatch(self, hall_time, true)
 			super.waves(dt)
 			return
 		prepare_retreat()

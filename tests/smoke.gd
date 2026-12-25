@@ -887,6 +887,46 @@ func check_awakening(g):
 		check(g.triggers[i] > 0, "No awakening contribution")
 
 
+func check_stage(g):
+	var amounts = []
+	for hard in [false, true]:
+		g.start_run()
+		g.hard = hard
+		for i in [0, 12, 26, 40, 46, 48]:
+			g.director.dispatch(g, i, false)
+			if i == 46:
+				check("精英" in g.banner, "No elite warning")
+		check(
+			g.enemies.filter(func(e): return e.role == g.director.ELITE).size() == 1, "Elite count"
+		)
+		var n = g.enemies.size()
+		g.next_phase()
+		g.phase_time = 1.4
+		g.Patterns.step(g)
+		amounts.append([n, g.field.bullets.size(), g.boss.hp])
+	check(
+		(
+			amounts[1][0] > amounts[0][0]
+			and amounts[1][1] > amounts[0][1]
+			and amounts[1][2] == amounts[0][2]
+		),
+		"Difficulty failed"
+	)
+	g.hard = false
+	g.start_run()
+	g.director.spawn(g, g.director.SNIPER, 0)
+	var sniper = g.enemies[0]
+	g.director.move(g, sniper, 0.5)
+	check(sniper.aim != Vector2.ZERO and not g.field.bullets, "Sniper warning")
+	g.player += Vector2.UP * 100
+	var aim = sniper.aim
+	g.director.move(g, sniper, 0.51)
+	check(
+		g.field.bullets[0].velocity.normalized().is_equal_approx(aim),
+		"Sniper retargeted after warning"
+	)
+
+
 func check_feedback():
 	var g = preload("res://main.gd").new()
 	root.add_child(g)
@@ -929,6 +969,7 @@ func _initialize():
 	check_modes()
 	check_touch()
 	var game = Game.new()
+	check_stage(game)
 	check_awakening(game)
 	check_homing(game)
 	check_queue(game)

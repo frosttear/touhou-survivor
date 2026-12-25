@@ -118,7 +118,8 @@ var offers := []
 var upgrades := 0
 var combos := 0
 var attack_cd := 0.0
-var spawn_cd := 0.0
+var director = preload("res://stage_director.gd").new()
+var hard := false
 var timers := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var bullet_speed := 1.0
 var freeze := 0.0
@@ -199,7 +200,7 @@ func start_run():
 	upgrades = 0
 	combos = 0
 	attack_cd = 0
-	spawn_cd = 0
+	director.section = -1
 	enemies.clear()
 	shots.clear()
 	effects.clear()
@@ -308,6 +309,9 @@ func damage(e, amount, source = -1):
 	if e.hp <= 0 and not e.big:
 		cue("breaks", 0.95 + (kills % 4) * 0.04)
 		kills += 1
+		if e.get("role", -1) == director.ELITE:
+			hp = mini(5, hp + 2)
+			announce("精英击破  ·  恢复两点生命")
 		sp = minf(100, sp + 1.2)
 		effect(e.p, e.p, Color("ffd689"), 28)
 		if kills % 6 == 0:
@@ -466,22 +470,7 @@ func practice_waves(dt):
 
 
 func summon():
-	var angle = randf() * TAU
-	var p = Vector2(492, 360) + Vector2(cos(angle) * 477, sin(angle) * 346)
-	if p.distance_to(player) < 185:
-		p = Vector2(984, 720) - p
-	var fairy = randf() < 0.36
-	enemies.append(
-		{
-			p = p,
-			hp = 34 if fairy else 18,
-			blink = 0.0,
-			big = false,
-			r = 16,
-			fairy = fairy,
-			cd = randf_range(0.5, 1.3)
-		}
-	)
+	director.spawn(self, director.FAN, randf() * TAU)
 
 
 func prepare_retreat():
@@ -575,11 +564,7 @@ func waves(dt):
 		if time >= BOSS_AT:
 			next_phase()
 			return
-		spawn_cd -= dt
-		if spawn_cd <= 0:
-			for i in 2 if time > 25 else 1:
-				summon()
-			spawn_cd = maxf(0.5, 0.76 - time * 0.004)
+		director.dispatch(self, time, false)
 	for e in enemies:
 		e.blink -= dt
 		if e.hp <= 0:
@@ -587,13 +572,7 @@ func waves(dt):
 		if e.big:
 			Patterns.step(self)
 		else:
-			e.p = e.p.move_toward(player, dt * (47 if e.fairy else 78))
-			e.cd -= dt
-			if e.fairy and e.cd <= 0:
-				field.fan(
-					e.p, e.p.angle_to_point(player), 5 if int(time) % 2 == 0 else 4, 0.18, 122, true
-				)
-				e.cd = 2.8
+			director.move(self, e, dt)
 		if e.p.distance_to(player) < e.r + 4:
 			hurt()
 		if mode != Mode.PLAY:

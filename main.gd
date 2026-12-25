@@ -3,6 +3,7 @@ extends "res://expedition.gd"
 const Soundtrack = preload("res://soundtrack.gd")
 const MagicFx = preload("res://magic_fx.gd")
 const Intro = preload("res://boss_intro.gd")
+const DIFFICULTY = Rect2(75, 114, 208, 60)
 const PRACTICE = Rect2(75, 614, 382, 72)
 const CAVERN = preload("res://assets/cavern.png")
 
@@ -172,7 +173,9 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 			for i in 2:
 				if hero_box(i).has_point(mouse):
 					hero = i
-			if START.has_point(mouse):
+			if DIFFICULTY.has_point(mouse):
+				hard = not hard
+			elif START.has_point(mouse):
 				start_run()
 			elif PRACTICE.has_point(mouse):
 				start_practice()
@@ -261,6 +264,8 @@ func _input(event):
 			if enter or k in [KEY_Z, KEY_SPACE, KEY_ESCAPE]:
 				advance_dialogue(k == KEY_ESCAPE)
 		Mode.MENU:
+			if k == KEY_N:
+				hard = not hard
 			if k == KEY_T:
 				start_practice()
 			if k in [KEY_LEFT, KEY_A, KEY_1]:
@@ -353,6 +358,7 @@ func _process(dt):
 			hand = (
 				hero_box(0).has_point(mouse)
 				or hero_box(1).has_point(mouse)
+				or DIFFICULTY.has_point(mouse)
 				or PRACTICE.has_point(mouse)
 				or START.has_point(mouse)
 				or GUIDE.has_point(mouse)
@@ -585,7 +591,9 @@ func actor(id, p, w, blink):
 func mob(e, p):
 	if not magic.beams.is_empty():
 		draw_circle(p, 23, Color("091631bb"), true, -1, true)
-	var c = Color("c098ff") if e.fairy else Color("76c1ff")
+	var c = director.COLORS[e.get("role", director.FAN)]
+	if "role" in e and mode != Mode.RETREAT:
+		director.warning(self, e, p)
 	for j in [-1, 1]:
 		var v = Vector2(j * 17, sin(time * 13 + p.x * 0.01) * 6 - 5)
 		draw_circle(p + v, 8, Color(c, 0.6))
@@ -601,6 +609,9 @@ func mob(e, p):
 
 func menu():
 	music_button(MENU_MUSIC)
+	button(DIFFICULTY, ("困难" if hard else "普通") + ("   切换" if touch_ui else "   [ N ]"), false)
+	if hard:
+		label("交错增援  ·  符卡追加对射", 76, 208, 18, GOLD)
 	yin(Vector2(92, 438), 18, GOLD)
 	label("第 一 幕    /    M I S T Y   L A K E", 128, 445, 17, GOLD)
 	line(404, 438, 500, 438, GOLD)
@@ -637,7 +648,7 @@ func menu():
 			diamond(x, 399, 13, DARK)
 			line(x - 6, 399, x - 1, 404, GOLD, 2)
 			line(x - 1, 404, x + 6, 394, GOLD, 2)
-	button(START, "出 发    ›")
+	button(START, "困难  ·  出发    ›" if hard else "普通  ·  出发    ›")
 	mid(
 		"触控说明" if touch_ui else "操作说明   [ H ]",
 		909,
