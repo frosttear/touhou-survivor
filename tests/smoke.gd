@@ -1595,11 +1595,20 @@ func check_weapons():
 	for offset in [Vector2(0, -120), Vector2(34, -260), Vector2(50, -360), Vector2(100, -120)]:
 		g.enemies.append({p = g.player + offset, hp = 100, r = 16, big = false})
 	g.volley(g.enemies[0])
-	check(g.enemies.map(func(e): return e.hp) == [66, 66, 66, 100], "Pulse failed to align")
+	check(g.enemies.map(func(e): return e.hp) == [66, 100, 100, 100], "Pulse auto-aimed")
+	g.player.x += 40
+	g.enemies.append({p = g.player + Vector2.DOWN * 45, hp = 100, r = 16, big = false})
+	g.volley(g.nearest(g.player))
+	check(
+		g.enemies.map(func(e): return e.hp) == [66, 66, 66, 100, 100],
+		"Pulse failed to follow horizontal movement"
+	)
+	g.player.x -= 40
 	g.levels[4] = 1
 	g.volley(g.enemies[0])
 	check(
-		g.enemies.map(func(e): return e.hp) == [32, 32, 32, 90] and g.contrib[4] == 10, "Doll cross"
+		g.enemies.map(func(e): return e.hp) == [32, 66, 66, 90, 100] and g.contrib[4] == 10,
+		"Doll cross"
 	)
 	for level in [1, 2]:
 		g.start_run()
@@ -1616,7 +1625,7 @@ func check_weapons():
 	g.start_run()
 	for i in range(6, 0, -1):
 		g.enemies.append({p = g.player + Vector2.UP * 60 * i, hp = 100, r = 16, big = false})
-	g.pulse(g.enemies.back())
+	g.pulse()
 	check(g.enemies.map(func(e): return e.hp) == [100, 66, 66, 66, 66, 66], "Nearest five only")
 	g.field.free()
 	g.free()

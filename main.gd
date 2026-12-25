@@ -1006,7 +1006,7 @@ func menu():
 		portrait(ART[i], Rect2(r.position + Vector2(6, 6), Vector2(241, 241)))
 		line(r.position.x + 6, 399, r.end.x - 6, 399, c, 2)
 		mid(HERO[i], x, 446, 29, WHITE, true)
-		mid(["追踪灵符 · 判定点更小", "预判星弹 · 低速贯穿激光"][i], x, 481, 17, c)
+		mid(["追踪灵符 · 判定点更小", "预判星弹 · 低速向上贯穿"][i], x, 481, 17, c)
 		if not selected:
 			draw_rect(r, Color("08112b32"))
 		trim(r, GOLD if selected else (WHITE if r.has_point(mouse) else RULE))

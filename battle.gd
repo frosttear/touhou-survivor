@@ -687,38 +687,21 @@ func doll_cross(origin, axis, victims):
 			damage(e, 10 if levels[4] == 1 else 16, 4)
 
 
-func pulse(target):
-	var axis = player.direction_to(target.p)
-	if axis == Vector2.ZERO:
-		axis = Vector2.UP
-	var spread = asin(minf(0.32, (target.r + 5.0) / maxf(1, player.distance_to(target.p))))
+func pulse():
 	var hits = []
-	var best = axis
-	# Centre first, then sample inside the nearest enemy's silhouette.
-	for i in [0, -1, 1, -2, 2, -3, 3, -4, 4]:
-		var ray = axis.rotated(spread * i / 4.0)
-		var row = []
-		for e in enemies:
-			var offset = e.p - player
-			if e.hp > 0 and offset.dot(ray) >= 0 and absf(offset.cross(ray)) <= e.r + 6:
-				row.append(e)
-		if row.size() > hits.size():
-			hits = row
-			best = ray
-		if hits.size() >= mini(5, enemies.size()):
-			break
-	hits.sort_custom(
-		func(a, b): return player.distance_squared_to(a.p) < player.distance_squared_to(b.p)
-	)
+	for e in enemies:
+		if e.hp > 0 and e.p.y <= player.y and absf(e.p.x - player.x) <= e.r + 6:
+			hits.append(e)
+	hits.sort_custom(func(a, b): return a.p.y > b.p.y)
 	hits.resize(mini(5, hits.size()))
-	var reach = 1300 if hits.size() < 5 else (hits.back().p - player).dot(best)
-	effect(player, player + best * reach, Color("ffbe46"), 11, 0.115)
+	var end_y = AREA.position.y if hits.size() < 5 else hits.back().p.y
+	effect(player, Vector2(player.x, end_y), Color("ffbe46"), 11, 0.115)
 	for e in hits:
 		damage(e, 34)
 		effect(e.p, e.p, Color("ffda75"), 20, 0.13)
 	var victims = hits.duplicate()
 	for e in hits:
-		doll_cross(e.p, best, victims)
+		doll_cross(e.p, Vector2.UP, victims)
 	if hits.size() >= 2:
 		cue("pierce", 1.0 + hits.size() * 0.05)
 	if hits.size() >= 3:
@@ -781,7 +764,7 @@ func volley(target):
 		shoot(player + normal * 11, target, hero, 0.0, 12, true)
 		shoot(player - normal * 11, target, hero, 0.0, 11, true)
 	else:
-		pulse(target)
+		pulse()
 
 
 func ignite(pos, link = -1):
