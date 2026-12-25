@@ -9,7 +9,72 @@ func check(condition, message):
 		failures += 1
 
 
+func check_homing(g):
+	for kind in [0, 2]:
+		g.start_run()
+		var target = {p = Vector2(291, 0), hp = 5}
+		g.shoot(Vector2.ZERO, target, kind)
+		var far = g.shots.back()
+		target.p = Vector2(100, 60)
+		g.steer(far, 0.2)
+		check(far.lock == null and far.v.y == 0, "Distant shot acquired a lock")
+		target.p = Vector2(290, 0)
+		g.shoot(Vector2.ZERO, target, kind)
+		var close = g.shots.back()
+		target.p = Vector2(140, 120)
+		g.steer(close, 0.06)
+		check(close.v.y == 0, "Launch inertia broken")
+		g.steer(close, 0.02)
+		check(is_equal_approx(close.v.angle(), g.TURN_RATE * 0.02), "Steering exceeded limit")
+		target.p = Vector2(10, 180)
+		g.steer(close, 0.1)
+		check(close.lock == null, "Shot turned outside initial cone")
+		target.p = Vector2(150, 0)
+		g.shoot(Vector2.ZERO, target, kind)
+		var lost = g.shots.back()
+		target.hp = 0
+		g.enemies = [{p = Vector2(-10, 10), hp = 3}]
+		g.steer(lost, 0.2)
+		check(lost.lock == null and lost.v.y == 0, "Reacquired a target after kill")
+		target.hp = 1
+		g.shoot(Vector2.ZERO, target, kind)
+		var escaping = g.shots.back()
+		target.p = Vector2(300, 0)
+		g.steer(escaping, 0.1)
+		check(escaping.lock == null, "Kept tracking outside range")
+
+
+func check_queue(g):
+	g.start_run()
+	g.kills = 5
+	g.step(1.0 / 60, Vector2.ZERO, false)
+	var saved = g.offers.duplicate()
+	g.kills = 125
+	g.step(1.0 / 60, Vector2.ZERO, false)
+	check(
+		g.mode == g.Mode.PLAY and g.pending() == 5 and saved == g.offers,
+		"Queue interrupted combat or rerolled"
+	)
+	g.next_phase()
+	check(g.offers == saved and g.pending() == 5, "Lost choices at boss")
+	g.mode = g.Mode.CHOICE
+	for i in 5:
+		check(g.offers.size() == 3 and g.mode == g.Mode.CHOICE, "Missing queued draft")
+		g.pick(0)
+	check(g.mode == g.Mode.PLAY and g.offers.is_empty() and g.upgrades == 5, "Final pick failed")
+	g.rate(20, "test")
+	check(g.grade() == 1 and g.rank_flash > 0 and g.rank_trigger == "test", "Missing rank feedback")
+	g.inv = 0
+	g.hurt()
+	check(g.grade() == 0 and g.rank_flash == 0 and g.peak == 1, "Rank loss feedback")
+
+
 func _initialize():
+	var game = Game.new()
+	check_homing(game)
+	check_queue(game)
+	game.field.free()
+	game.free()
 	for hero in 2:
 		for move in [false, true]:
 			seed(23)
@@ -19,7 +84,7 @@ func _initialize():
 			for frame in 60 * 160:
 				if g.mode == g.Mode.RESULT:
 					break
-				if g.mode == g.Mode.CHOICE:
+				if not g.offers.is_empty():
 					check(g.offers.size() == 3, "Missing upgrade options")
 					for id in g.offers:
 						check(g.levels[id] < 2 and g.offers.count(id) == 1, "Invalid upgrade")
@@ -27,6 +92,9 @@ func _initialize():
 				var direction = Vector2.ZERO
 				if move:
 					direction = Vector2.from_angle(g.time * 1.7)
+					# Move into homing range against the boss instead of circling at long range.
+					if g.hero == 0 and g.boss and g.player.distance_to(g.boss.p) > 255:
+						direction = g.player.direction_to(g.boss.p)
 					if g.sp >= 100:
 						g.spell()
 					if g.skill_cd <= 0:

@@ -29,6 +29,8 @@ const GUIDE = Rect2(810, 622, 198, 40)
 const BACK = Rect2(493, 570, 294, 54)
 const AGAIN = Rect2(648, 567, 233, 55)
 const HOME = Rect2(399, 567, 233, 55)
+const DETAIL = Rect2(997, 466, 264, 42)
+const GRADE_COLORS = [MUTED, SKY, Color("cfa7ff"), GOLD, ROSE, Color("fff4bd")]
 const PAUSE = Rect2(1197, 38, 44, 40)
 const CENTER = HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT = HORIZONTAL_ALIGNMENT_RIGHT
@@ -53,6 +55,17 @@ func hero_box(i):
 
 func choice_box(i):
 	return Rect2(164 + i * 324, 168, 304, 393)
+
+
+func quick_box(i):
+	return Rect2(998, 510 + 59 * i, 264, 54)
+
+
+func read_offers():
+	if offers.is_empty():
+		return
+	card_select = 0
+	mode = Mode.CHOICE
 
 
 func _notification(what):
@@ -84,6 +97,14 @@ func _input(event):
 			Mode.PLAY:
 				if PAUSE.has_point(mouse):
 					mode = Mode.PAUSE
+				elif not offers.is_empty():
+					if DETAIL.has_point(mouse):
+						read_offers()
+					else:
+						for i in 3:
+							if quick_box(i).has_point(mouse):
+								pick(i)
+								break
 			Mode.CHOICE:
 				for i in 3:
 					if choice_box(i).has_point(mouse):
@@ -114,6 +135,10 @@ func _input(event):
 			if enter or k in [KEY_ESCAPE, KEY_H]:
 				mode = Mode.MENU
 		Mode.PLAY:
+			if k == KEY_Q:
+				read_offers()
+			if k in [KEY_1, KEY_2, KEY_3]:
+				pick(k - KEY_1)
 			if k in [KEY_P, KEY_ESCAPE]:
 				mode = Mode.PAUSE
 			if k == KEY_SPACE:
@@ -126,6 +151,8 @@ func _input(event):
 			if k == KEY_Q:
 				mode = Mode.MENU
 		Mode.CHOICE:
+			if k in [KEY_Q, KEY_ESCAPE]:
+				mode = Mode.PLAY
 			if k in [KEY_LEFT, KEY_A]:
 				card_select = (card_select + 2) % 3
 			if k in [KEY_RIGHT, KEY_D]:
@@ -150,8 +177,6 @@ func _physics_process(dt):
 		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))
 	)
 	step(dt, axis, Input.is_key_pressed(KEY_SHIFT))
-	if mode == Mode.CHOICE:
-		card_select = 0
 
 
 func _process(dt):
@@ -168,6 +193,10 @@ func _process(dt):
 			)
 		Mode.PLAY:
 			hand = PAUSE.has_point(mouse)
+			if not offers.is_empty():
+				hand = hand or DETAIL.has_point(mouse)
+				for i in 3:
+					hand = hand or quick_box(i).has_point(mouse)
 		Mode.CHOICE:
 			for i in 3:
 				hand = hand or choice_box(i).has_point(mouse)
@@ -262,6 +291,8 @@ func _draw():
 			menu()
 	else:
 		draw_rect(FULL, Color("050c24a8"))
+		# Draw before actors and hostile bullets so the badge cannot hide a threat.
+		rank_badge()
 		for pool in pools:
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
 			sigil(pool.p, pool.r, HUES[1])
@@ -419,7 +450,7 @@ func guide_screen():
 		"低速移动，红点是受击判定中心",
 		["博丽结界，消除附近弹幕并短暂无敌", "星光炮，向最近的敌人发射贯穿激光"][hero],
 		"灵力满时释放符卡，清屏并攻击全场",
-		"升级时选择一项援助，也可点击卡面",
+		"战斗中快选援助，按 Q 暂停查看或收起",
 		"暂停或继续"
 	]
 	for i in keys.size():
@@ -447,6 +478,54 @@ func progress(x, y, w):
 	bar(x, y + 12, w, 4, 1 if done else float(kills - prev) / (LIMITS[upgrades] - prev), GOLD)
 
 
+func rank_badge():
+	if player.x < 306 and player.y < 205:
+		return
+	var g = grade()
+	var ink = GRADE_COLORS[g]
+	var p = Vector2(89, 91)
+	var pulse = clampf((rank_flash - 0.9) / 0.45, 0, 1)
+	var r = 40 + pulse * 9
+	draw_circle(p, r + 4, Color("081630d7"), true, -1, true)
+	draw_arc(p, r, 0, TAU, 56, Color(ink, 0.42), 1.5, true)
+	var progress_value = 1.0 if g == 5 else fmod(style, 20) / 20
+	if progress_value > 0:
+		draw_arc(p, r, -PI / 2, TAU * progress_value - PI / 2, 64, ink, 3.5, true)
+	for i in 4:
+		var tip = p + Vector2.from_angle(PI / 2 * i + time * 0.34) * (r + 6)
+		diamond(tip.x, tip.y, 3 + pulse * 3, ink)
+	mid(RANKS[g], p.x, p.y + 14, (32 if g == 5 else 42) + int(pulse * 10), ink, true)
+	if rank_flash > 0:
+		var t = 1.35 - rank_flash
+		draw_arc(
+			p, r + 5 + 28 * minf(1, t * 2), 0, TAU, 64, Color(ink, maxf(0, 1 - t * 2)), 2.5, true
+		)
+		label("评价提升", 149, 87, 21, ink, -1, 0, true)
+		label(rank_trigger, 149, 114, 16)
+	elif reason_t > 0:
+		label(reason, 144, 88, 17, ROSE if rank_delta < 0 else WHITE)
+		if rank_delta:
+			label("%+d" % rank_delta, 144, 113, 19, ROSE if rank_delta < 0 else ink)
+
+
+func quick_offers():
+	var highlight = 0.25 + 0.25 * sin(clock * 7) if assist_flash > 0 else 0.12
+	hud.draw_rect(DETAIL, Color(GOLD, 0.25 if DETAIL.has_point(mouse) else highlight))
+	label("待选援助  × %d" % pending(), 1007, 493, 17, GOLD)
+	label("[Q] 暂停细看", 1146, 493, 16)
+	for i in 3:
+		var r = quick_box(i)
+		var y = r.position.y
+		var id = offers[i]
+		var c = HUES[id]
+		hud.draw_rect(r, Color(c, 0.27 if r.has_point(mouse) else 0.09))
+		line(r.position.x, y, r.position.x, r.end.y, c, 2)
+		portrait(ALLY[id], Rect2(1006, y + 6, 42, 42))
+		label("[%d]  %s" % ([i + 1, CARDS[id]]), 1058, y + 21, 17, c)
+		label("强化" if levels[id] else "新", 1217, y + 21, 14, GOLD)
+		label(HELP[id][levels[id]], 1058, y + 44, 14, WHITE)
+
+
 func status():
 	hud.draw_circle(player, 8, Color("130e28"))
 	hud.draw_circle(player, 6, WHITE)
@@ -472,30 +551,31 @@ func status():
 	label("%.1f s" % skill_cd if skill_cd > 0 else "就绪", 1151, 286, 16, GOLD, 100, RIGHT)
 	line(1006, 307, 1254, 307)
 	var g = grade()
-	var c = [MUTED, SKY, HUES[0], GOLD, ROSE, WHITE][g]
-	if rank_flash > 0:
-		hud.draw_arc(
-			Vector2(1069, 365), 48 - 20 * rank_flash, 0, TAU, 48, Color(c, rank_flash), 2, true
-		)
-	mid(RANKS[g], 1069, 383, 46 + int(12 * maxf(0, rank_flash)), c, true)
-	label("战斗评价", 1144, 350, 18, WHITE)
-	label(reason if reason_t > 0 else "最高  " + RANKS[peak], 1144, 383, 15, c)
+	var c = GRADE_COLORS[g]
+	mid(RANKS[g], 1066, 380, 48, c, true)
+	label("战斗评价", 1138, 341, 17, MUTED)
+	label(reason if reason_t > 0 else "最高  " + RANKS[peak], 1138, 370, 16, c)
+	var next = "最高档" if g == 5 else "距 %s 还差 %d" % [RANKS[g + 1], 20 - int(style) % 20]
+	label(next, 1138, 394, 14, MUTED)
 	bar(1006, 405, 246, 5, 1 if g == 5 else fmod(style, 20) / 20, c)
 	label("击破  %d" % kills, 1006, 444, 17)
 	label("擦弹  %d" % grazes, 1138, 444, 17, SKY if graze_cd > 0 else WHITE)
 	for i in 3 if levels[3] == 2 else 5:
 		diamond(1143 + i * 16, 457, 4, SKY if i < stack else RULE)
-	progress(1006, 488, 246)
-	var n = 0
-	for i in levels.size():
-		if levels[i] == 0:
-			continue
-		portrait(ALLY[i], Rect2(1006, 517 + n * 33, 28, 28))
-		label(CARDS[i], 1047, 538 + n * 33, 16, HUES[i])
-		label(["初鸣", "共鸣"][levels[i] - 1], 1212, 538 + n * 33, 15, MUTED)
-		n += 1
-	if not n:
-		label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
+	if not offers.is_empty():
+		quick_offers()
+	else:
+		progress(1006, 488, 246)
+		var n = 0
+		for i in levels.size():
+			if levels[i] == 0:
+				continue
+			portrait(ALLY[i], Rect2(1006, 517 + n * 33, 28, 28))
+			label(CARDS[i], 1047, 538 + n * 33, 16, HUES[i])
+			label(["初鸣", "共鸣"][levels[i] - 1], 1212, 538 + n * 33, 15, MUTED)
+			n += 1
+		if not n:
+			label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
 	if phase and (player.y > 95 or player.x < 206 or player.x > 775):
 		hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
 		portrait(ART[2], Rect2(245, 23, 38, 38))
@@ -513,7 +593,7 @@ func status():
 func choice_screen():
 	hud.draw_rect(FULL, Color("030a20e1"))
 	mid("选择援助", 640, 91, 42, WHITE, true)
-	mid("第 %d 次升级    /    选择一项能力带入本局" % (upgrades + 1), 640, 132, 18, GOLD)
+	mid("战斗已暂停    /    还有 %d 次援助可选" % pending(), 640, 132, 18, GOLD)
 	for i in 3:
 		var id = offers[i]
 		var r = choice_box(i)
@@ -527,7 +607,7 @@ func choice_screen():
 		mid(HELP[id][levels[id]], x, 486, 17, WHITE)
 		mid(HELP[id][2], x, 523, 15, MUTED)
 		mid("[ %d ]" % (i + 1), x, 608, 21, GOLD)
-	mid("点击卡面或按数字键选择", 640, 672, 17, MUTED)
+	mid("数字键或点击选择    /    Q 或 Esc 暂存返回", 640, 672, 17, MUTED)
 
 
 func result_screen():

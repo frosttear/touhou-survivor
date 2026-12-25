@@ -1,6 +1,10 @@
 extends Node2D
 
 const Field = preload("res://addons/danmaku/field.gd")
+const SEEK_RANGE := 290.0
+const SEEK_CONE := 75.0 * PI / 180.0
+const TURN_RATE := 5.2
+const LAUNCH_DELAY := 0.06
 const AREA := Rect2(20, 20, 944, 680)
 const BOSS_AT := 65.0
 const MAX_BOSS := 1560.0
@@ -11,7 +15,7 @@ const HELP = [
 	["每 4 秒在最近的敌人脚下布阵", "火圈伤害翻倍，范围扩大", "与境界之扇联动可额外布阵"],
 	["每 5 秒消除身边的敌弹", "间隔缩至 3 秒，半径增大", "每消除 1 发回复 2 点灵力"],
 	["每 5 次擦弹追加一道斩击", "只需 3 次擦弹，斩击更强", "斩击命中全场敌人"],
-	["随行人偶发射追踪星弹", "召唤第二只随行人偶", "持续追击最近的目标"]
+	["随行人偶发射近距诱导星弹", "召唤第二只随行人偶", "超出诱导距离时直线飞行"]
 ]
 const RANKS = ["C", "B", "A", "S", "SS", "SSS"]
 const HUES = [Color("d5a0ff"), Color("ff966d"), Color("86efff"), Color("95ffcf"), Color("ffda77")]
@@ -39,6 +43,9 @@ var graze_cd := 0.0
 var style := 0.0
 var peak := 0
 var rank_flash := 0.0
+var rank_trigger := ""
+var rank_delta := 0
+var assist_flash := 0.0
 var reason := ""
 var reason_t := 0.0
 var banner := ""
@@ -85,6 +92,10 @@ func start_run():
 	peak = 0
 	reason_t = 0
 	rank_flash = 0
+	rank_trigger = ""
+	rank_delta = 0
+	assist_flash = 0
+	offers.clear()
 	cast_count = 0
 	cleaned = 0
 	levels.fill(0)
@@ -118,17 +129,29 @@ func grade():
 
 func rate(amount, why):
 	var prev = grade()
+	var before = style
 	style = minf(style + amount, 118)
+	rank_delta = int(style - before)
 	if grade() > prev:
-		rank_flash = 0.65
+		rank_flash = 1.35
+		rank_trigger = why
 	peak = maxi(grade(), peak)
 	reason = why
 	reason_t = 1.5
 
 
+func pending() -> int:
+	var earned = upgrades
+	while earned < LIMITS.size() and kills >= LIMITS[earned]:
+		earned += 1
+	return earned - upgrades
+
+
+# Roll only the front of the queue. Reading a card never rerolls it.
 func draft():
-	mode = Mode.CHOICE
-	offers.clear()
+	if not offers.is_empty() or pending() == 0:
+		return
+	assist_flash = 1.5
 	for i in CARDS.size():
 		if levels[i] < 2:
 			offers.append(i)
@@ -137,11 +160,16 @@ func draft():
 
 
 func pick(index):
+	if offers.is_empty() or mode not in [Mode.PLAY, Mode.CHOICE]:
+		return
 	var id = offers[index]
 	levels[id] += 1
 	upgrades += 1
 	timers[id] = 0
-	mode = Mode.PLAY
+	offers.clear()
+	draft()
+	if offers.is_empty():
+		mode = Mode.PLAY
 	announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
 
 
@@ -242,7 +270,9 @@ func hurt():
 	hp -= 1
 	flash = 0.32
 	stack = 0
+	rank_delta = -mini(int(style), 20)
 	style = maxf(0, style - 20)
+	rank_flash = 0
 	reason = "受击"
 	reason_t = 1
 	perfect = false
@@ -362,15 +392,39 @@ func doll(i):
 
 
 func shoot(origin, target, kind):
+	var heading = origin.direction_to(target.p)
+	var guided = kind != 1 and origin.distance_to(target.p) <= SEEK_RANGE
 	shots.append(
 		{
 			p = origin,
-			v = origin.direction_to(target.p) * (820 if kind == 1 else 610),
+			v = heading * (820 if kind == 1 else 610),
+			heading = heading,
+			lock = target if guided else null,
+			age = 0.0,
 			kind = kind,
 			hits = [],
 			life = 1.8
 		}
 	)
+
+
+# A distant launch, a lost target or a missed pass leaves the shot ballistic.
+func steer(s, dt):
+	if not s.lock:
+		return
+	var delta_pos: Vector2 = s.lock.p - s.p
+	var turn = s.v.angle_to(delta_pos)
+	if (
+		s.lock.hp <= 0
+		or delta_pos.length_squared() > SEEK_RANGE * SEEK_RANGE
+		or absf(turn) > SEEK_CONE
+		or absf(s.heading.angle_to(delta_pos)) > SEEK_CONE
+	):
+		s.lock = null
+		return
+	s.age += dt
+	var limit = TURN_RATE * clampf(s.age - LAUNCH_DELAY, 0, dt)
+	s.v = s.v.rotated(clampf(turn, -limit, limit))
 
 
 func ignite(pos):
@@ -419,10 +473,7 @@ func attacks(dt):
 	pools = pools.filter(func(p): return p.t > 0)
 	for s in shots:
 		s.life -= dt
-		if s.kind != 1:
-			var e = nearest(s.p)
-			if e:
-				s.v = s.p.direction_to(e.p) * 610
+		steer(s, dt)
 		s.p += s.v * dt
 		for e in enemies:
 			if e.hp <= 0 or s.p.distance_to(e.p) > e.r + 6 or e in s.hits:
@@ -448,6 +499,7 @@ func step(dt, direction, slow):
 	graze_cd -= dt
 	reason_t -= dt
 	rank_flash -= dt
+	assist_flash -= dt
 	banner_t -= dt
 	flash -= dt
 	for fx in effects:
@@ -477,5 +529,5 @@ func step(dt, direction, slow):
 	enemies = enemies.filter(func(e): return e.hp > 0)
 	if boss and boss.hp <= 0:
 		next_phase()
-	if mode == Mode.PLAY and upgrades < LIMITS.size() and kills >= LIMITS[upgrades]:
+	if mode == Mode.PLAY:
 		draft()

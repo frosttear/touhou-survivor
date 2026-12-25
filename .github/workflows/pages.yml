@@ -1,0 +1,76 @@
+name: Godot Web · GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: 4.6.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v6
+        id: godot
+        with:
+          key: godot-web-linux-x86_64-${{ env.GODOT_VERSION }}-v1
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable/web_nothreads_release.zip
+      - name: Install Godot and the single-threaded Web template
+        if: steps.godot.outputs.cache-hit != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          release="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          editor="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl -fsSL --retry 3 "$release/$editor.zip" -o editor.zip
+          echo "cecd0cb6b55e931318a9d7237dc4197d69ea914966787a454808523626e2789f  editor.zip" | sha256sum --check
+          unzip -q editor.zip "$editor"
+          install -Dm755 "$editor" "$HOME/.local/bin/godot"
+          curl -fsSL --retry 3 "$release/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+          echo "e6d372afd4fdfaae9571eb5e3568afcd96ce6db9a569244034154faf0ac69875  templates.tpz" | sha256sum --check
+          templates="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$templates"
+          unzip -jo templates.tpz templates/web_nothreads_release.zip -d "$templates"
+      - name: Import, test and export
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p build/web
+          touch build/.gdignore
+          godot --headless --import
+          godot --headless --script tests/smoke.gd
+          # Keep the entry URL stable while giving each build its own asset URLs.
+          base="build/web/game-${GITHUB_SHA:0:12}"
+          godot --headless --export-release Web "$base.html"
+          for ext in html js wasm pck; do test -s "$base.$ext"; done
+          mv "$base.html" build/web/index.html
+          echo "$GITHUB_SHA" > build/web/revision.txt
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment
