@@ -300,6 +300,8 @@ func check_pacts(g):
 		arrive_at_fork(g)
 		g.choose_trial(g.Trial.SKIP)
 		check(g.mode == g.Mode.GIFT and not g.reward_available and g.pending() == 6, "Skip bonus")
+		# Use the graze ally so a random opening laser cannot kill the test target.
+		g.offers = [3, 2, 1]
 		g.pick_gift(0)
 		g.pact_choices[0] = id
 		g.enter_hall(0)
@@ -311,8 +313,11 @@ func check_pacts(g):
 		if id == g.Pact.MIST:
 			check(g.field.bullets.size() == 3, "Mist death volley")
 			g.summon()
+			var target = g.enemies.back()
+			target.hp = 100
+			g.attack_cd = 2.0
 			g.attacks(1.6)
-			check(g.pact_uses == 1, "Mist explosion")
+			check(g.pact_uses == 1 and target.hp == 30, "Mist explosion")
 		elif id == g.Pact.NIGHT:
 			g.skill_cd = 0
 			g.activate()
