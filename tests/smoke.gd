@@ -653,8 +653,10 @@ func check_score():
 	var score = preload("res://soundtrack.gd")
 	var patterns = preload("res://spell_patterns.gd")
 	check(score.LAKE.loop and score.SPELL.loop, "Missing music loop")
-	check(absf(score.LAKE.get_length() - 28.8) < 0.001, "Stage loop length")
+	check(absf(score.LAKE.get_length() - 78.0) < 0.001, "Stage loop length")
 	check(absf(score.SPELL.get_length() - 8 * patterns.CYCLE) < 0.001, "Boss loop length")
+	check(is_equal_approx(score.offset(3, 0), 40.0), "Corridor entry")
+	check(is_equal_approx(score.offset(score.TRIAL, 0), 26.0), "Trial entry")
 	check(is_equal_approx(score.offset(1, 0), 0.0), "Wheel entry")
 	check(is_equal_approx(score.offset(2, 0), 16.2), "Flower entry")
 	check(is_equal_approx(score.offset(4, 0), 32.4), "Crystal entry")
@@ -671,6 +673,49 @@ func check_score():
 	check(g.music_enabled and g.mode == g.Mode.PAUSE, "Music pause toggle")
 	key_press(g, KEY_M)
 	check(not g.music_enabled and g.mode == g.Mode.PAUSE, "Music keyboard toggle")
+	var music = score.new()
+	root.add_child(music)
+	g.music_enabled = true
+	g.start_run()
+	music.update(g, 0.2)
+	var lake = music.active
+	var playback = lake.get_stream_playback()
+	for mode in [
+		g.Mode.PAUSE, g.Mode.CHOICE, g.Mode.PLAY, g.Mode.RETREAT, g.Mode.DIALOGUE, g.Mode.DECLARE
+	]:
+		g.mode = mode
+		music.update(g, 1.0)
+		check(
+			lake.playing and lake.volume_linear > 0 and lake.get_stream_playback() == playback,
+			"Interrupted stage music"
+		)
+	g.phase = 1
+	g.mode = g.Mode.PLAY
+	music.update(g, 0.1)
+	var first = music.active
+	check(first.stream == score.SPELL and first.playing and lake.playing, "Missing crossfade")
+	music.update(g, 0.5)
+	check(not lake.playing and first.playing, "Stage music did not fade out")
+	g.mode = g.Mode.PAUSE
+	g.music_enabled = false
+	music.update(g, 0.5)
+	check(first.playing and is_zero_approx(first.volume_linear), "Mute during pause")
+	g.music_enabled = true
+	g.phase = 2
+	g.mode = g.Mode.DECLARE
+	music.update(g, 2.0)
+	check(first.playing and first.volume_linear > 0 and music.current == 1, "Declaration cut music")
+	g.mode = g.Mode.PLAY
+	music.update(g, 0.1)
+	check(music.current == 2 and music.active.playing and first.playing, "Spell handover")
+	for mode in [g.Mode.FORK, g.Mode.GIFT, g.Mode.NOMINATE, g.Mode.CONTRACT]:
+		g.mode = mode
+		music.update(g, 1.0)
+		check(music.active.playing and music.current == 2, "Intermission stopped music")
+	g.mode = g.Mode.MENU
+	music.update(g, 1.0)
+	check(not music.active.playing and not music.outgoing.playing, "Menu kept combat music")
+	music.free()
 	g.hud.free()
 	g.field.free()
 	g.free()
@@ -719,6 +764,7 @@ func check_patterns():
 
 
 func _initialize():
+	await process_frame
 	check_score()
 	check_patterns()
 	check_magic()

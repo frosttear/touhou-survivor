@@ -56,7 +56,7 @@ var resume_mode := Mode.PLAY
 var hud := Node2D.new()
 var canvas: Node2D
 var music_enabled := true
-var music: AudioStreamPlayer
+var music: Soundtrack
 const MENU_MUSIC = Rect2(75, 40, 208, 60)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
