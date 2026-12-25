@@ -3,7 +3,6 @@ extends Node2D
 signal audio_cue(key, pitch)
 var hit_stop := 0.0
 var finish_text := ""
-var finish_left := 0.0
 var shake_enabled := true
 var full_effects := true
 
@@ -64,6 +63,7 @@ enum Mode {
 	CONTRACT,
 	RETREAT,
 	DIALOGUE,
+	FINALE,
 	DECLARE,
 	OPTIONS,
 	ARCHIVE,
@@ -159,7 +159,7 @@ var flash := 0.0
 
 func start_run():
 	hit_stop = 0
-	finish_left = 0
+	finish_text = ""
 	mode = Mode.PLAY
 	choice_origin = Mode.PLAY
 	magic.clear()

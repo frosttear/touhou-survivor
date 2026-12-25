@@ -70,7 +70,7 @@ static func dialogue(v):
 	var h = v.hud
 	var entry = v.lines[v.line_index]
 	var speaking = entry[0]
-	var rival = 2 if v.phase == 1 or v.levels[5] else 3
+	var rival = 2 if v.phase in [1, 2] or v.levels[5] else 3
 	var hero_ink = v.ROSE if v.hero == 0 else v.GOLD
 	var rival_ink = ICE if rival == 2 else VIOLET
 	var accent = hero_ink if speaking == v.hero else rival_ink
@@ -94,7 +94,10 @@ static func dialogue(v):
 		speaking == rival,
 		-1
 	)
-	v.mid("雾之湖    /    月下相逢" if v.phase == 1 else "冰晶回廊    /    回声", 640, 73, 25, v.GOLD, true)
+	var heading = "雾之湖    /    月下相逢" if v.phase == 1 else "冰晶回廊    /    回声"
+	if v.finale:
+		heading = "雾之湖    /    冰释" if v.phase == 2 else "冰晶回廊    /    月归湖心"
+	v.mid(heading, 640, 73, 25, v.GOLD, true)
 	v.button(SKIP, "跳过对话" if v.touch_ui else "跳过  Esc", false)
 	var box = Rect2(75, 473, 1130, 199)
 	h.draw_rect(box, INK)
@@ -106,7 +109,9 @@ static func dialogue(v):
 	v.label(entry[1], 128, 564, 32, v.WHITE, -1, 0, true)
 	v.line(129, 600, 1151, 600, v.RULE)
 	v.label("%02d    /    %02d" % [v.line_index + 1, v.lines.size()], 128, 644, 20, accent)
-	var action = "迎战" if v.line_index + 1 == v.lines.size() else "继续"
+	var action = "继续"
+	if v.line_index + 1 == v.lines.size():
+		action = ("查看加赛" if v.phase == 2 else "查看战绩") if v.finale else "迎战"
 	v.label(("轻触" if v.touch_ui else "点击 / 回车  ") + action, 700, 644, 21, v.WHITE, 412, v.RIGHT)
 	v.diamond(1134, 636 + 3 * sin(v.intro_elapsed * 5), 7, accent)
 

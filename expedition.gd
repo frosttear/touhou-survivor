@@ -1,5 +1,8 @@
 extends "res://battle.gd"
 
+const Finale = preload("res://boss_finale.gd")
+var finale: Finale
+
 const TRIAL_SECONDS := 12.0
 const HALL_SECONDS := 28.0
 const CORE_HP := 2600
@@ -34,6 +37,7 @@ var saved := {}
 
 func start_run():
 	super.start_run()
+	finale = null
 	lake_clear = false
 	trial_active = false
 	trial = Trial.SKIP
@@ -91,14 +95,61 @@ func clear_arena():
 
 
 func next_phase():
-	if boss and phase in SPELL_LIMITS:
-		var captured = perfect
-		finish_text = "撑过时限" if phase in survived_spells else ("完美收取" if captured else "符卡击破")
-		finish_left = 1.25
-		if not phase in survived_spells:
-			cue("clear")
-		if captured:
+	if finale:
+		return
+	if not boss:
+		complete_phase()
+		return
+	finale = Finale.new(self)
+	finish_text = "撑过时限" if finale.timeout else ("完美收取" if perfect else "符卡击破")
+	intro_elapsed = 0
+	mode = Mode.FINALE
+	# Preserve the impact point and a few bullet glints, never live hazards.
+	field.clear()
+	magic.clear()
+	shots.clear()
+	effects.clear()
+	focus = false
+	flash = 0
+	if not finale.timeout:
+		cue("breaks", 0.78)
+
+
+func tick_intro(dt):
+	if mode != Mode.FINALE:
+		super.tick_intro(dt)
+		return
+	var before = intro_elapsed
+	intro_elapsed += dt
+	if before < Finale.BREAK_AT and intro_elapsed >= Finale.BREAK_AT:
+		if not finale.timeout:
+			cue("clear", 0.85 if phase == 4 else 1.0)
+		if perfect:
 			cue("capture")
+	if intro_elapsed < finale.duration:
+		return
+	if finale.short_form:
+		complete_phase()
+	else:
+		mode = Mode.DIALOGUE
+		lines = finale.dialogue(self)
+		line_index = 0
+		intro_elapsed = 0
+
+
+func advance_dialogue(skip = false):
+	if not finale:
+		super.advance_dialogue(skip)
+	elif mode == Mode.DIALOGUE:
+		line_index += 1
+		if skip or line_index >= lines.size():
+			complete_phase()
+
+
+func complete_phase():
+	finale = null
+	lines.clear()
+	intro_elapsed = 0
 	if spell_lab or phase == 4:
 		if perfect:
 			captures += 1

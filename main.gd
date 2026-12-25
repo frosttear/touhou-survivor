@@ -138,7 +138,10 @@ func read_offers():
 
 
 func _notification(what):
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode in [Mode.PLAY, Mode.DECLARE]:
+	if (
+		what == NOTIFICATION_APPLICATION_FOCUS_OUT
+		and mode in [Mode.PLAY, Mode.DECLARE, Mode.FINALE]
+	):
 		pause_game()
 
 
@@ -346,7 +349,7 @@ func _input(event):
 
 
 func _physics_process(dt):
-	if mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE]:
+	if mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
 		tick_intro(dt)
 		return
 	if mode != Mode.PLAY:
@@ -363,7 +366,7 @@ func _physics_process(dt):
 	if stick.finger != -1:
 		axis = stick.axis()
 	step(dt, axis, slow)
-	if intermission() or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE]:
+	if intermission() or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
 		clear_controls()
 		card_select = 0
 
@@ -372,8 +375,11 @@ func _process(dt):
 	book.track(self)
 	book.finish(self)
 	music.update(self, dt)
-	finish_left = maxf(0, finish_left - dt)
 	position = Vector2.ZERO
+	if mode == Mode.FINALE and shake_enabled and not finale.timeout:
+		var age = intro_elapsed - Finale.BREAK_AT
+		if age >= 0 and age < 0.26:
+			position = Vector2(sin(118 * age), sin(159 * age)) * 6 * (1 - age / 0.26)
 	if shake_enabled and flash > 0.08 and mode == Mode.PLAY:
 		position = Vector2(sin(flash * 148), cos(flash * 112)) * flash * 13
 	clock += dt
@@ -382,7 +388,7 @@ func _process(dt):
 	match mode:
 		Mode.DIALOGUE:
 			hand = true
-		Mode.RETREAT, Mode.DECLARE:
+		Mode.RETREAT, Mode.DECLARE, Mode.FINALE:
 			hand = false
 		Mode.MENU:
 			hand = (
@@ -498,6 +504,9 @@ func _draw():
 		)
 	)
 	draw_texture_rect(CAVERN if second else BG, FULL, false)
+	if mode == Mode.FINALE:
+		finale.draw(self)
+		return
 	if (
 		intermission()
 		or mode in [Mode.DIALOGUE, Mode.DECLARE, Mode.ARCHIVE, Mode.TRAINING, Mode.OPTIONS]
@@ -708,7 +717,7 @@ func menu():
 func render_hud():
 	canvas = hud
 	match mode:
-		Mode.MENU:
+		Mode.MENU, Mode.FINALE:
 			return
 		Mode.DIALOGUE, Mode.DECLARE:
 			Intro.render(self)
@@ -743,12 +752,6 @@ func render_hud():
 				pause_offers()
 				music_button(PAUSE_MUSIC)
 				nav("继续战斗")
-
-	if finish_left > 0 and mode in [Mode.DECLARE, Mode.FORK, Mode.RESULT]:
-		var alpha = minf(1, finish_left * 3)
-		var y = 656 + 12 * alpha
-		hud.draw_rect(Rect2(492, y - 34, 296, 49), Color(DARK, alpha))
-		mid(finish_text, 640, y, 25, Color(GOLD, alpha), true)
 
 
 func pause_offers():

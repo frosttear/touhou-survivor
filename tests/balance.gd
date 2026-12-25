@@ -44,7 +44,7 @@ func run(n, hero, difficulty, plan):
 		match g.mode:
 			g.Mode.RESULT:
 				break
-			g.Mode.RETREAT, g.Mode.DECLARE:
+			g.Mode.RETREAT, g.Mode.FINALE, g.Mode.DECLARE:
 				g.tick_intro(1.0 / 60)
 				continue
 			g.Mode.DIALOGUE:

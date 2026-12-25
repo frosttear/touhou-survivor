@@ -225,7 +225,7 @@ func result(g):
 	var highlight = (
 		g.stats.defense if g.stats.best_cancel >= 20 or not g.stats.highlight else g.stats.highlight
 	)
-	if highlight and g.finish_left <= 0:
+	if highlight:
 		g.mid(highlight, 640, 648, 16, g.SKY)
 	var id = g.stats.lead(g)
 	g.mid("输出最高的援助" if id >= 0 else "援助消弹", 1154, 311, 17, g.MUTED)

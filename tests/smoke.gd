@@ -494,7 +494,21 @@ func check_encounters():
 		)
 		g._physics_process(g.DECLARE_TIME)
 		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Declaration did not end")
-		g.next_phase()
+		g.boss.hp = 0
+		var point = g.boss.p
+		g.field.fan(point, 0, 8, 0.2, 130)
+		g._physics_process(0.01)
+		stamp = g.time
+		check(
+			g.mode == g.Mode.FINALE and g.finale.origin == point and g.finale.remnants.size() == 8,
+			"Missing impact snapshot"
+		)
+		key_press(g, KEY_ESCAPE)
+		touch(g, 1, g.Intro.SKIP.get_center())
+		check(
+			g.mode == g.Mode.FINALE and g.field.bullets.is_empty(), "Skipped impact or left hazards"
+		)
+		g._physics_process(g.finale.duration)
 		check(g.mode == g.Mode.DECLARE and g.phase == 2 and g.lines.is_empty(), "Repeated dialogue")
 		var click = InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
@@ -511,7 +525,30 @@ func check_encounters():
 		check(g.cast_count == 0 and g.sp == 100 and g.offers == choices, "Input leaked into combat")
 		g._physics_process(g.DECLARE_TIME - 1.5)
 		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Second declaration did not end")
-		g.next_phase()
+		g.boss.hp = 0
+		g._physics_process(0.01)
+		var end_time = g.time
+		g._physics_process(g.finale.duration)
+		check(
+			(
+				g.mode == g.Mode.DIALOGUE
+				and g.lines[0][0] == 2
+				and g.lines[1][0] == hero
+				and g.phase == 2
+			),
+			"No victory exchange"
+		)
+		key_press(g, KEY_ENTER)
+		g._physics_process(2)
+		check(
+			g.line_index == 1 and g.time == end_time and g.offers == choices,
+			"Dialogue changed battle"
+		)
+		touch(g, 2, Vector2(320, 555))
+		check(
+			g.mode == g.Mode.FORK and g.captures == 2 and g.pending() == 2,
+			"Duplicate reward or missing fork"
+		)
 		g.choose_trial(g.Trial.SKIP)
 		g.pick_gift(0)
 		g.enter_hall(2)
@@ -537,6 +574,18 @@ func check_encounters():
 		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Core declaration did not end")
 		g._physics_process(0.1)
 		check(g.mode == g.Mode.PLAY and g.boss.p.x == 492, "Core moved during opening")
+		g.boss.hp = 0
+		g._physics_process(0.02)
+		g._physics_process(g.finale.duration)
+		check(
+			g.mode == g.Mode.DIALOGUE and g.lines[0][0] == (2 if hero else 3) and not g.won,
+			"Missing last lines"
+		)
+		key_press(g, KEY_ESCAPE)
+		check(
+			g.mode == g.Mode.RESULT and g.captures == 3 and g.won and not g.finale,
+			"No results after core"
+		)
 	g.hud.free()
 	g.field.free()
 	g.free()
@@ -618,6 +667,11 @@ func check_spell_clock():
 			g.hp == 1 and g.field.bullets.is_empty() and stage in g.survived_spells,
 			"Deadline hit player"
 		)
+		check(g.mode == g.Mode.FINALE and g.finale.timeout, "Timeout incorrectly displayed as kill")
+		g.tick_intro(g.finale.duration)
+		if stage != 1:
+			check(g.mode == g.Mode.DIALOGUE, "Missing survival dialogue")
+			g.advance_dialogue(true)
 		check(g.captures == 0 and g.kills == 0, "Survival counted as capture or kill")
 		if stage == 2:
 			check(g.mode == g.Mode.FORK and g.lake_clear and g.pending() == 1, "No clear reward")
@@ -638,6 +692,7 @@ func check_spell_clock():
 	g.phase_time = 29.99
 	g.damage(g.boss, 10000)
 	g.step(1.0 / 60, Vector2.ZERO, false)
+	g.tick_intro(g.finale.duration)
 	check(g.captures == 1 and g.survived_spells.is_empty(), "Pre-deadline capture lost")
 	g.field.free()
 	g.free()
@@ -761,7 +816,13 @@ func check_score():
 	var lake = music.active
 	var playback = lake.get_stream_playback()
 	for mode in [
-		g.Mode.PAUSE, g.Mode.CHOICE, g.Mode.PLAY, g.Mode.RETREAT, g.Mode.DIALOGUE, g.Mode.DECLARE
+		g.Mode.PAUSE,
+		g.Mode.CHOICE,
+		g.Mode.PLAY,
+		g.Mode.RETREAT,
+		g.Mode.DIALOGUE,
+		g.Mode.FINALE,
+		g.Mode.DECLARE
 	]:
 		g.mode = mode
 		music.update(g, 1.0)
@@ -966,6 +1027,7 @@ func check_records():
 	g.phase_time = 3.45
 	g.boss.hp = 0
 	g.step(0.1, Vector2.ZERO, false)
+	g.tick_intro(g.finale.duration)
 	g.book.finish(g)
 	g.book.finish(g)
 	var record = g.book.record(g, 1)
@@ -977,6 +1039,7 @@ func check_records():
 	g.tick_intro(2)
 	g.phase_time = 29.99
 	g.step(0.02, Vector2.ZERO, false)
+	g.tick_intro(g.finale.duration)
 	g.book.finish(g)
 	check(
 		(
@@ -1076,7 +1139,8 @@ func check_feedback():
 	g.start_run()
 	g.next_phase()
 	g.next_phase()
-	check(g.finish_left > 0 and g.sounds.cooldown.has("capture"), "Missing capture feedback")
+	g.tick_intro(g.Finale.BREAK_AT)
+	check(g.mode == g.Mode.FINALE and g.sounds.cooldown.has("capture"), "Missing capture feedback")
 	g.sounds.silence()
 	g.free()
 
@@ -1113,7 +1177,7 @@ func _initialize():
 			for frame in 60 * 160:
 				if g.mode == g.Mode.RESULT:
 					break
-				if g.mode in [g.Mode.RETREAT, g.Mode.DECLARE]:
+				if g.mode in [g.Mode.RETREAT, g.Mode.FINALE, g.Mode.DECLARE]:
 					g.tick_intro(1.0 / 60)
 					continue
 				if g.mode == g.Mode.DIALOGUE:
