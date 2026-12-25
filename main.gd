@@ -67,6 +67,11 @@ const MENU_MUSIC = Rect2(75, 40, 208, 60)
 const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
+var fast_finger := -1
+var fast_origin := Vector2.ZERO
+var fast_drag := false
+var fast_card := -1
+const DRAG_THRESHOLD := 18.0
 var slide_box := Rect2()
 var slide_hold := 0.0
 var slide_used := false
@@ -208,6 +213,7 @@ func quick_hint(id):
 
 func clear_controls(keep_thumb := false):
 	reset_slide()
+	fast_finger = -1
 	stick.clear(keep_thumb)
 	focus = false
 
@@ -353,8 +359,25 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 				pause_game()
 			elif practice and practice_switch().has_point(mouse):
 				switch_counter()
-			elif touch_ui and TOUCH_SLOW.has_point(mouse):
+			elif touch_ui and TOUCH_SLOW.has_point(mouse) and fast_finger == -1:
 				stick.press_slow(pointer)
+			elif touch_ui and not trial_active and offers and TOUCH_DETAIL.has_point(mouse):
+				read_offers()
+			elif (
+				pointer >= 0
+				and mouse.x >= stick.SIDEBAR_X
+				and fast_finger == -1
+				and not stick.concentrated()
+			):
+				# Delay direct taps so starting a swipe on a card doesn't spend it.
+				fast_finger = pointer
+				fast_origin = point
+				fast_drag = false
+				fast_card = -1
+				if offers and not trial_active:
+					for i in 3:
+						if quick_box(i).has_point(point):
+							fast_card = offers[i]
 			elif touch_ui and TOUCH_SKILL.has_point(mouse):
 				activate()
 			elif touch_ui and TOUCH_SPELL.has_point(mouse):
@@ -391,14 +414,36 @@ func _input(event):
 	if event is InputEventScreenTouch:
 		touch_ui = true
 		if not event.pressed or event.canceled:
-			if event.index == stick.slow_finger:
+			if event.index == fast_finger:
+				fast_finger = -1
+				reset_slide()
+				if (
+					not event.canceled
+					and not fast_drag
+					and mode == Mode.PLAY
+					and event.position.distance_to(fast_origin) < DRAG_THRESHOLD
+				):
+					if TOUCH_SKILL.has_point(fast_origin):
+						activate()
+					elif TOUCH_SPELL.has_point(fast_origin):
+						spell()
+					elif fast_card >= 0 and offers and not trial_active:
+						for i in 3:
+							if quick_box(i).has_point(fast_origin) and offers[i] == fast_card:
+								pick(i)
+								break
+			elif event.index == stick.slow_finger:
 				reset_slide()
 			stick.release(event.index)
 		elif mode != Mode.PLAY or not stick.begin(event.index, event.position):
 			tap(event.position, event.index)
 		return
 	if event is InputEventScreenDrag:
-		if mode == Mode.PLAY and event.index == stick.slow_finger:
+		if mode == Mode.PLAY and event.index == fast_finger:
+			if fast_drag or event.position.distance_to(fast_origin) >= DRAG_THRESHOLD:
+				fast_drag = true
+				aim_slide(event.position)
+		elif mode == Mode.PLAY and event.index == stick.slow_finger:
 			aim_slide(event.position)
 		stick.drag(event.index, event.position, mode == Mode.PLAY)
 		return
@@ -499,7 +544,7 @@ func _physics_process(dt):
 	if hit_stop > 0:
 		hit_stop = maxf(0, hit_stop - dt)
 		return
-	if stick.concentrated():
+	if stick.concentrated() or fast_finger != -1:
 		update_slide(dt)
 	var axis = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	axis += Vector2(
@@ -1421,10 +1466,12 @@ func touch_panel():
 		hud.draw_line(icon + Vector2(i * 6, 14), tip, ink, 3, true)
 		diamond(tip.x, tip.y, 4, ink)
 	var title = "低速集中" if slow else "高速散射"
-	var hint = ("滑回此处再次选择" if slide_used else "上滑停留，滑回取消") if slow else "按住低速集中"
+	var hint = (
+		("滑回此处再次选择" if slide_used else "上滑停留，滑回取消") if slow or fast_finger != -1 else "按住低速 · 侧栏滑选"
+	)
 	mid(title, center.x + 22, center.y - 3, 25, ink, true)
 	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
-	if slow and slide_box.has_area() and not slide_used:
+	if slide_box.has_area() and not slide_used:
 		trim(slide_box, GOLD)
 		bar(
 			slide_box.position.x,

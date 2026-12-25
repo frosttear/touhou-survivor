@@ -147,6 +147,7 @@ func check_touch():
 	g.kills = 17
 	g.draft()
 	touch(g, 3, g.quick_box(0).get_center())
+	touch(g, 3, g.quick_box(0).get_center(), false)
 	check(g.upgrades == 1 and g.stick.finger == 2, "Quick pick interrupted steering")
 	touch(g, 4, slow)
 	touch(g, 3, g.TOUCH_DETAIL.get_center())
@@ -363,6 +364,22 @@ func check_clock_and_slide():
 	check(g.focus and g.upgrades == 1, "Slide spent multiple picks")
 	touch(g, 5, drag.position, false)
 	check(not g.stick.concentrated() and not g.slide_used, "Slide stuck")
+	g.skill_cd = 0
+	g.sp = 100
+	touch(g, 5, g.quick_box(0).get_center())
+	for target in [Vector2(940, 550), Vector2(1150, 600), Vector2(945, 380)]:
+		drag.position = g.TOUCH_SLOW.get_center()
+		g._input(drag)
+		g._physics_process(0.03)
+		check(not g.focus and g.upgrades == 1, "Crossing slow changed speed or spent card")
+		drag.position = target
+		g._input(drag)
+		for frame in 30:
+			g._physics_process(1.0 / 60)
+		check(not g.focus, "Fast slide changed speed")
+	check(g.skill_cd > 0 and g.cast_count == 1 and g.upgrades == 2, "Fast slide missed action")
+	touch(g, 5, drag.position, false)
+	check(g.fast_finger == -1 and not g.slide_used, "Fast slide stuck")
 	g.hud.free()
 	g.field.free()
 	g.free()
