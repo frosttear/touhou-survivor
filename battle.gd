@@ -491,17 +491,12 @@ func begin_intro():
 		mode = Mode.RETREAT
 
 
-func advance_intro(skip = false):
+func advance_dialogue(skip = false):
 	if mode == Mode.DIALOGUE:
 		line_index += 1
 		if skip or line_index >= lines.size():
 			mode = Mode.DECLARE
 			intro_elapsed = 0
-	elif mode == Mode.DECLARE:
-		mode = Mode.PLAY
-		# Avoid unavoidable contact when a boss materializes on the player.
-		if player.distance_to(boss.p) < boss.r + 12:
-			inv = maxf(inv, 0.75)
 
 
 func tick_intro(dt):
@@ -511,7 +506,10 @@ func tick_intro(dt):
 		intro_elapsed = 0
 		mode = Mode.DIALOGUE
 	elif mode == Mode.DECLARE and intro_elapsed >= DECLARE_TIME:
-		advance_intro()
+		mode = Mode.PLAY
+		# Avoid unavoidable contact when a boss materializes on the player.
+		if player.distance_to(boss.p) < boss.r + 12:
+			inv = maxf(inv, 0.75)
 
 
 func waves(dt):

@@ -140,4 +140,3 @@ static func declaration(v):
 	)
 	v.line(614, 539, 1164, 539, v.RULE, 3)
 	v.line(614, 539, 614 + 550 * (1 - t / v.DECLARE_TIME), 539, ink, 3)
-	v.mid("轻触跳过" if v.touch_ui else "点击或按回车跳过", 889, 589, 18, v.MUTED)

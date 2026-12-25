@@ -50,6 +50,7 @@ var touch_ui := false
 var clock := 0.0
 var mouse := Vector2.ZERO
 var card_select := 0
+var resume_mode := Mode.PLAY
 var hud := Node2D.new()
 var canvas: Node2D
 
@@ -95,10 +96,13 @@ func read_offers():
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode in [Mode.PLAY, Mode.DECLARE]:
-		if mode == Mode.DECLARE:
-			advance_intro()
-		stick.clear()
-		mode = Mode.PAUSE
+		pause_game()
+
+
+func pause_game():
+	resume_mode = mode
+	stick.clear()
+	mode = Mode.PAUSE
 
 
 func practice_switch():
@@ -118,8 +122,8 @@ func tap(point: Vector2):
 		intermission_tap(point)
 		return
 	match mode:
-		Mode.DIALOGUE, Mode.DECLARE:
-			advance_intro(Intro.SKIP.has_point(point))
+		Mode.DIALOGUE:
+			advance_dialogue(Intro.SKIP.has_point(point))
 		Mode.MENU:
 			for i in 2:
 				if hero_box(i).has_point(mouse):
@@ -135,8 +139,7 @@ func tap(point: Vector2):
 				mode = Mode.MENU
 		Mode.PLAY:
 			if (TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse):
-				stick.clear()
-				mode = Mode.PAUSE
+				pause_game()
 			elif practice and practice_switch().has_point(mouse):
 				switch_counter()
 			elif touch_ui and TOUCH_SLOW.has_point(mouse):
@@ -165,7 +168,7 @@ func tap(point: Vector2):
 				mode = Mode.MENU
 			elif AGAIN.has_point(mouse):
 				if mode == Mode.PAUSE:
-					mode = Mode.PLAY
+					mode = resume_mode
 				else:
 					start_run()
 
@@ -204,9 +207,9 @@ func _input(event):
 		intermission_key(k, enter)
 		return
 	match mode:
-		Mode.DIALOGUE, Mode.DECLARE:
+		Mode.DIALOGUE:
 			if enter or k in [KEY_Z, KEY_SPACE, KEY_ESCAPE]:
-				advance_intro(k == KEY_ESCAPE)
+				advance_dialogue(k == KEY_ESCAPE)
 		Mode.MENU:
 			if k == KEY_T:
 				start_practice()
@@ -229,15 +232,14 @@ func _input(event):
 			if not trial_active and k in [KEY_1, KEY_2, KEY_3]:
 				pick(k - KEY_1)
 			if k in [KEY_P, KEY_ESCAPE]:
-				stick.clear()
-				mode = Mode.PAUSE
+				pause_game()
 			if k == KEY_SPACE:
 				spell()
 			if k == KEY_E:
 				activate()
 		Mode.PAUSE:
 			if enter or k in [KEY_P, KEY_ESCAPE]:
-				mode = Mode.PLAY
+				mode = resume_mode
 			if k == KEY_Q:
 				mode = Mode.MENU
 		Mode.CHOICE:
@@ -285,9 +287,9 @@ func _process(dt):
 	field.visible = mode in [Mode.PLAY, Mode.CHOICE, Mode.PAUSE]
 	var hand = false
 	match mode:
-		Mode.DIALOGUE, Mode.DECLARE:
+		Mode.DIALOGUE:
 			hand = true
-		Mode.RETREAT:
+		Mode.RETREAT, Mode.DECLARE:
 			hand = false
 		Mode.MENU:
 			hand = (

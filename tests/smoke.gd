@@ -416,8 +416,21 @@ func check_encounters():
 		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Declaration did not end")
 		g.next_phase()
 		check(g.mode == g.Mode.DECLARE and g.phase == 2 and g.lines.is_empty(), "Repeated dialogue")
-		key_press(g, KEY_SPACE)
-		check(g.mode == g.Mode.PLAY and g.cast_count == 0 and g.sp == 100, "Skip also cast spell")
+		var click = InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = g.Intro.SKIP.get_center()
+		for i in 3:
+			for code in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_Z, KEY_ESCAPE, KEY_E, KEY_1]:
+				key_press(g, code)
+			g._input(click)
+			touch(g, 1, click.position)
+			touch(g, 1, click.position, false)
+			g._physics_process(0.5)
+			check(g.mode == g.Mode.DECLARE and g.time == stamp, "Input skipped declaration")
+		check(g.cast_count == 0 and g.sp == 100 and g.offers == choices, "Input leaked into combat")
+		g._physics_process(g.DECLARE_TIME - 1.5)
+		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Second declaration did not end")
 		g.next_phase()
 		g.choose_trial(g.Trial.SKIP)
 		g.pick_gift(0)
@@ -431,9 +444,17 @@ func check_encounters():
 		check(g.mode == g.Mode.DIALOGUE and g.lines[1][0] == (2 if hero else 3), "Hall response")
 		touch(g, 2, g.Intro.SKIP.get_center())
 		check(g.mode == g.Mode.DECLARE, "Skip dialogue touch")
+		g._physics_process(0.75)
 		g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 		check(g.mode == g.Mode.PAUSE, "Focus loss during declaration")
-		key_press(g, KEY_ENTER)
+		g._physics_process(3.0)
+		if hero == 0:
+			key_press(g, KEY_ENTER)
+		else:
+			touch(g, 2, g.AGAIN.get_center())
+		check(g.mode == g.Mode.DECLARE and g.intro_elapsed == 0.75, "Resume skipped declaration")
+		g._physics_process(g.DECLARE_TIME - 0.75)
+		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Core declaration did not end")
 		g._physics_process(0.1)
 		check(g.mode == g.Mode.PLAY and g.boss.p.x > 492, "Core did not start moving")
 	g.hud.free()
@@ -505,11 +526,11 @@ func _initialize():
 			for frame in 60 * 160:
 				if g.mode == g.Mode.RESULT:
 					break
-				if g.mode == g.Mode.RETREAT:
+				if g.mode in [g.Mode.RETREAT, g.Mode.DECLARE]:
 					g.tick_intro(1.0 / 60)
 					continue
-				if g.mode in [g.Mode.DIALOGUE, g.Mode.DECLARE]:
-					g.advance_intro(true)
+				if g.mode == g.Mode.DIALOGUE:
+					g.advance_dialogue(true)
 					continue
 				if g.mode == g.Mode.FORK:
 					g.choose_trial(g.Trial.SKIP)
