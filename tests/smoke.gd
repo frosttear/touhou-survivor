@@ -178,6 +178,16 @@ func check_touch():
 		g.mode == g.Mode.PAUSE and g.stick.finger == -1 and not g.stick.concentrated(),
 		"Focus loss left controls active"
 	)
+	g._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	check(
+		g.mode == g.Mode.PAUSE and g.resume_mode == g.Mode.PLAY,
+		"Repeated background event lost resume"
+	)
+	touch(g, 3, g.AGAIN.get_center())
+	check(g.mode == g.Mode.PLAY, "Background pause failed to resume")
+	g.mode = g.Mode.DIALOGUE
+	g._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	check(g.mode == g.Mode.PAUSE and g.resume_mode == g.Mode.DIALOGUE, "Dialogue background pause")
 	g.stick.press_slow(3)
 	g.start_run()
 	check(not g.stick.concentrated() and not g.focus, "New run retained slow")

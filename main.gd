@@ -67,6 +67,7 @@ const MENU_MUSIC = Rect2(75, 40, 208, 60)
 const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
+var background_callback
 var action_started := 0
 var action_offset := Vector2.ZERO
 var action_origin := Vector2.ZERO
@@ -238,6 +239,12 @@ func start_run():
 
 
 func _ready():
+	if OS.has_feature("web"):
+		background_callback = JavaScriptBridge.create_callback(_web_background)
+		var doc = JavaScriptBridge.get_interface("document")
+		doc.addEventListener("visibilitychange", background_callback)
+		doc.addEventListener("freeze", background_callback)
+		JavaScriptBridge.get_interface("window").addEventListener("pagehide", background_callback)
 	sounds = preload("res://combat_audio.gd").new()
 	add_child(sounds)
 	audio_cue.connect(sounds.play)
@@ -285,11 +292,31 @@ func read_offers():
 	mode = Mode.CHOICE
 
 
+func _exit_tree():
+	if background_callback != null:
+		var doc = JavaScriptBridge.get_interface("document")
+		doc.removeEventListener("visibilitychange", background_callback)
+		doc.removeEventListener("freeze", background_callback)
+		JavaScriptBridge.get_interface("window").removeEventListener(
+			"pagehide", background_callback
+		)
+
+
+func _web_background(args):
+	if args[0].type == "visibilitychange" and not JavaScriptBridge.get_interface("document").hidden:
+		return
+	background_pause()
+
+
 func _notification(what):
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		clear_controls()
-		if mode in [Mode.PLAY, Mode.DECLARE, Mode.FINALE]:
-			pause_game()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		background_pause()
+
+
+func background_pause():
+	clear_controls()
+	if mode in [Mode.PLAY, Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
+		pause_game()
 
 
 func pause_game():
