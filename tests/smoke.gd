@@ -88,8 +88,9 @@ func check_touch():
 	signed_drag.position = Vector2(730, 420)
 	g._input(signed_drag)
 	g._physics_process(0.2)
-	check(g.focus and g.skill_cd > 0 and g.stick.finger != -1, "Signed touch IDs lost right stick")
+	check(g.focus and g.skill_cd <= 0 and g.stick.finger != -1, "Signed touch IDs lost right stick")
 	touch(g, -2, signed_drag.position, false)
+	check(g.skill_cd > 0, "Release missed skill")
 	touch(g, -1, Vector2(180, 450), false)
 	check(not g.stick.concentrated() and g.stick.finger == -1, "Signed touch stuck")
 	g.start_run()
@@ -389,7 +390,10 @@ func check_clock_and_slide():
 			g._input(drag)
 			g._physics_process(0.4)
 			check(g.upgrades == picks, "Return to center failed")
+		touch(g, 5, origin, false)
+		check(g.upgrades == picks, "Center release picked aid")
 		for offset in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+			touch(g, 5, origin)
 			drag.position = origin
 			g._input(drag)
 			drag.position = origin + offset * 75
@@ -398,7 +402,12 @@ func check_clock_and_slide():
 			check(g.upgrades == picks and g.stick.finger == 2, "Premature pick or lost stick")
 			for frame in 32:
 				g._physics_process(1.0 / 60)
-			check(g.focus, "Right stick changed speed")
+			check(g.focus and g.upgrades == picks, "Hold committed early")
+			if offset == Vector2.LEFT:
+				check(g.skill_cd <= 0, "Hold cast skill")
+			if offset == Vector2.RIGHT:
+				check(g.cast_count == casts, "Hold cast spell")
+			touch(g, 5, drag.position, false)
 		check(
 			(
 				g.skill_cd > 0
@@ -408,8 +417,7 @@ func check_clock_and_slide():
 			),
 			"Right stick missed action"
 		)
-		touch(g, 5, drag.position, false)
-		check(not g.stick.concentrated() and not g.slide_used, "Stick stuck")
+		check(not g.stick.concentrated() and not g.slide_box.has_area(), "Stick stuck")
 		g._physics_process(0.05)
 		check(not g.focus, "Release failed to restore full speed")
 	g.skill_cd = 0
