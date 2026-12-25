@@ -416,7 +416,7 @@ func trial_step(dt, direction, slow):
 		if not b.alive:
 			continue
 		var d = player.distance_to(b.pos)
-		if d < 10:
+		if d < bullet_contact():
 			b.alive = false
 			if inv <= 0:
 				inv = 1.55
@@ -540,8 +540,10 @@ func waves(dt):
 		begin_intro()
 		return
 	boss.blink -= dt
+	var previous = boss.p
 	Patterns.step(self)
-	if boss.hp > 0 and boss.p.distance_to(player) < 40:
+	boss.motion = (boss.p - previous) / maxf(dt, 0.0001)
+	if boss.hp > 0 and boss.p.distance_to(player) < boss.r + hit_radius():
 		hurt(true)
 
 

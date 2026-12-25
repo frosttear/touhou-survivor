@@ -2,6 +2,7 @@ extends Node
 ## Clip, gain in dB, minimum interval, priority.
 const BANK = {
 	"shot": [preload("res://assets/fx/shot.wav"), -27, 0.135, 0],
+	"pierce": [preload("res://assets/fx/slash.wav"), -23, 0.35, 1],
 	"hit": [preload("res://assets/fx/hit.wav"), -23, 0.085, 0],
 	"breaks": [preload("res://assets/fx/breaks.wav"), -17, 0.11, 1],
 	"graze": [preload("res://assets/fx/graze.wav"), -15, 0.07, 2],

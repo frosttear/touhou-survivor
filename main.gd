@@ -204,6 +204,12 @@ func show_links():
 		row += 1
 
 
+func aid_help(id):
+	if hero == 1 and id == 4:
+		return ["人偶助射，主弹命中横向分裂", "双人偶，分裂更远更强"][levels[id]]
+	return HELP[id][levels[id]]
+
+
 func quick_hint(id):
 	for i in BONDS.size():
 		var bond = BONDS[i]
@@ -213,7 +219,7 @@ func quick_hint(id):
 			return "觉醒 · " + AWAKEN[i]
 		if levels[id] == 0 and levels[bond[1] if id == bond[0] else bond[0]]:
 			return bond[2] + " · " + bond[3]
-	return HELP[id][levels[id]]
+	return aid_help(id)
 
 
 func clear_controls(keep_thumb := false):
@@ -870,12 +876,7 @@ func _draw():
 			else:
 				mob(e, e.p)
 		for s in shots:
-			if s.laser:
-				var tail = s.p - s.heading * 52
-				draw_line(tail, s.p, Color("ffad4666"), 13, true)
-				draw_line(tail, s.p, GOLD, 6, true)
-				draw_line(tail, s.p, WHITE, 2, true)
-			elif s.kind == 3:
+			if s.kind == 3:
 				draw_line(s.p - s.heading * 24, s.p, SKY, 5, true)
 				diamond(s.p.x, s.p.y, 5, WHITE)
 			elif s.kind == 0:
@@ -1005,7 +1006,7 @@ func menu():
 		portrait(ART[i], Rect2(r.position + Vector2(6, 6), Vector2(241, 241)))
 		line(r.position.x + 6, 399, r.end.x - 6, 399, c, 2)
 		mid(HERO[i], x, 446, 29, WHITE, true)
-		mid(["追踪灵符   ·   结界护身", "贯穿星弹   ·   魔炮爆发"][i], x, 481, 17, c)
+		mid(["追踪灵符 · 判定点更小", "预判星弹 · 低速贯穿激光"][i], x, 481, 17, c)
 		if not selected:
 			draw_rect(r, Color("08112b32"))
 		trim(r, GOLD if selected else (WHITE if r.has_point(mouse) else RULE))
@@ -1189,7 +1190,7 @@ func quick_offers():
 func status():
 	hud.draw_circle(player, 8, Color("130e28"))
 	hud.draw_circle(player, 6, WHITE)
-	hud.draw_circle(player, 4, Color("ff0949"))
+	hud.draw_circle(player, hit_radius(), Color("ff0949"))
 	trim(AREA, Color("b9d9fe9a"))
 	var sidebar_x = stick.SIDEBAR_X
 	hud.draw_rect(Rect2(sidebar_x, 0, FULL.size.x - sidebar_x, FULL.size.y), DARK)
@@ -1373,7 +1374,7 @@ func choice_screen():
 		portrait(ALLY[id], Rect2(x - 85, 195, 170, 170))
 		mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 398, 17, c)
 		mid(CARDS[id], x, 441, 29, WHITE, true)
-		mid(HELP[id][levels[id]], x, 486, 17, WHITE)
+		mid(aid_help(id), x, 486, 17, WHITE)
 		draw_bonds(id, x, 523)
 		mid("[ %d ]" % (i + 1), x, 608, 21, GOLD)
 	if choice_origin == Mode.PAUSE:
@@ -1667,9 +1668,9 @@ func draw_fixed_offers():
 	if slide_id >= 0 and offers[slide_slot] == slide_id:
 		var id = slide_id
 		mid(CARDS[id] + " · " + ["1阶 初鸣", "2阶 共鸣"][levels[id]], 1131, 313, 21, GOLD, true)
-		mid(HELP[id][levels[id]], 1131, 339, 17, WHITE)
+		mid(aid_help(id), 1131, 339, 17, WHITE)
 		var hint = quick_hint(id)
-		if hint != HELP[id][levels[id]]:
+		if hint != aid_help(id):
 			mid(hint, 1131, 363, 16, SKY)
 	else:
 		mid("上推预览援助", 1131, 325, 22, WHITE, true)
@@ -2179,7 +2180,7 @@ func intermission_screen():
 			portrait(ALLY[id], Rect2(x - 73, 216, 146, 146))
 			mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 394, 18, c)
 			mid(CARDS[id], x, 433, 28, WHITE, true)
-			mid(HELP[id][levels[id]], x, 475, 18)
+			mid(aid_help(id), x, 475, 18)
 			draw_bonds(id, x, 502)
 			if reward_available and trial == Trial.SAFE:
 				button(reroll_box(i), "重抽此卡", false)

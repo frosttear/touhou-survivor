@@ -314,7 +314,8 @@ func check_modes():
 	for hero in 2:
 		g.hero = hero
 		g.start_run()
-		var target = {p = g.player + Vector2(0, -200), hp = 100}
+		var target = {p = g.player + Vector2(0, -200), hp = 100, r = 16, big = false}
+		g.enemies.append(target)
 		g.focus = false
 		g.volley(target)
 		check(
@@ -327,10 +328,8 @@ func check_modes():
 		g.shots.clear()
 		g.focus = true
 		g.volley(target)
-		check(
-			g.shots.size() == 2 - hero and g.shots[0].laser == (hero == 1),
-			"Wrong concentrated weapon"
-		)
+		check(g.shots.size() == (2 if hero == 0 else 0), "Wrong concentrated weapon")
+		power -= 100 - target.hp
 		for s in g.shots:
 			power -= s.power
 		check(power == 0, "Volley damage differs between modes")
@@ -1554,7 +1553,77 @@ func check_feedback():
 	g.free()
 
 
+func check_weapons():
+	var g = Game.new()
+	for hero in 2:
+		g.hero = hero
+		g.start_run()
+		g.inv = 0
+		var edge = g.player + Vector2(9.5, 0)
+		check(g.watch_target(edge, 154) == (hero == 1), "Watch vs hit radius")
+		g.field.fan(edge, 0, 1, 0, 0)
+		g.step(1.0 / 60, Vector2.ZERO, false)
+		check(g.hp == 5 - hero and g.grazes == 1 - hero, "Hero collision boundary")
+		g.practice_trial(g.Trial.SAFE)
+		g.trial_intro = 0
+		g.field.fan(g.player + Vector2(9.5, 0), 0, 1, 0, 0)
+		g.trial_step(1.0 / 60, Vector2.ZERO, false)
+		check(g.trial_hits == hero and g.trial_grazes == 1 - hero, "Trial collision boundary")
+	g.hero = 1
+	for speed in [91, 402]:
+		g.start_run()
+		var e = {
+			p = g.player + Vector2(0, -400),
+			motion = Vector2(speed, 0),
+			hp = 100,
+			r = 16,
+			big = false
+		}
+		g.enemies.append(e)
+		g.attack_cd = 2
+		g.shoot(g.player, e, 1)
+		var old_miss = INF
+		for frame in 42:
+			e.p += e.motion / 60.0
+			old_miss = minf(
+				old_miss, e.p.distance_to(g.player + Vector2.UP * 820 * (frame + 1) / 60.0)
+			)
+			g.attacks(1.0 / 60)
+		check(old_miss > 22 and e.hp == 74, "Intercept missed moving target")
+	g.start_run()
+	g.focus = true
+	for offset in [Vector2(0, -120), Vector2(34, -260), Vector2(50, -360), Vector2(100, -120)]:
+		g.enemies.append({p = g.player + offset, hp = 100, r = 16, big = false})
+	g.volley(g.enemies[0])
+	check(g.enemies.map(func(e): return e.hp) == [66, 66, 66, 100], "Pulse failed to align")
+	g.levels[4] = 1
+	g.volley(g.enemies[0])
+	check(
+		g.enemies.map(func(e): return e.hp) == [32, 32, 32, 90] and g.contrib[4] == 10, "Doll cross"
+	)
+	for level in [1, 2]:
+		g.start_run()
+		g.levels[4] = level
+		g.attack_cd = 2
+		g.timers[4] = 2
+		for x in [0, 100, 200, 300]:
+			g.enemies.append({p = g.player + Vector2(x, -120), hp = 100, r = 16, big = false})
+		g.shoot(g.player, g.enemies[0], 1)
+		for tick in 12:
+			g.attacks(1.0 / 60)
+		var expected = [74, 90, 100, 100] if level == 1 else [74, 84, 84, 100]
+		check(g.enemies.map(func(e): return e.hp) == expected, "Cross range or recursive split")
+	g.start_run()
+	for i in range(6, 0, -1):
+		g.enemies.append({p = g.player + Vector2.UP * 60 * i, hp = 100, r = 16, big = false})
+	g.pulse(g.enemies.back())
+	check(g.enemies.map(func(e): return e.hp) == [100, 66, 66, 66, 66, 66], "Nearest five only")
+	g.field.free()
+	g.free()
+
+
 func _initialize():
+	check_weapons()
 	await process_frame
 	check_records()
 	check_feedback()
@@ -1610,6 +1679,11 @@ func _initialize():
 					# Move into homing range against the boss instead of circling at long range.
 					if g.hero == 0 and g.boss and g.player.distance_to(g.boss.p) > 255:
 						direction = g.player.direction_to(g.boss.p)
+					# Steer away from immediate threats instead of following a fixed circle through them.
+					for b in g.field.bullets:
+						if b.alive and g.inv <= 0 and g.player.distance_to(b.pos) < 45:
+							direction = b.pos.direction_to(g.player)
+							break
 					if g.sp >= 100:
 						g.spell()
 					if g.skill_cd <= 0:

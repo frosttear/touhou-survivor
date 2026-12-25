@@ -383,9 +383,17 @@ func watch_radius():
 	return 210 if levels[2] == 2 else 154
 
 
+func hit_radius():
+	return 3 if hero == 0 else 4
+
+
+func bullet_contact():
+	return hit_radius() + 6
+
+
 func watch_target(pos, radius):
 	var d = player.distance_squared_to(pos)
-	return d < radius * radius and (d < 100 or d >= WATCH_INNER * WATCH_INNER)
+	return d < radius * radius and (d < bullet_contact() ** 2 or d >= WATCH_INNER * WATCH_INNER)
 
 
 func erase(radius, reward = true, watch = false):
@@ -518,12 +526,13 @@ func practice_waves(dt):
 		var e = enemies[i]
 		e.blink -= dt
 		e.p.x = 212 + i * 280 + 48 * sin(time * 0.72 + i)
+		e.motion = Vector2(34.56 * cos(time * 0.72 + i), 0)
 		e.cd -= dt
 		if e.cd <= 0:
 			e.cd += 1.65
 			# Leave a narrow lane down the centre of each fan.
 			field.fan(e.p, e.p.angle_to_point(player), 14, 0.117, 145, i == 1)
-		if e.p.distance_to(player) < e.r + 4:
+		if e.p.distance_to(player) < e.r + hit_radius():
 			hurt(true)
 
 
@@ -627,11 +636,13 @@ func waves(dt):
 		e.blink -= dt
 		if e.hp <= 0:
 			continue
+		var previous = e.p
 		if e.big:
 			Patterns.step(self)
 		else:
 			director.move(self, e, dt)
-		if e.p.distance_to(player) < e.r + 4:
+		e.motion = (e.p - previous) / maxf(dt, 0.0001)
+		if e.p.distance_to(player) < e.r + hit_radius():
 			hurt(true)
 		if mode != Mode.PLAY:
 			return
@@ -641,17 +652,92 @@ func doll(i):
 	return player + Vector2(-44 if i == 0 else 44, 18 + sin(time * 4) * 7)
 
 
+const STAR_SPEED := 820.0
+
+
+# Estimate the intercept at launch only. Never extrapolate past a dash.
+func star_aim(origin, target):
+	var motion = target.get("motion", Vector2.ZERO).limit_length(402)
+	var horizon = 0.6
+	if target.has("dash"):
+		if target.dash > 0:
+			horizon = minf(horizon, target.dash)
+		elif target.role == director.SCOUT:
+			motion = origin.direction_to(target.p) * -85
+		else:
+			horizon = minf(horizon, maxf(0, target.cd - 0.62))
+	var aim = target.p
+	for i in 4:
+		aim = target.p + motion * minf(horizon, origin.distance_to(aim) / STAR_SPEED)
+	return aim
+
+
+# Each pierced target becomes a crossbar. Side hits cannot spawn another bar.
+func doll_cross(origin, axis, victims):
+	if not levels[4]:
+		return
+	var arm = axis.orthogonal() * (145 if levels[4] == 1 else 210)
+	effect(origin - arm, origin + arm, HUES[4], 6, 0.13)
+	for e in enemies:
+		if e.hp <= 0 or e in victims:
+			continue
+		var near = Geometry2D.get_closest_point_to_segment(e.p, origin - arm, origin + arm)
+		if e.p.distance_to(near) <= e.r + 5:
+			victims.append(e)
+			damage(e, 10 if levels[4] == 1 else 16, 4)
+
+
+func pulse(target):
+	var axis = player.direction_to(target.p)
+	if axis == Vector2.ZERO:
+		axis = Vector2.UP
+	var spread = asin(minf(0.32, (target.r + 5.0) / maxf(1, player.distance_to(target.p))))
+	var hits = []
+	var best = axis
+	# Centre first, then sample inside the nearest enemy's silhouette.
+	for i in [0, -1, 1, -2, 2, -3, 3, -4, 4]:
+		var ray = axis.rotated(spread * i / 4.0)
+		var row = []
+		for e in enemies:
+			var offset = e.p - player
+			if e.hp > 0 and offset.dot(ray) >= 0 and absf(offset.cross(ray)) <= e.r + 6:
+				row.append(e)
+		if row.size() > hits.size():
+			hits = row
+			best = ray
+		if hits.size() >= mini(5, enemies.size()):
+			break
+	hits.sort_custom(
+		func(a, b): return player.distance_squared_to(a.p) < player.distance_squared_to(b.p)
+	)
+	hits.resize(mini(5, hits.size()))
+	var reach = 1300 if hits.size() < 5 else (hits.back().p - player).dot(best)
+	effect(player, player + best * reach, Color("ffbe46"), 11, 0.115)
+	for e in hits:
+		damage(e, 34)
+		effect(e.p, e.p, Color("ffda75"), 20, 0.13)
+	var victims = hits.duplicate()
+	for e in hits:
+		doll_cross(e.p, best, victims)
+	if hits.size() >= 2:
+		cue("pierce", 1.0 + hits.size() * 0.05)
+	if hits.size() >= 3:
+		rate(5, "贯穿  ×  %d" % hits.size())
+
+
 func shoot(origin, target, kind, angle = 0.0, power = 0, concentrated = false):
-	var heading = origin.direction_to(target.p).rotated(angle)
+	var aim = star_aim(origin, target) if kind == 1 else target.p
+	var heading = origin.direction_to(aim).rotated(angle)
 	var guided = angle == 0.0 and kind in [0, 2] and origin.distance_to(target.p) <= SEEK_RANGE
-	var speed = 820 if kind == 1 else 610
+	var speed = STAR_SPEED if kind == 1 else 610
 	if concentrated:
-		speed = 1040 if kind == 1 else 760
+		speed = 760
 	shots.append(
 		{
 			p = origin,
 			v = heading * speed,
-			laser = concentrated and kind == 1,
+			main_star = kind == 1 and angle == 0,
+			cross_hits = [] if kind == 1 and angle == 0 else null,
 			power = power if power > 0 else [17, 26, 14][kind],
 			heading = heading,
 			lock = target if guided else null,
@@ -695,7 +781,7 @@ func volley(target):
 		shoot(player + normal * 11, target, hero, 0.0, 12, true)
 		shoot(player - normal * 11, target, hero, 0.0, 11, true)
 	else:
-		shoot(player, target, hero, 0.0, 34, true)
+		pulse(target)
 
 
 func ignite(pos, link = -1):
@@ -819,7 +905,8 @@ func attacks(dt):
 	if target:
 		if attack_cd <= 0:
 			volley(target)
-			attack_cd = 0.17 if hero == 0 else 0.21
+			attack_cd = 0.17 if hero == 0 else (0.32 if focus else 0.21)
+		# Simultaneous assists keep the same aim point even on a lethal pulse.
 		if levels[4] and timers[4] <= 0:
 			for i in levels[4]:
 				shoot(doll(i), target, 2)
@@ -888,6 +975,9 @@ func attacks(dt):
 				3 if s.kind == 3 else -1
 			)
 			s.hits.append(e)
+			if s.main_star and levels[4]:
+				s.cross_hits.append(e)
+				doll_cross(e.p, s.heading, s.cross_hits)
 			if s.hits.size() == 3:
 				rate(5, "一击三穿")
 			if s.kind != 1 or s.hits.size() >= 5:
@@ -950,14 +1040,14 @@ func step(dt, direction, slow):
 		if not b.alive:
 			continue
 		var d = player.distance_to(b.pos)
-		if d >= 10 and d < 16 and inv <= 0:
+		if d >= bullet_contact() and d < 16 and inv <= 0:
 			b.close_pass = true
 		if b.close_pass and d >= 36:
 			b.close_pass = false
 			if inv <= 0:
 				stats.close_calls += 1
 				rate(2, "极限闪避")
-		if d < 10:
+		if d < bullet_contact():
 			b.alive = false
 			hurt()
 			if mode != Mode.PLAY:
