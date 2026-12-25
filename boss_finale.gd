@@ -33,13 +33,10 @@ func dialogue(g):
 		elif g.perfect:
 			boast = "一片都没沾上？喂，你真的没偷偷停下时间吗？"
 		return [[2, boast], [hero, ["还不服气？想再比的话，先把路让开。", "想再来一场？那可得拿点彩头出来啊！"][hero]]]
-	var answer = ["瞧，湖里又有月亮了。这回可别再冻住它。", "这下可好，灯没捞着，倒捞了一帽子星星。"][hero]
+	var answer = ["红雾正往红魔馆里飘。上回，方向可正好相反。", "红魔馆在吸雾？走，找咲夜问问谁把风向弄反了。"][hero]
 	if g.levels[5]:
-		return [[2, "看！它把月亮吐出来啦！" if not timeout else "它不下雪了！是被我们耗得睡着了吗？"], [hero, answer]]
-	return [
-		[3, "……冰融了……月亮……回到湖里去了……" if not timeout else "……最后一片雪……也落完了……"],
-		[hero, ["总算能回去喝茶了。今晚的月亮，就留在湖里吧。", "还是湖里的月亮好看。今晚就饶它一回吧。"][hero]]
-	]
+		return [[2, "冰化了！咦，红雾怎么全往那座洋馆跑？" if not timeout else "雪停了！快看，湖上的红雾在往哪儿跑？"], [hero, answer]]
+	return [[3, "……不许踩……不许……" if not timeout else "……月亮……冻在……湖里……"], [hero, answer]]
 
 
 func draw(v):

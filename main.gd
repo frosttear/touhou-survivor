@@ -1283,13 +1283,12 @@ func treasure_list():
 	for i in treasures.held.size():
 		var id = treasures.held[i]
 		var x = 640 + (i - (treasures.held.size() - 1) * 0.5) * 402
-		var r = Rect2(x - 195, 36, 390, 84)
+		var r = Rect2(x - 195, 15, 390, 109)
 		hud.draw_rect(r, DARK)
 		trim(r, Color(GOLD, 0.48))
-		mid(
-			"珍宝  ·  " + Treasures.NAMES[id] + "    × %d" % treasures.uses[id], x, 69, 21, GOLD, true
-		)
-		mid(Treasures.HELP[id], x, 100, 17, WHITE)
+		mid("珍宝「%s」  × %d" % [Treasures.NAMES[id], treasures.uses[id]], x, 49, 22, GOLD, true)
+		mid("～ " + Treasures.SUBTITLES[id] + " ～", x, 77, 17, SKY)
+		mid(Treasures.HELP[id], x, 105, 17, WHITE)
 
 
 func pause_offers():
@@ -1574,7 +1573,7 @@ func stage_status():
 		and player.y > 137
 		and (banner_t <= 0 or time < 2 or "精英击破" in banner)
 	):
-		var text = "珍宝  ·  " + treasures.message
+		var text = treasures.message
 		var half = SANS.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x / 2 + 22
 		hud.draw_rect(Rect2(492 - half, 73, half * 2, 40), Color("101932df"))
 		diamond(504 - half, 93, 4, GOLD)
@@ -1624,7 +1623,7 @@ func result_screen():
 	hud.draw_rect(Rect2(249, 45, 782, 630), DARK)
 	trim(Rect2(258, 54, 764, 612))
 	mid(
-		"异变解决" if won else ("回廊止步" if lake_clear else "未能突破"),
+		"雾之湖调查完成" if won else ("回廊止步" if lake_clear else "未能突破"),
 		640,
 		131,
 		47,
@@ -2453,7 +2452,7 @@ func intermission_screen():
 		sub = "撑过交错霜华  ·  雾之湖已通关，援助已保留"
 	var foot = TRIAL_RULE
 	if mode == Mode.GIFT:
-		heading = "选择援助与随附珍宝"
+		heading = "选择援助与辉夜出借的珍宝"
 		sub = trial_summary()
 		if trial != Trial.SKIP:
 			sub += "    受击 %d 次    擦弹 %d 次" % [trial_hits, trial_grazes]
@@ -2494,7 +2493,14 @@ func intermission_screen():
 			draw_bonds(id, x, 412)
 			var item = treasures.deck[i]
 			hud.draw_rect(Rect2(x - 154, 471, 308, 68), Color(GOLD, 0.1))
-			mid("珍宝  ·  " + Treasures.NAMES[item], x, 498, 20, GOLD, true)
+			mid(
+				"「%s」～ %s" % [Treasures.NAMES[item], Treasures.SUBTITLES[item]],
+				x,
+				498,
+				18,
+				GOLD,
+				true
+			)
 			mid(Treasures.HELP[item], x, 525, 15)
 			if reward_available and trial == Trial.SAFE:
 				button(reroll_box(i), "重抽此卡", false)

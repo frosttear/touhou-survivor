@@ -1,7 +1,8 @@
 extends RefCounted
 
 enum { WATCH, MIRROR, PETAL, COMET, BELL, FAN, DEW, LOTUS }
-const NAMES = ["裂纹怀表", "月影镜", "幽樱瓣", "流星砂", "神乐铃", "回风扇", "朝露瓶", "眠莲灯"]
+const NAMES = ["月读之镜", "蓬莱的玉枝", "西行妖之枝", "龙颈之玉", "八坂之神铃", "佛御石之钵", "燕的子安贝", "火鼠的皮衣"]
+const SUBTITLES = ["月下的倒影", "永远的须臾", "幽明的境界", "五色的流星", "神明的回响", "不碎的意志", "永命之泉", "不灭的余烬"]
 const HELP = [
 	"每次擦弹反击减少技能冷却 2 秒",
 	"释放符卡时立即重置技能冷却",
@@ -37,7 +38,7 @@ func take(g, index = 0):
 	var id = deck.pop_at(index)
 	held.append(id)
 	uses[id] = 0
-	message = NAMES[id] + "  ·  " + HELP[id]
+	message = "向辉夜借得「%s」  ·  %s" % [NAMES[id], HELP[id]]
 	until = g.time + 4
 	g.cue("capture", 1.15)
 
@@ -45,7 +46,7 @@ func take(g, index = 0):
 func mark(g, id):
 	uses[id] += 1
 	if g.time >= until:
-		message = NAMES[id] + "  × %d" % uses[id]
+		message = "珍宝「%s」  × %d" % [NAMES[id], uses[id]]
 		until = g.time + 1.25
 
 

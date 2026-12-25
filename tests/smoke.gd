@@ -969,6 +969,7 @@ func check_encounters():
 			g.mode == g.Mode.DIALOGUE and g.lines[0][0] == (2 if hero else 3) and not g.won,
 			"Missing last lines"
 		)
+		check("红魔馆" in g.lines[1][1], "Missing trail to mansion")
 		key_press(g, KEY_ESCAPE)
 		check(
 			g.mode == g.Mode.RESULT and g.captures == 3 and g.won and not g.finale,
@@ -1823,6 +1824,11 @@ func check_treasures():
 	g.step(0.016, Vector2.ZERO, false)
 	var t = g.treasures
 	check(t.held.size() == 1 and t.held[0] not in t.deck, "Opening treasure missing")
+	check("辉夜" in t.message and t.NAMES[t.held[0]] in t.message, "Missing loan notice")
+	check(
+		t.NAMES.size() == t.SUBTITLES.size() and t.HELP.size() == t.NAMES.size(),
+		"Missing treasure caption"
+	)
 	g.director.spawn(g, g.director.ELITE, 0)
 	g.damage(g.enemies.back(), 500)
 	check(t.held.size() == 2 and t.held[0] != t.held[1], "Elite treasure duplicated")
