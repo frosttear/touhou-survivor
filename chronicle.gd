@@ -58,9 +58,17 @@ func discover(id):
 	flush()
 
 
+func reached_hall():
+	# Older saves only recorded the encounter with the ice core.
+	return seen(4) or file.get_value("progress", "hall", false)
+
+
 func track(g):
 	if g.practice or g.spell_lab:
 		return
+	if g.lake_clear and not reached_hall():
+		file.set_value("progress", "hall", true)
+		flush()
 	if g.mode in [g.Mode.DECLARE, g.Mode.DIALOGUE, g.Mode.RETREAT, g.Mode.PLAY] and g.boss:
 		discover(g.phase)
 	if g.mode in [g.Mode.PLAY, g.Mode.PAUSE, g.Mode.CHOICE, g.Mode.CONTRACT, g.Mode.RESULT]:

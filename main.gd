@@ -8,7 +8,11 @@ const MagicFx = preload("res://magic_fx.gd")
 const Intro = preload("res://boss_intro.gd")
 const DIFFICULTY = Rect2(75, 114, 208, 60)
 const PRACTICE = Rect2(75, 614, 230, 72)
-const CAVERN = preload("res://assets/cavern.png")
+var cavern: Texture2D
+var stage_packs
+var hall_requested := false
+var hall_retry := 0.0
+var hall_poll := 0.0
 
 const BG = preload("res://assets/lake.png")
 const ACTORS = preload("res://assets/actors.png")
@@ -307,6 +311,7 @@ func start_run():
 
 func _ready():
 	if OS.has_feature("web"):
+		stage_packs = JavaScriptBridge.get_interface("stagePacks")
 		background_callback = JavaScriptBridge.create_callback(_web_background)
 		var doc = JavaScriptBridge.get_interface("document")
 		doc.addEventListener("visibilitychange", background_callback)
@@ -679,7 +684,42 @@ func _physics_process(dt):
 		card_select = 0
 
 
+func wants_hall():
+	return (
+		lake_clear
+		or (not practice and not spell_lab and phase in [1, 2])
+		or (clock > 1.0 and book.reached_hall())
+	)
+
+
+func load_hall(dt):
+	if cavern or (not hall_requested and not wants_hall()):
+		return
+	if stage_packs:
+		hall_poll -= dt
+		if hall_poll > 0:
+			return
+		hall_poll = 0.25
+		if not hall_requested:
+			hall_requested = true
+			stage_packs.request("hall")
+			return
+		if hall_retry > 0:
+			if clock >= hall_retry:
+				hall_retry = 0
+				stage_packs.retry("hall")
+			return
+		var state = stage_packs.status("hall")
+		if state == "loading":
+			return
+		if state != "ready" or not ProjectSettings.load_resource_pack("/tmp/hall.pck"):
+			hall_retry = clock + 10
+			return
+	cavern = load("res://assets/cavern.png")
+
+
 func _process(dt):
+	load_hall(dt)
 	if mode == Mode.PLAY:
 		offer_preview = maxf(0, offer_preview - dt)
 		aid_time = maxf(0, aid_time - dt)
@@ -817,7 +857,7 @@ func _draw():
 			not in [Mode.MENU, Mode.GUIDE, Mode.FORK, Mode.ARCHIVE, Mode.TRAINING, Mode.OPTIONS]
 		)
 	)
-	draw_texture_rect(CAVERN if second else BG, FULL, false)
+	draw_texture_rect(cavern if second and cavern else BG, FULL, false)
 	if mode == Mode.FINALE:
 		finale.draw(self)
 		return
@@ -1044,6 +1084,8 @@ func menu():
 
 func render_hud():
 	canvas = hud
+	if lake_clear and not cavern and not trial_active and mode == Mode.PLAY:
+		mid("背景加载失败，自动重试" if hall_retry > 0 else "正在加载回廊背景", 492, 683, 16, GOLD)
 	match mode:
 		Mode.MENU, Mode.FINALE:
 			return

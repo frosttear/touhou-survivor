@@ -1377,6 +1377,26 @@ func check_stage(g):
 	)
 
 
+func check_stage_loading():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	g.clock = 3
+	check(not g.wants_hall(), "Fresh save loaded later stage")
+	g.phase = 1
+	check(g.wants_hall(), "Lake boss did not start background load")
+	g.phase = 3
+	g.lake_clear = true
+	g.book.track(g)
+	g.start_run()
+	check(g.wants_hall(), "Reached stage not remembered")
+	g.book = preload("res://chronicle.gd").new()
+	g.book.discover(4)
+	check(g.wants_hall(), "Old save with core encounter ignored")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
 func check_records():
 	var g = preload("res://main.gd").new()
 	var location = "user://smoke-%d.cfg" % Time.get_ticks_usec()
@@ -1657,6 +1677,7 @@ func check_weapons():
 func _initialize():
 	check_weapons()
 	await process_frame
+	check_stage_loading()
 	check_records()
 	check_feedback()
 	check_score()

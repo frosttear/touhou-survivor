@@ -52,15 +52,11 @@ jobs:
           touch build/.gdignore
           godot --headless --import
           godot --headless --script tests/smoke.gd
-          # Keep the entry URL stable while giving each build its own asset URLs.
-          base="build/web/game-${GITHUB_SHA:0:12}"
-          godot --headless --export-release Web "$base.html"
-          for ext in html js wasm pck; do test -s "$base.$ext"; done
-          mv "$base.html" build/web/index.html
-          echo "$GITHUB_SHA" > build/web/revision.txt
+          godot --headless --export-release Web build/web/index.html
+          python3 tools/pages.py build/web build/pages "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: build/web
+          path: build/pages
 
   deploy:
     needs: build
