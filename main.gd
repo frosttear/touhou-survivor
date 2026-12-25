@@ -1798,8 +1798,10 @@ func draw_player_choices():
 		var pos = p + Vector2(0, side * (239 if available else 119))
 		if side > 0 and available:
 			pos.y += 6
+		var half_width = 176 if detail else 68
 		draw_rect(
-			Rect2(pos - Vector2(176, 17), Vector2(352, 56 if detail else 34)), Color(DARK, 0.82)
+			Rect2(pos - Vector2(half_width, 17), Vector2(half_width * 2, 56 if detail else 34)),
+			Color(DARK, 0.82)
 		)
 		mid(headline, pos.x, pos.y + 7, 21, GOLD, true)
 		if detail:
