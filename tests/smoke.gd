@@ -358,6 +358,20 @@ func arrive_at_fork(g):
 func check_clock_and_slide():
 	var g = preload("res://main.gd").new()
 	g.start_run()
+	g.skill_cd = 0.01
+	g.sp = 99
+	g.update_readiness(0.1)
+	check(g.action_status(true) == "0.1s" and g.action_status(false) == "99%", "Early ready")
+	g.skill_cd = 0
+	g.sp = 100
+	g.update_readiness(0.1)
+	check(g.ready_timers.min() > 0 and g.action_status(false) == "可用", "Readiness notice missing")
+	g.update_readiness(1.3)
+	check(g.ready_timers.max() == 0 and g.action_ready(true), "Ready notice repeated")
+	g.hero = 1
+	check(not g.action_ready(true), "Cannon ready without a target")
+	g.hero = 0
+	g.sp = 0
 	var spawn = g.player
 	g.player = Vector2(38, 290)
 	check(

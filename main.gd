@@ -70,6 +70,10 @@ const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 var background_callback
 var aid_feedback := -1
 var aid_time := 0.0
+const READY_SKILL = Color("6dffdc")
+const READY_SPELL = Color("ffda73")
+var ready_timers := [0.0, 0.0]
+var was_ready := [false, false]
 var skill_flash := 0.0
 var spell_flash := 0.0
 enum Wheel { PLAYER, FIXED, FLOATING }
@@ -233,6 +237,8 @@ func activate():
 	super.activate()
 	if ready and skill_cd > 0:
 		skill_flash = 0.45
+		ready_timers[0] = 0.0
+		was_ready[0] = false
 
 
 func spell():
@@ -240,9 +246,13 @@ func spell():
 	super.spell()
 	if sp < before:
 		spell_flash = 0.45
+		ready_timers[1] = 0.0
+		was_ready[1] = false
 
 
 func start_run():
+	ready_timers.fill(0.0)
+	was_ready.fill(false)
 	aid_time = 0
 	skill_flash = 0
 	spell_flash = 0
@@ -616,6 +626,7 @@ func _physics_process(dt):
 	if stick.finger != -1:
 		axis = stick.axis()
 	step(dt, axis, slow)
+	update_readiness(dt)
 	if intermission() or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
 		clear_controls()
 		card_select = 0
@@ -686,7 +697,8 @@ func _process(dt):
 
 func label(s, x, y, size, c = WHITE, width = -1, align = HORIZONTAL_ALIGNMENT_LEFT, title = false):
 	var font = SERIF if title else SANS
-	canvas.draw_string(font, Vector2(x + 1, y + 2), s, align, width, size, Color("030a1aab"))
+	if c != DARK:
+		canvas.draw_string(font, Vector2(x + 1, y + 2), s, align, width, size, Color("030a1aab"))
 	canvas.draw_string(font, Vector2(x, y), s, align, width, size, c)
 
 
@@ -879,6 +891,8 @@ func _draw():
 		# The field child draws hostile bullets over these controls.
 		if touch_ui and mode == Mode.PLAY and wheel_mode == Wheel.PLAYER:
 			draw_player_choices()
+		if mode == Mode.PLAY:
+			draw_ready_notice()
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * (0.6 if full_effects else 0.23)))
 
@@ -1184,11 +1198,15 @@ func desktop_panel():
 	)
 	for i in 5:
 		hud.draw_rect(Rect2(1006 + i * 50, 193, 46, 10), ROSE if i < hp else Color("3c3853"))
-	label("灵力  %d%%" % sp, 1006, 236, 17, SKY)
+	label(
+		"符卡可用" if sp >= 100 else "灵力  %d%%" % sp, 1006, 236, 17, READY_SPELL if sp >= 100 else SKY
+	)
 	label("[空格]  " + SPELL[hero], 1100, 236, 16, GOLD if sp >= 100 else MUTED, 150, RIGHT)
 	bar(1006, 247, 246, 6, sp / 100, SKY)
 	label("[ E ]   " + ("试炼护盾" if trial_active else SKILL[hero]), 1006, 286, 17)
-	label("%.1f s" % skill_cd if skill_cd > 0 else "就绪", 1151, 286, 16, GOLD, 100, RIGHT)
+	label(
+		action_status(true), 1151, 286, 18, READY_SKILL if action_ready(true) else MUTED, 100, RIGHT
+	)
 	line(1006, 307, 1254, 307)
 	var g = grade()
 	var c = GRADE_COLORS[g]
@@ -1451,17 +1469,77 @@ func draw_stick():
 	draw_arc(p + stick.offset, 35, 0, TAU, 40, Color(ink, bright), 2, true)
 
 
+func action_ready(skill):
+	if not skill:
+		return sp >= 100
+	return skill_cd <= 0 and (hero == 0 or trial_active or nearest(player) != null)
+
+
+func action_status(skill):
+	if action_ready(skill):
+		return "可用"
+	if not skill:
+		return "%d%%" % sp
+	return "%.1fs" % (ceilf(skill_cd * 10) / 10) if skill_cd > 0 else "无目标"
+
+
+func update_readiness(dt):
+	for i in 2:
+		var available = action_ready(i == 0)
+		ready_timers[i] = maxf(0, ready_timers[i] - dt) if available else 0.0
+		if available and not was_ready[i]:
+			ready_timers[i] = 1.15
+		was_ready[i] = available
+
+
+func draw_ready_notice():
+	if touch_ui and wheel_mode == Wheel.PLAYER:
+		if (
+			(stick.concentrated() and action_offset.length() >= DRAG_THRESHOLD)
+			or aid_time > 0.55
+			or (offers and assist_flash > 0.35)
+		):
+			return
+	var both = ready_timers[0] > 0 and ready_timers[1] > 0
+	for i in 2:
+		if ready_timers[i] <= 0 or not action_ready(i == 0):
+			continue
+		var x = clampf(player.x, 144, 840) + (64 * (2 * i - 1) if both else 0)
+		var y = player.y + (88 if player.y < 160 else -88)
+		var ink = READY_SKILL if i == 0 else READY_SPELL
+		var rect = Rect2(x - 59, y - 16, 118, 32)
+		draw_rect(rect, DARK)
+		draw_rect(rect, ink, false, 2)
+		mid("技能可用" if i == 0 else "符卡可用", x, y + 7, 21, ink, true)
+
+
+func action_badge(pos, skill, radius):
+	var ready = action_ready(skill)
+	var selected = slide_box == (TOUCH_SKILL if skill else TOUCH_SPELL)
+	var ink = READY_SKILL if skill else READY_SPELL
+	var pulse = ready_timers[0 if skill else 1]
+	var flash = skill_flash if skill else spell_flash
+	if ready:
+		canvas.draw_circle(pos, radius + 4, Color(ink, 0.22 + 0.25 * pulse))
+	canvas.draw_circle(pos, radius, ink if ready else DARK)
+	canvas.draw_arc(pos, radius, 0, TAU, 48, ink if ready else RULE, 2, true)
+	if selected or flash > 0:
+		canvas.draw_arc(
+			pos, radius + 4, 0, TAU, 48, WHITE if selected else Color(ink, flash / 0.45), 3, true
+		)
+	var text_color = DARK if ready else MUTED
+	mid("技能" if skill else "符卡", pos.x, pos.y - 2, 21, text_color, true)
+	mid(action_status(skill), pos.x, pos.y + 20, 18, text_color)
+
+
 func touch_action(rect, title, hint, ink, ready):
 	var p = rect.get_center()
-	var edge = ink if ready else RULE
-	hud.draw_rect(rect, Color(ink, 0.2 if ready else 0.05))
-	trim(rect.grow(-3), edge)
-	var flash = skill_flash if rect == TOUCH_SKILL else spell_flash
-	if flash > 0:
-		hud.draw_rect(rect, Color(ink, 0.55 * flash))
-		hud.draw_rect(rect.grow(-4), Color(ink, flash / 0.45), false, 4)
-	mid(title, p.x, p.y - 3, 24, WHITE if ready else MUTED, true)
-	mid(hint, p.x, p.y + 26, 18, ink if ready else MUTED)
+	var skill = rect == TOUCH_SKILL
+	var flash = skill_flash if skill else spell_flash
+	hud.draw_rect(rect, ink if ready else Color(ink, 0.05 + flash))
+	trim(rect.grow(-4), DARK if ready else RULE)
+	mid(title + "可用" if ready else title, p.x, p.y - 2, 24, DARK if ready else MUTED, true)
+	mid(hint if ready else action_status(skill), p.x, p.y + 26, 18, DARK if ready else MUTED)
 
 
 func touch_panel():
@@ -1563,19 +1641,7 @@ func draw_fixed_wheel():
 	hud.draw_circle(thumb, 16, Color(ink, 0.48 if active else 0.22))
 	hud.draw_arc(thumb, 16, 0, TAU, 32, ink, 2, true)
 	for side in [-1, 1]:
-		var skill = side < 0
-		var box = TOUCH_SKILL if skill else TOUCH_SPELL
-		var center = p + Vector2(side * 94, 0)
-		var selected = slide_box == box
-		var ready = skill_cd <= 0 if skill else sp >= 100
-		var color = GOLD if skill else ROSE
-		var flash = skill_flash if skill else spell_flash
-		var edge = GOLD if selected else (color if ready or flash > 0 else RULE)
-		var status = ("可用" if ready else "%.1fs" % skill_cd) if skill else "%d%%" % sp
-		hud.draw_circle(center, 40, Color(color, (0.25 if selected else 0.09) + flash))
-		hud.draw_arc(center, 40, 0, TAU, 48, edge, 4 if selected else 2, true)
-		mid("技能" if skill else "符卡", center.x, p.y - 2, 21, WHITE, true)
-		mid(status, center.x, p.y + 21, 17, color if ready else MUTED)
+		action_badge(p + Vector2(side * 94, 0), side < 0, 39)
 
 
 func draw_vertical_offers():
@@ -1593,13 +1659,9 @@ func draw_vertical_offers():
 
 func draw_action_buttons():
 	touch_action(
-		TOUCH_SKILL,
-		"技能",
-		("试炼护盾" if trial_active else SKILL[hero]) if skill_cd <= 0 else "%.1f s" % skill_cd,
-		GOLD,
-		skill_cd <= 0
+		TOUCH_SKILL, "技能", "试炼护盾" if trial_active else SKILL[hero], READY_SKILL, action_ready(true)
 	)
-	touch_action(TOUCH_SPELL, "符卡", SPELL[hero] if sp >= 100 else "%d%%" % sp, ROSE, sp >= 100)
+	touch_action(TOUCH_SPELL, "符卡", SPELL[hero], READY_SPELL, action_ready(false))
 
 
 func draw_speed_panel():
@@ -1664,18 +1726,7 @@ func draw_player_choices():
 	for i in 5:
 		var skill = i == 0
 		if skill or i == 4:
-			var box = TOUCH_SKILL if skill else TOUCH_SPELL
-			var pos = p + Vector2(-168 if skill else 168, side * 99)
-			var selected = slide_box == box
-			var ink = GOLD if selected else SKY
-			draw_circle(pos, 36, Color(DARK, 0.83))
-			draw_arc(pos, 36, 0, TAU, 36, ink, 3 if selected else 1.5, true)
-			var name = "技能" if skill else "符卡"
-			if skill and skill_cd > 0:
-				name = "%.1fs" % skill_cd
-			if not skill and sp < 100:
-				name = "%d%%" % sp
-			mid(name, pos.x, pos.y + 8, 22, ink)
+			action_badge(p + Vector2(-182 if skill else 182, side * 99), skill, 35)
 		elif available:
 			var slot = i - 1
 			var id = offers[slot]
@@ -1757,9 +1808,7 @@ func draw_action_stick():
 			hud.draw_rect(Rect2(target.x - 38, target.y + 26, 76, 25), Color(DARK, 0.96))
 			mid(badge, target.x, target.y + 46, 18, GOLD if selected or levels[id] else WHITE)
 		else:
-			hud.draw_circle(target, 25, Color(DARK, 0.86))
-			hud.draw_arc(target, 25, 0, TAU, 40, color, 4 if selected else 2, true)
-			mid("技能" if i == 0 else "符卡", target.x, target.y + 7, 19, color)
+			action_badge(target, i == 0, 34)
 	if slide_id >= 0 and offers and offers[slide_slot] == slide_id:
 		hud.draw_rect(Rect2(p.x - 136, p.y - 224, 272, 60), Color(DARK, 0.94))
 		mid(CARDS[slide_id], p.x, p.y - 200, 22, GOLD, true)
