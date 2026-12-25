@@ -1,5 +1,5 @@
 extends SceneTree
-const Game = preload("res://battle.gd")
+const Game = preload("res://expedition.gd")
 var failures = 0
 
 
@@ -199,12 +199,168 @@ func check_modes():
 	g.free()
 
 
+func arrive_at_fork(g):
+	g.start_run()
+	g.kills = 125
+	g.phase = 2
+	g.perfect = false
+	g.hp = 1
+	g.life = 0
+	g.sp = 100
+	g.skill_cd = 6
+	g.style = 31
+	g.draft()
+	var first = g.offers.duplicate()
+	g.next_phase()
+	check(g.mode == g.Mode.FORK and g.lake_clear and not g.won, "Lake checkpoint missing")
+	check(g.pending() == 6 and first == g.offers, "Lost queued choice or clear reward")
+
+
+func check_trials():
+	var g = preload("res://main.gd").new()
+	for path in [g.Trial.SAFE, g.Trial.BOLD]:
+		arrive_at_fork(g)
+		var first = g.offers.duplicate()
+		touch(g, 0, g.offer_box(path).get_center())
+		g.read_offers()
+		g.pick(0)
+		g.activate()
+		g.spell()
+		for hit in 2 - path:
+			g.inv = 0
+			g.field.fan(g.player, 0, 1, 0, 0)
+			g.step(1.0 / 60, Vector2.ZERO, false)
+		check(g.mode == g.Mode.GIFT and not g.reward_available and g.lake_clear, "Trial failure")
+		check(
+			g.hp == 1 and g.life == 0 and g.sp == 100 and g.skill_cd == 6, "Trial spent resources"
+		)
+		check(
+			g.time == 0 and g.style == 31 and g.cast_count == 0 and g.grazes == 0,
+			"Trial polluted stats"
+		)
+		check(g.pending() == 6 and g.offers == first and g.upgrades == 0, "Trial spent a pick")
+		touch(g, 0, g.offer_box(1).get_center())
+		check(g.mode == g.Mode.CONTRACT and g.upgrades == 1 and g.pending() == 5, "Missing gift")
+		check(
+			g.pact_choices[0] != g.pact_choices[1] and g.pact_choices[2] == g.Pact.NONE,
+			"Contract options"
+		)
+		touch(g, 0, g.offer_box(2).get_center())
+		check(g.mode == g.Mode.PLAY and g.hp == 3 and g.pact == g.Pact.NONE, "Declining pact")
+		g.inv = 0
+		g.hp = 1
+		g.hurt()
+		check(g.mode == g.Mode.RESULT and g.lake_clear and not g.won, "Hall death lost lake clear")
+
+		# Complete the real pattern with a repeating slow movement.
+		arrive_at_fork(g)
+		g.choose_trial(path)
+		for frame in 730:
+			if not g.trial_active:
+				break
+			g.step(1.0 / 60, Vector2.from_angle(32 * 0.6) * sin(g.trial_time * 0.56), true)
+		check(g.trial_success and g.reward_available and g.trial_grazes >= 8, "Unreachable bonus")
+		first = g.offers.duplicate()
+		if path == g.Trial.SAFE:
+			g.intermission_key(KEY_RIGHT, false)
+			g.intermission_key(KEY_R, false)
+			check(
+				g.offers[1] not in first and g.offers[0] == first[0] and g.offers[2] == first[2],
+				"Single reroll"
+			)
+			g.reroll(0)
+			check(g.offers[0] == first[0], "Rerolled twice")
+		else:
+			touch(g, 1, g.NOMINATE_BUTTON.get_center())
+			touch(g, 1, g.ally_box(first[0]).get_center())
+			check(g.mode == g.Mode.NOMINATE, "Duplicate nominee")
+			touch(g, 1, g.ally_box(5).get_center())
+			check(
+				g.mode == g.Mode.GIFT and g.offers == [first[0], first[1], 5],
+				"Nomination lost candidates"
+			)
+		check(
+			g.reward_used and not g.reward_available and g.pending() == 6, "Bonus consumed a level"
+		)
+		g.decide(2)
+		check(g.upgrades == 1 and g.levels[g.gift_id] == 1, "Bonus did not cost one pick")
+	arrive_at_fork(g)
+	g.choose_trial(g.Trial.BOLD)
+	g.trial_time = g.TRIAL_SECONDS
+	g.trial_grazes = 7
+	g.finish_trial()
+	check(not g.reward_available, "Seven grazes granted bonus")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_pacts(g):
+	for id in [g.Pact.MIST, g.Pact.NIGHT, g.Pact.SNOW]:
+		arrive_at_fork(g)
+		g.choose_trial(g.Trial.SKIP)
+		check(g.mode == g.Mode.GIFT and not g.reward_available and g.pending() == 6, "Skip bonus")
+		g.pick_gift(0)
+		g.pact_choices[0] = id
+		g.enter_hall(0)
+		g.summon()
+		var e = g.enemies[0]
+		e.p = g.player
+		g.damage(e, 999)
+		g.damage(e, 999)
+		if id == g.Pact.MIST:
+			check(g.field.bullets.size() == 3, "Mist death volley")
+			g.summon()
+			g.attacks(1.6)
+			check(g.pact_uses == 1, "Mist explosion")
+		elif id == g.Pact.NIGHT:
+			g.skill_cd = 0
+			g.activate()
+			check(g.skill_cd == 5 and g.pact_uses == 1, "Night cooldown")
+			g.hall_time = 3.5
+			g.step(0.01, Vector2.ZERO, false)
+			check(g.bullet_speed == 0 and g.night_stop, "Night stop")
+			g.hall_time = 4.1
+			g.step(0.01, Vector2.ZERO, false)
+			check(g.bullet_speed > 1 and not g.night_stop, "Night acceleration")
+		else:
+			var start = g.player
+			g.step(0.05, Vector2.RIGHT, false)
+			check(is_equal_approx(g.player.x - start.x, 8.4), "Snow slow")
+			g.field.fan(g.player, 0, 1, 0, 0)
+			g.stack = 4
+			g.graze()
+			check(g.pact_uses == 1 and not g.field.bullets.back().alive, "Snow cancel")
+	g.start_run()
+	check(
+		g.pact == g.Pact.NONE and g.snow.is_empty() and g.bullet_speed == 1 and not g.lake_clear,
+		"Pact reset"
+	)
+	g.levels = [0, 0, 1, 1, 0, 1]
+	g.next_phase()
+	g.field.fan(g.player, 0, 4, 0, 0)
+	g.attacks(0.01)
+	check(g.reactions[1] == 1 and g.freeze > 0, "Watch slash and freeze")
+	g.field.fan(g.player, 0, 3, 0, 0)
+	g.attacks(1.1)
+	check(g.reactions[3] == 1 and g.contrib[2] == 7, "Thaw cancel count")
+	g.start_run()
+	g.next_phase()
+	g.levels = [0, 1, 0, 0, 1, 0]
+	g.player = g.boss.p + Vector2(0, 100)
+	for frame in 30:
+		g.attacks(1.0 / 60)
+	check(g.reactions[2] == 1, "Doll ignition")
+
+
 func _initialize():
 	check_modes()
 	check_touch()
 	var game = Game.new()
 	check_homing(game)
 	check_queue(game)
+	check_trials()
+	check_pacts(game)
 	game.field.free()
 	game.free()
 	for hero in 2:
@@ -216,6 +372,10 @@ func _initialize():
 			for frame in 60 * 160:
 				if g.mode == g.Mode.RESULT:
 					break
+				if g.mode == g.Mode.FORK:
+					g.choose_trial(g.Trial.SKIP)
+					g.pick_gift(0)
+					g.enter_hall(2)
 				if not g.offers.is_empty():
 					check(g.offers.size() == 3, "Missing upgrade options")
 					for id in g.offers:
@@ -235,10 +395,13 @@ func _initialize():
 			print([hero, move, g.won, g.time, g.peak, g.levels, g.contrib])
 			check(g.mode == g.Mode.RESULT and g.won == move, "Unexpected outcome")
 			if g.won:
-				check(g.phase == 3 and g.upgrades == 5 and g.cast_count > 0, "Missing phase")
+				check(
+					g.phase == 4 and g.lake_clear and g.upgrades == 7 and g.cast_count > 0,
+					"Missing phase"
+				)
 			g.start_run()
 			check(g.kills == 0 and g.peak == 0 and g.field.bullets.is_empty(), "Reset failed")
-			g.levels = [1, 1, 1, 0, 0]
+			g.levels = [1, 1, 1, 0, 0, 0]
 			g.next_phase()
 			g.field.fan(g.player, 0, 7, 0.2, 90)
 			g.attacks(0.01)

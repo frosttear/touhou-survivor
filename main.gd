@@ -1,4 +1,6 @@
-extends "res://battle.gd"
+extends "res://expedition.gd"
+
+const CAVERN = preload("res://assets/cavern.png")
 
 const BG = preload("res://assets/lake.png")
 const ACTORS = preload("res://assets/actors.png")
@@ -12,7 +14,8 @@ const ALLY = [
 	preload("res://assets/patchouli.jpg"),
 	preload("res://assets/sakuya.jpg"),
 	preload("res://assets/youmu.jpg"),
-	preload("res://assets/alice.jpg")
+	preload("res://assets/alice.jpg"),
+	ART[2]
 ]
 const SANS = preload("res://assets/Sans.otf")
 const SERIF = preload("res://assets/Serif.otf")
@@ -81,7 +84,7 @@ func quick_box(i):
 
 
 func read_offers():
-	if offers.is_empty():
+	if trial_active or offers.is_empty():
 		return
 	stick.clear()
 	card_select = 0
@@ -96,6 +99,9 @@ func _notification(what):
 
 func tap(point: Vector2):
 	mouse = point
+	if intermission():
+		intermission_tap(point)
+		return
 	match mode:
 		Mode.MENU:
 			for i in 2:
@@ -118,7 +124,7 @@ func tap(point: Vector2):
 				activate()
 			elif touch_ui and TOUCH_SPELL.has_point(mouse):
 				spell()
-			elif not offers.is_empty():
+			elif not trial_active and not offers.is_empty():
 				if (TOUCH_DETAIL if touch_ui else DETAIL).has_point(mouse):
 					read_offers()
 				else:
@@ -159,6 +165,10 @@ func _input(event):
 		return
 	if event is InputEventMouseMotion:
 		mouse = event.position
+		if mode in [Mode.FORK, Mode.GIFT, Mode.CONTRACT]:
+			for i in 3:
+				if offer_box(i).has_point(mouse):
+					card_select = i
 		if mode == Mode.CHOICE:
 			for i in 3:
 				if choice_box(i).has_point(mouse):
@@ -169,6 +179,9 @@ func _input(event):
 		return
 	var k = event.keycode
 	var enter = k in [KEY_ENTER, KEY_KP_ENTER]
+	if intermission():
+		intermission_key(k, enter)
+		return
 	match mode:
 		Mode.MENU:
 			if k in [KEY_LEFT, KEY_A, KEY_1]:
@@ -185,7 +198,7 @@ func _input(event):
 		Mode.PLAY:
 			if k == KEY_Q:
 				read_offers()
-			if k in [KEY_1, KEY_2, KEY_3]:
+			if not trial_active and k in [KEY_1, KEY_2, KEY_3]:
 				pick(k - KEY_1)
 			if k in [KEY_P, KEY_ESCAPE]:
 				stick.clear()
@@ -206,7 +219,7 @@ func _input(event):
 				card_select = (card_select + 2) % 3
 			if k in [KEY_RIGHT, KEY_D]:
 				card_select = (card_select + 1) % 3
-			if k in [KEY_1, KEY_2, KEY_3]:
+			if not trial_active and k in [KEY_1, KEY_2, KEY_3]:
 				pick(k - KEY_1)
 			if enter:
 				pick(card_select)
@@ -231,6 +244,9 @@ func _physics_process(dt):
 	# Analog travel already scales speed. Only the lock or Shift caps full
 	# deflection. Also show the graze ring for light pushes.
 	step(dt, axis, slow)
+	if intermission():
+		stick.clear()
+		card_select = 0
 
 
 func _process(dt):
@@ -247,7 +263,7 @@ func _process(dt):
 			)
 		Mode.PLAY:
 			hand = (TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse)
-			if not offers.is_empty():
+			if not trial_active and not offers.is_empty():
 				hand = hand or (TOUCH_DETAIL if touch_ui else DETAIL).has_point(mouse)
 				for i in 3:
 					hand = hand or quick_box(i).has_point(mouse)
@@ -256,6 +272,8 @@ func _process(dt):
 				hand = hand or choice_box(i).has_point(mouse)
 		Mode.GUIDE:
 			hand = BACK.has_point(mouse)
+		Mode.FORK, Mode.CONTRACT, Mode.GIFT, Mode.NOMINATE:
+			hand = intermission_hover(mouse)
 		_:
 			hand = AGAIN.has_point(mouse) or HOME.has_point(mouse)
 	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hand else Input.CURSOR_ARROW)
@@ -328,7 +346,10 @@ func yin(p, r, c):
 
 func _draw():
 	canvas = self
-	draw_texture_rect(BG, FULL, false)
+	var second = lake_clear and not trial_active and mode not in [Mode.MENU, Mode.GUIDE, Mode.FORK]
+	draw_texture_rect(CAVERN if second else BG, FULL, false)
+	if intermission():
+		return
 	if mode in [Mode.MENU, Mode.GUIDE, Mode.RESULT]:
 		for i in 90:
 			var opacity = 0.70 * pow(i / 90.0, 2)
@@ -346,7 +367,11 @@ func _draw():
 	else:
 		draw_rect(FULL, Color("050c24a8"))
 		# Draw before actors and hostile bullets so the badge cannot hide a threat.
-		rank_badge()
+		if not trial_active:
+			rank_badge()
+		for patch in snow:
+			draw_circle(patch.p, 70, Color(SKY, 0.15))
+			draw_arc(patch.p, 70, 0, TAU, 48, Color(SKY, 0.55), 2, true)
 		if touch_ui and mode == Mode.PLAY:
 			draw_stick()
 		for pool in pools:
@@ -355,7 +380,10 @@ func _draw():
 		for e in enemies:
 			if e.big:
 				sigil(e.p, 63, SKY)
-				actor(2, e.p, 105, e.blink > 0)
+				if phase == 4:
+					crystal(e.p, time, e.blink > 0)
+				else:
+					actor(2, e.p, 105, e.blink > 0)
 			else:
 				mob(e)
 		for s in shots:
@@ -379,14 +407,14 @@ func _draw():
 			else:
 				draw_line(fx.a, fx.b, Color(fx.c, a * 0.65), fx.w * a, true)
 				draw_line(fx.a, fx.b, Color(WHITE, a), fx.w * a * 0.25, true)
-		for i in levels[4]:
+		for i in 0 if trial_active else levels[4]:
 			var p = doll(i)
 			draw_circle(p, 10, DARK)
 			diamond(p.x, p.y, 9, GOLD)
 			draw_circle(p, 4, WHITE)
 		if inv > 0:
 			sigil(player, 41, GOLD)
-		actor(hero, player, 68, inv > 0 and sin(time * 28) > 0)
+		actor(hero, player, 68, inv > 0 and sin((trial_time if trial_active else time) * 28) > 0)
 		if focus or stick.precise():
 			draw_arc(player, 36, 0, TAU, 48, SKY if focus else Color("ffffff88"), 1.6, true)
 		if focus:
@@ -445,8 +473,8 @@ func menu():
 	draw_rect(Rect2(416, 485, 35, 78), GOLD, false)
 	for i in 2:
 		mid("异变"[i], 434, 516 + i * 35, 25, WHITE, true)
-	label("穿过湖上冰雾，击破琪露诺的两张符卡。", 76, 620, 21)
-	label("道中  65 秒     /     首领  2 阶段", 77, 659, 17, MUTED)
+	label("击破琪露诺的符卡，深入冰晶回廊。", 76, 620, 21)
+	label("两幕挑战    /    追加试炼    /    异变契约", 77, 659, 17, MUTED)
 	line(646, 101, 799, 101, GOLD)
 	diamond(800, 101, 5, GOLD)
 	line(1019, 101, 1172, 101, GOLD)
@@ -490,6 +518,8 @@ func render_hud():
 			return
 		Mode.RESULT:
 			result_screen()
+		Mode.FORK, Mode.GIFT, Mode.NOMINATE, Mode.CONTRACT:
+			intermission_screen()
 		Mode.GUIDE:
 			guide_screen()
 		_:
@@ -547,11 +577,11 @@ func guide_screen():
 
 
 func progress(x, y, w):
-	var prev = 0 if upgrades == 0 else LIMITS[upgrades - 1]
-	var done = upgrades == LIMITS.size()
+	var prev = 0 if upgrades == 0 else limits[upgrades - 1]
+	var done = upgrades == limits.size()
 	label("援助  Lv. %d" % upgrades, x, y, 17, GOLD)
 	label(
-		"MAX" if done else "%d / %d 击破" % [kills - prev, LIMITS[upgrades] - prev],
+		"MAX" if done else "%d / %d 击破" % [kills - prev, limits[upgrades] - prev],
 		x,
 		y,
 		16,
@@ -559,7 +589,7 @@ func progress(x, y, w):
 		w,
 		RIGHT
 	)
-	bar(x, y + 12, w, 4, 1 if done else float(kills - prev) / (LIMITS[upgrades] - prev), GOLD)
+	bar(x, y + 12, w, 4, 1 if done else float(kills - prev) / (limits[upgrades] - prev), GOLD)
 
 
 func rank_badge():
@@ -625,7 +655,9 @@ func status():
 
 
 func desktop_panel():
-	label("雾之湖", 1006, 68, 28, WHITE, -1, 0, true)
+	label(
+		"试炼" if trial_active else ("回廊" if lake_clear else "雾之湖"), 1006, 68, 28, WHITE, -1, 0, true
+	)
 	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1112, 66, 22, GOLD)
 	hud.draw_rect(PAUSE, Color("314870") if PAUSE.has_point(mouse) else Color("23314c"))
 	for i in 2:
@@ -633,13 +665,13 @@ func desktop_panel():
 	line(1006, 90, 1254, 90)
 	portrait(ART[hero], Rect2(1006, 109, 66, 66))
 	label(HERO[hero], 1087, 135, 21, WHITE, -1, 0, true)
-	label("残机  ×  %d" % life, 1087, 166, 16, MUTED)
+	label("生命已保留" if trial_active else "残机  ×  %d" % life, 1087, 166, 16, MUTED)
 	for i in 5:
 		hud.draw_rect(Rect2(1006 + i * 50, 193, 46, 10), ROSE if i < hp else Color("3c3853"))
 	label("灵力  %d%%" % sp, 1006, 236, 17, SKY)
 	label("[空格]  " + SPELL[hero], 1100, 236, 16, GOLD if sp >= 100 else MUTED, 150, RIGHT)
 	bar(1006, 247, 246, 6, sp / 100, SKY)
-	label("[ E ]   " + SKILL[hero], 1006, 286, 17)
+	label("[ E ]   " + ("试炼护盾" if trial_active else SKILL[hero]), 1006, 286, 17)
 	label("%.1f s" % skill_cd if skill_cd > 0 else "就绪", 1151, 286, 16, GOLD, 100, RIGHT)
 	line(1006, 307, 1254, 307)
 	var g = grade()
@@ -654,7 +686,9 @@ func desktop_panel():
 	label("擦弹  %d" % grazes, 1138, 444, 17, SKY if graze_cd > 0 else WHITE)
 	for i in 3 if levels[3] == 2 else 5:
 		diamond(1143 + i * 16, 457, 4, SKY if i < stack else RULE)
-	if not offers.is_empty():
+	if trial_active:
+		trial_panel(485)
+	elif not offers.is_empty():
 		quick_offers()
 	else:
 		progress(1006, 488, 246)
@@ -662,9 +696,9 @@ func desktop_panel():
 		for i in levels.size():
 			if levels[i] == 0:
 				continue
-			portrait(ALLY[i], Rect2(1006, 517 + n * 33, 28, 28))
-			label(CARDS[i], 1047, 538 + n * 33, 16, HUES[i])
-			label(["初鸣", "共鸣"][levels[i] - 1], 1212, 538 + n * 33, 15, MUTED)
+			portrait(ALLY[i], Rect2(1006, 512 + n * 28, 25, 25))
+			label(CARDS[i], 1047, 531 + n * 28, 16, HUES[i])
+			label(["初鸣", "共鸣"][levels[i] - 1], 1212, 531 + n * 28, 15, MUTED)
 			n += 1
 		if not n:
 			label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
@@ -678,7 +712,35 @@ func desktop_panel():
 
 
 func stage_status():
-	if phase and (player.y > 95 or player.x < 206 or player.x > 775):
+	if trial_active:
+		if player.y > 100:
+			mid(
+				(
+					"%s    %.1f 秒    擦弹 %d    受击 %d"
+					% [TRIAL_NAMES[trial], TRIAL_SECONDS - trial_time, trial_grazes, trial_hits]
+				),
+				492,
+				58,
+				21,
+				SKY,
+				true
+			)
+		return
+	if phase == 3:
+		if player.y > 100:
+			mid(
+				"核心现身    %02d 秒     /     %s" % [ceili(HALL_SECONDS - hall_time), PACT_NAMES[pact]],
+				492,
+				55,
+				18
+			)
+	elif phase == 4:
+		if player.y > 95 or player.x < 206 or player.x > 775:
+			hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
+			label("冰晶核心   /   雪华折光", 257, 45, 18, SKY)
+			label(PACT_NAMES[pact], 625, 45, 17, PACT_COLORS[pact], 100, RIGHT)
+			bar(257, 53, 468, 5, boss.hp / float(CORE_HP), SKY)
+	elif phase and (player.y > 95 or player.x < 206 or player.x > 775):
 		hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
 		portrait(ART[2], Rect2(245, 23, 38, 38))
 		label("琪露诺    /    " + ["月下冰轮", "交错霜华"][phase - 1], 294, 45, 17)
@@ -686,9 +748,19 @@ func stage_status():
 		bar(294, 53, 431, 5, boss.hp / MAX_BOSS, SKY)
 	elif phase == 0 and player.y > 95:
 		mid("首领降临    %02d 秒" % ceili(BOSS_AT - time), 492, 53, 17, MUTED)
-	if banner_t > 0 and player.y > 137:
+	if player.y > 130 and (freeze > 0 or night_stop):
+		mid("冰晶冻结" if freeze > 0 else "永夜停顿 · 即将加速", 492, 97, 20, SKY, true)
+	elif banner_t > 0 and player.y > 137:
 		hud.draw_rect(Rect2(293, 74, 398, 43), Color("07132cce"))
 		mid(banner, 492, 103, 20, GOLD, true)
+
+
+func draw_bonds(id, x, y):
+	var hints = bond_preview(id)
+	if hints.is_empty():
+		mid(HELP[id][2], x, y, 16, MUTED)
+	for i in hints.size():
+		mid(hints[i], x, y + i * 22, 16, GOLD)
 
 
 func choice_screen():
@@ -706,7 +778,7 @@ func choice_screen():
 		mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 398, 17, c)
 		mid(CARDS[id], x, 441, 29, WHITE, true)
 		mid(HELP[id][levels[id]], x, 486, 17, WHITE)
-		mid(HELP[id][2], x, 523, 15, MUTED)
+		draw_bonds(id, x, 523)
 		mid("[ %d ]" % (i + 1), x, 608, 21, GOLD)
 	if touch_ui:
 		button(TOUCH_BACK, "暂存并返回", false)
@@ -718,9 +790,19 @@ func result_screen():
 	hud.draw_rect(FULL, Color("060d26b5"))
 	hud.draw_rect(Rect2(249, 45, 782, 630), DARK)
 	trim(Rect2(258, 54, 764, 612))
-	mid("异变解决" if won else "未能突破", 640, 131, 47, GOLD if won else WHITE, true)
 	mid(
-		"雾之湖   /   %s   /   %02d:%02d" % [HERO[hero], int(time) / 60, int(time) % 60],
+		"异变解决" if won else ("回廊止步" if lake_clear else "未能突破"),
+		640,
+		131,
+		47,
+		GOLD if won else WHITE,
+		true
+	)
+	mid(
+		(
+			("雾之湖已通关   /   " if lake_clear else "雾之湖   /   ")
+			+ "%s   /   %02d:%02d" % [HERO[hero], int(time) / 60, int(time) % 60]
+		),
 		640,
 		174,
 		19,
@@ -728,7 +810,7 @@ func result_screen():
 	)
 	for i in 4:
 		var x = 385 + 170 * i
-		mid(["最高评价", "击破", "擦弹", "完美收取"][i], x, 230, 17, MUTED)
+		mid(["最高评价", "击破", "擦弹", "完美收取"][i], x, 244, 17, MUTED)
 		mid(
 			[RANKS[peak], str(kills), str(grazes), str(captures) + " / 2"][i],
 			x,
@@ -739,18 +821,44 @@ func result_screen():
 		)
 	line(331, 300, 949, 300)
 	label("援助贡献", 336, 342, 23, WHITE, -1, 0, true)
-	label("符卡消弹 %d    /    隙间引燃 %d 次" % [cleaned, combos], 516, 341, 17, MUTED, 426, RIGHT)
+	label("符卡消弹 %d    /    联动 %d 次" % [cleaned, combos], 516, 341, 17, MUTED, 426, RIGHT)
 	var row = 0
 	for id in levels.size():
 		if not levels[id]:
 			continue
-		var y = 382 + row * 34
-		portrait(ALLY[id], Rect2(336, y - 23, 28, 28))
+		var y = 375 + row * 28
+		portrait(ALLY[id], Rect2(336, y - 20, 24, 24))
 		label(CARDS[id] + "   Lv. %d" % levels[id], 380, y, 17, HUES[id])
-		label(("消弹 %d 发" if id == 2 else "伤害 %d") % contrib[id], 635, y, 17, WHITE, 306, RIGHT)
+		label(
+			("冻结 %d 次" if id == 5 else ("消弹 %d 发" if id == 2 else "伤害 %d")) % contrib[id],
+			635,
+			y,
+			17,
+			WHITE,
+			306,
+			RIGHT
+		)
 		row += 1
 	if not row:
 		mid("击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
+	if lake_clear:
+		mid(
+			(
+				trial_summary()
+				+ "    /    "
+				+ PACT_NAMES[pact]
+				+ (" × %d" % pact_uses if pact != Pact.NONE else "")
+			),
+			640,
+			206,
+			16,
+			SKY
+		)
+	var details = []
+	for i in reactions.size():
+		if reactions[i] > 0:
+			details.append(BONDS[i][2] + " × %d" % reactions[i])
+	mid("    ".join(details), 640, 550, 16, GOLD)
 	nav("再来一局")
 
 
@@ -782,7 +890,7 @@ func touch_action(rect, title, hint, ink, ready):
 func touch_panel():
 	portrait(ART[hero], Rect2(998, 18, 60, 60))
 	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1070, 43, 23, WHITE)
-	label("残机 × %d" % life, 1070, 72, 20, GOLD)
+	label("已保留" if trial_active else "残机 × %d" % life, 1070, 72, 20, GOLD)
 	hud.draw_rect(TOUCH_PAUSE, Color("233550"))
 	for i in 2:
 		line(1217 + i * 16, 35, 1217 + i * 16, 61, WHITE, 5)
@@ -794,13 +902,15 @@ func touch_panel():
 	label("击破 %d" % kills, 1072, 184, 19)
 	label("擦弹 %d" % grazes, 1179, 184, 19)
 	bar(998, 200, 266, 5, 1 if grade() == 5 else fmod(style, 20) / 20, GRADE_COLORS[grade()])
-	if offers.is_empty():
+	if trial_active:
+		trial_panel(252)
+	elif offers.is_empty():
 		progress(998, 245, 266)
 		var row = 0
 		for i in levels.size():
 			if levels[i]:
-				var y = 273 + row * 44
-				portrait(ALLY[i], Rect2(998, y, 38, 38))
+				var y = 268 + row * 38
+				portrait(ALLY[i], Rect2(998, y, 34, 34))
 				label(CARDS[i], 1051, y + 27, 20, HUES[i])
 				label("Lv. %d" % levels[i], 1208, y + 27, 18, MUTED)
 				row += 1
@@ -825,7 +935,7 @@ func touch_panel():
 	touch_action(
 		TOUCH_SKILL,
 		"技能",
-		SKILL[hero] if skill_cd <= 0 else "%.1f s" % skill_cd,
+		("试炼护盾" if trial_active else SKILL[hero]) if skill_cd <= 0 else "%.1f s" % skill_cd,
 		GOLD,
 		skill_cd <= 0
 	)
@@ -844,3 +954,238 @@ func touch_panel():
 	var hint = "松开还原" if stick.held() else ("轻点解锁" if slow else "轻点锁定低速")
 	mid(title, center.x + 22, center.y - 3, 25, ink, true)
 	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
+
+
+func crystal(p, t, blink):
+	var ice = WHITE if blink else SKY
+	canvas.draw_circle(p, 35, Color("2848a9"))
+	for i in 6:
+		var v = Vector2.from_angle(i * TAU / 6 + t * 0.62)
+		var a = p + v * 17
+		var b = p + v * (54 + sin(3 * t) * 5)
+		var d = p + v * 31
+		var s = v.orthogonal() * 10
+		canvas.draw_colored_polygon(PackedVector2Array([a, d + s, b]), ice)
+		canvas.draw_colored_polygon(PackedVector2Array([a, d - s, b]), Color("5580ed"))
+		canvas.draw_line(d + s, b, WHITE, 2, true)
+	diamond(p.x, p.y, 25, ice)
+	diamond(p.x, p.y, 20, Color("483191"))
+	diamond(p.x, p.y, 13, Color("fc95ef"))
+	diamond(p.x, p.y, 6, WHITE)
+
+
+func intermission():
+	return mode in [Mode.FORK, Mode.GIFT, Mode.NOMINATE, Mode.CONTRACT]
+
+
+func trial_summary():
+	if trial == Trial.SKIP:
+		return "跳过试炼"
+	return TRIAL_NAMES[trial] + (" · 达成" if trial_success else " · 未达成")
+
+
+func trial_panel(y):
+	mid(TRIAL_NAMES[trial], 1131, y + 10, 25, SKY, true)
+	mid("剩余  %.1f 秒" % (TRIAL_SECONDS - trial_time), 1131, y + 50, 21)
+	mid("受击  %d / %d" % [trial_hits, 1 if trial == Trial.SAFE else 0], 1131, y + 86, 20, GOLD)
+	mid("擦弹  %d" % trial_grazes + (" / 8" if trial == Trial.BOLD else ""), 1131, y + 122, 20)
+	mid("技能护身，符卡清屏", 1131, y + 164, 17, MUTED)
+
+
+const NOMINATE_BUTTON = Rect2(476, 570, 328, 70)
+const RETURN_BUTTON = Rect2(515, 568, 250, 72)
+const PACT_COLORS = [ROSE, Color("cfa7ff"), SKY, GOLD]
+
+
+func offer_box(i):
+	return Rect2(142 + i * 340, 193, 316, 350)
+
+
+func reroll_box(i):
+	return Rect2(166 + i * 340, 564, 268, 72)
+
+
+func ally_box(i):
+	return Rect2(151 + (i % 3) * 337, 202 + (i / 3) * 155, 306, 130)
+
+
+func intermission_hover(pos):
+	if mode == Mode.NOMINATE:
+		for i in ALLIES.size():
+			if ally_box(i).has_point(pos):
+				return i not in offers and levels[i] < 2
+		return RETURN_BUTTON.has_point(pos)
+	for i in 3:
+		if offer_box(i).has_point(pos):
+			return true
+		if reward_available and trial == Trial.SAFE and reroll_box(i).has_point(pos):
+			return true
+	return reward_available and trial == Trial.BOLD and NOMINATE_BUTTON.has_point(pos)
+
+
+func intermission_tap(pos):
+	if mode == Mode.NOMINATE:
+		if RETURN_BUTTON.has_point(pos):
+			mode = Mode.GIFT
+		else:
+			for i in ALLIES.size():
+				if ally_box(i).has_point(pos):
+					nominate(i)
+		return
+	for i in 3:
+		if offer_box(i).has_point(pos):
+			decide(i)
+			return
+		if mode == Mode.GIFT and reroll_box(i).has_point(pos):
+			reroll(i)
+	if (
+		mode == Mode.GIFT
+		and reward_available
+		and trial == Trial.BOLD
+		and NOMINATE_BUTTON.has_point(pos)
+	):
+		mode = Mode.NOMINATE
+
+
+func decide(i):
+	match mode:
+		Mode.FORK:
+			choose_trial(i)
+		Mode.GIFT:
+			pick_gift(i)
+		Mode.CONTRACT:
+			enter_hall(i)
+	card_select = 0
+
+
+func intermission_key(k, confirm):
+	if mode == Mode.NOMINATE:
+		if k == KEY_ESCAPE:
+			mode = Mode.GIFT
+		elif k >= KEY_1 and k <= KEY_6:
+			nominate(k - KEY_1)
+		return
+	if k in [KEY_A, KEY_LEFT]:
+		card_select = (card_select + 2) % 3
+	if k in [KEY_D, KEY_RIGHT]:
+		card_select = (card_select + 1) % 3
+	if k >= KEY_1 and k <= KEY_3:
+		decide(k - KEY_1)
+	elif confirm:
+		decide(card_select)
+	elif k == KEY_R and mode == Mode.GIFT and reward_available:
+		if trial == Trial.SAFE:
+			reroll(card_select)
+		else:
+			mode = Mode.NOMINATE
+
+
+func intermission_screen():
+	hud.draw_rect(FULL, Color("040c22ac"))
+	if mode == Mode.NOMINATE:
+		mid("指定一名援助", 640, 107, 40, GOLD, true)
+		mid("替换右侧第三张候选，再从三张卡中选择一张", 640, 154, 21)
+		for i in ALLIES.size():
+			var box = ally_box(i)
+			var p = box.position
+			var enabled = i not in offers and levels[i] < 2
+			hud.draw_rect(box, DARK)
+			trim(box, HUES[i] if enabled else RULE)
+			portrait(ALLY[i], Rect2(p + Vector2(14, 15), Vector2(100, 100)))
+			label(ALLIES[i], p.x + 128, p.y + 44, 23, HUES[i], -1, 0, true)
+			label(CARDS[i], p.x + 128, p.y + 79, 19)
+			var hint = (
+				"已满级" if levels[i] == 2 else ("已在候选" if i in offers else "[ %d ]  指定" % (i + 1))
+			)
+			label(hint, p.x + 128, p.y + 108, 17, GOLD if enabled else MUTED)
+			if not enabled:
+				hud.draw_rect(box, Color("06112870"))
+		button(RETURN_BUTTON, "返回候选", false)
+		return
+	var heading = "琪露诺的加赛"
+	var sub = "雾之湖已通关  ·  援助已保留，试炼失败只失去额外奖励"
+	var foot = "仅限一次    /    不消耗生命、残机和灵力"
+	if mode == Mode.GIFT:
+		heading = "选择过关援助"
+		sub = trial_summary()
+		if trial != Trial.SKIP:
+			sub += "    受击 %d 次    擦弹 %d 次" % [trial_hits, trial_grazes]
+		foot = "点击卡面或按 1 / 2 / 3 招募一位援助"
+		if reward_used:
+			foot = "额外奖励已使用    /    从当前三张卡中选择一张"
+		if reward_available:
+			foot = "先使用额外奖励，或直接选卡放弃奖励" if touch_ui else "方向键选中，R 使用奖励    /    数字键直接选卡将放弃奖励"
+	if mode == Mode.CONTRACT:
+		heading = "第二幕  ·  冰晶回廊"
+		sub = (
+			ALLIES[gift_id]
+			+ (" 已强化" if levels[gift_id] == 2 else " 已加入")
+			+ "    /    出发时恢复 2 格生命    /    选择一份契约或直接出发"
+		)
+		foot = "坚持 28 秒，击破冰晶核心    ·    契约持续到本局结束"
+	mid(heading, 640, 100, 44, WHITE, true)
+	mid(sub, 640, 149, 21, GOLD)
+	for i in 3:
+		var box = offer_box(i)
+		var x = box.get_center().x
+		var c = [SKY, Color("d2a3ff"), GOLD][i]
+		if mode == Mode.GIFT:
+			c = HUES[offers[i]]
+		if mode == Mode.CONTRACT:
+			c = PACT_COLORS[pact_choices[i]]
+		var chosen = not touch_ui and card_select == i
+		hud.draw_rect(box, DARK)
+		hud.draw_rect(box, Color(c, 0.12 if chosen else 0.025))
+		trim(box, GOLD if chosen else Color(c, 0.65))
+		diamond(x, 193, 7, c)
+		if mode == Mode.GIFT:
+			var id = offers[i]
+			portrait(ALLY[id], Rect2(x - 73, 216, 146, 146))
+			mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 394, 18, c)
+			mid(CARDS[id], x, 433, 28, WHITE, true)
+			mid(HELP[id][levels[id]], x, 475, 18)
+			draw_bonds(id, x, 502)
+			if reward_available and trial == Trial.SAFE:
+				button(reroll_box(i), "重抽此卡", false)
+		else:
+			var pact_screen = mode == Mode.CONTRACT
+			var id = pact_choices[i] if pact_screen else i
+			var title = PACT_NAMES[id] if pact_screen else TRIAL_NAMES[i]
+			var tag = ["稳妥  /  12 秒", "冒险  /  12 秒", "跳过试炼"][i]
+			var cost = ["受击不超过 1 次", "无伤并擦过 8 颗敌弹", "保留普通援助"][i]
+			var gain = ["可重抽一张候选", "可指定一名援助进入候选", "直接前往选卡"][i]
+			if pact_screen:
+				tag = "自由出发" if id == Pact.NONE else "异变契约"
+				cost = PACT_COST[id]
+				gain = PACT_GAIN[id]
+			mid(tag, x, 245, 19, c)
+			var p = Vector2(x, 328)
+			hud.draw_circle(p, 54, Color(c, 0.12))
+			hud.draw_arc(p, 54, 0, TAU, 60, c, 1.5, true)
+			if i == 2:
+				yin(p, 32, c)
+			elif pact_screen and id == Pact.NIGHT:
+				hud.draw_circle(p, 33, c, true, -1, true)
+				hud.draw_circle(p + Vector2(12, -9), 29, DARK, true, -1, true)
+				diamond(p.x + 19, p.y + 1, 8, c)
+			elif pact_screen and id == Pact.MIST:
+				for j in 3:
+					var d = Vector2.from_angle(j * TAU / 3 + clock * 0.25)
+					hud.draw_circle(p + d * 20, 19, Color(c, 0.38), true, -1, true)
+					diamond(p.x + d.x * 33, p.y + d.y * 33, 7, c)
+			elif not pact_screen and i == 1:
+				crystal(p, clock, false)
+			else:
+				for j in 8:
+					var v = Vector2.from_angle(j * PI / 4 + clock * 0.3)
+					hud.draw_line(p + v * 14, p + v * 41, c, 2, true)
+					diamond(p.x + v.x * 36, p.y + v.y * 36, 6, c)
+				diamond(x, 328, 12, c)
+			mid(title, x, 427, 30, WHITE, true)
+			mid(cost, x, 470, 18)
+			mid(gain, x, 510, 18, c)
+		if not touch_ui:
+			label(str(i + 1), box.position.x + 16, 225, 18, c)
+	if mode == Mode.GIFT and reward_available and trial == Trial.BOLD:
+		button(NOMINATE_BUTTON, "指定援助")
+	mid(foot, 640, 676 if mode == Mode.GIFT else 620, 19, MUTED)

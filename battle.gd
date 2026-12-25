@@ -8,22 +8,30 @@ const LAUNCH_DELAY := 0.06
 const AREA := Rect2(20, 20, 944, 680)
 const BOSS_AT := 65.0
 const MAX_BOSS := 1560.0
-const CARDS = ["境界之扇", "红莲阵", "时之怀表", "半灵反击", "人偶援护"]
-const ALLIES = ["八云紫", "帕秋莉", "十六夜咲夜", "魂魄妖梦", "爱丽丝"]
+const CARDS = ["境界之扇", "红莲阵", "时之怀表", "半灵反击", "人偶援护", "冰晶屏障"]
+const ALLIES = ["八云紫", "帕秋莉", "十六夜咲夜", "魂魄妖梦", "爱丽丝", "琪露诺"]
 const HELP = [
 	["每 3 秒从侧翼发射激光", "激光伤害提高至 90", "与红莲阵联动可引燃目标"],
 	["每 4 秒在最近的敌人脚下布阵", "火圈伤害翻倍，范围扩大", "与境界之扇联动可额外布阵"],
 	["每 5 秒消除身边的敌弹", "间隔缩至 3 秒，半径增大", "每消除 1 发回复 2 点灵力"],
 	["每 5 次擦弹追加一道斩击", "只需 3 次擦弹，斩击更强", "斩击命中全场敌人"],
-	["随行人偶发射近距诱导星弹", "召唤第二只随行人偶", "超出诱导距离时直线飞行"]
+	["随行人偶发射近距诱导星弹", "召唤第二只随行人偶", "与红莲阵联动，命中可布阵"],
+	["每 5 秒冻结全场敌弹 1 秒", "冻结延长至 1.6 秒", "与时之怀表联动，解冻时碎冰"]
 ]
 const RANKS = ["C", "B", "A", "S", "SS", "SSS"]
-const HUES = [Color("d5a0ff"), Color("ff966d"), Color("86efff"), Color("95ffcf"), Color("ffda77")]
+const HUES = [
+	Color("d5a0ff"),
+	Color("ff966d"),
+	Color("86efff"),
+	Color("95ffcf"),
+	Color("ffda77"),
+	Color("76dbff")
+]
 const HERO = ["博丽灵梦", "雾雨魔理沙"]
 const SKILL = ["博丽结界", "星光炮"]
 const SPELL = ["梦想封印", "极限火花"]
 const LIMITS = [5, 17, 40, 80, 125]
-enum Mode { MENU, PLAY, CHOICE, PAUSE, RESULT, GUIDE }
+enum Mode { MENU, PLAY, CHOICE, PAUSE, RESULT, GUIDE, FORK, GIFT, NOMINATE, CONTRACT }
 
 var field := Field.new()
 var mode := Mode.MENU
@@ -52,14 +60,25 @@ var banner := ""
 var banner_t := 0.0
 var cast_count := 0
 var cleaned := 0
-var levels := [0, 0, 0, 0, 0]
-var contrib := [0, 0, 0, 0, 0]
+var limits := LIMITS.duplicate()
+var levels := [0, 0, 0, 0, 0, 0]
+var contrib := [0, 0, 0, 0, 0, 0]
 var offers := []
 var upgrades := 0
 var combos := 0
 var attack_cd := 0.0
 var spawn_cd := 0.0
-var timers := [0.0, 0.0, 0.0, 0.0, 0.0]
+var timers := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var bullet_speed := 1.0
+var freeze := 0.0
+var doll_fire_cd := 0.0
+var reactions := [0, 0, 0, 0]
+const BONDS = [
+	[0, 1, "隙间引燃", "激光追加火圈"],
+	[2, 3, "时停斩", "怀表消弹时斩击"],
+	[1, 4, "人偶布阵", "人偶命中留火圈"],
+	[2, 5, "碎冰结界", "解冻消除近身弹"]
+]
 var enemies := []
 var shots := []
 var effects := []
@@ -98,6 +117,11 @@ func start_run():
 	offers.clear()
 	cast_count = 0
 	cleaned = 0
+	limits = LIMITS.duplicate()
+	freeze = 0
+	bullet_speed = 1
+	doll_fire_cd = 0
+	reactions.fill(0)
 	levels.fill(0)
 	contrib.fill(0)
 	timers.fill(0)
@@ -142,7 +166,7 @@ func rate(amount, why):
 
 func pending() -> int:
 	var earned = upgrades
-	while earned < LIMITS.size() and kills >= LIMITS[earned]:
+	while earned < limits.size() and kills >= limits[earned]:
 		earned += 1
 	return earned - upgrades
 
@@ -152,7 +176,7 @@ func draft():
 	if not offers.is_empty() or pending() == 0:
 		return
 	assist_flash = 1.5
-	for i in CARDS.size():
+	for i in 6 if phase >= 3 else 5:
 		if levels[i] < 2:
 			offers.append(i)
 	offers.shuffle()
@@ -451,7 +475,30 @@ func ignite(pos):
 	pools.append({p = pos, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115})
 
 
+func reaction(id):
+	reactions[id] += 1
+	combos += 1
+	rate(4, BONDS[id][2])
+
+
+func bond_preview(id):
+	var hints = []
+	for bond in BONDS:
+		if (id == bond[0] and levels[bond[1]] > 0) or (id == bond[1] and levels[bond[0]] > 0):
+			hints.append(bond[2] + " · " + bond[3])
+	return hints
+
+
 func attacks(dt):
+	doll_fire_cd -= dt
+	if freeze > 0:
+		freeze -= dt
+		if freeze <= 0 and levels[2]:
+			var shattered = erase(195)
+			contrib[2] += shattered
+			if shattered:
+				effect(player, player, HUES[5], 195)
+				reaction(3)
 	var target = nearest(player)
 	attack_cd -= dt
 	for i in timers.size():
@@ -470,14 +517,22 @@ func attacks(dt):
 			timers[0] = 3
 			if levels[1]:
 				ignite(target.p)
-				combos += 1
-				rate(4, "隙间 × 红莲")
+				reaction(0)
 		if levels[1] and timers[1] <= 0:
 			ignite(target.p)
 			timers[1] = 4
+	if levels[5] and timers[5] <= 0 and field.bullets.size() >= 3:
+		timers[5] = 5
+		freeze = 1 if levels[5] == 1 else 1.6
+		contrib[5] += 1
+		effect(player, player, HUES[5], 360, 0.55)
 	if levels[2] and timers[2] <= 0:
 		var radius = 154 if levels[2] == 1 else 210
 		var count = erase(radius)
+		if count and levels[3] and target and target.hp > 0:
+			effect(target.p - Vector2(50, 50), target.p + Vector2(50, 50), HUES[3], 18)
+			damage(target, 40 * levels[3], 3)
+			reaction(1)
 		contrib[2] += count
 		effect(player, player, HUES[2], radius, 0.5)
 		sp = minf(100, sp + count * 2)
@@ -498,6 +553,10 @@ func attacks(dt):
 		for e in enemies:
 			if e.hp <= 0 or s.p.distance_to(e.p) > e.r + 6 or e in s.hits:
 				continue
+			if s.kind == 2 and levels[1] and doll_fire_cd <= 0:
+				doll_fire_cd = 3
+				ignite(e.p)
+				reaction(2)
 			damage(e, s.power, 4 if s.kind == 2 else -1)
 			s.hits.append(e)
 			if s.hits.size() == 3:
@@ -508,12 +567,18 @@ func attacks(dt):
 	shots = shots.filter(func(s): return s.life > 0 and AREA.grow(30).has_point(s.p))
 
 
-func step(dt, direction, slow):
-	time += dt
+func move_player(dt, direction, slow):
 	focus = slow
 	player = (player + direction.limit_length() * dt * (125 if slow else 280)).clamp(
 		AREA.position + Vector2(14, 14), AREA.end - Vector2(14, 14)
 	)
+
+
+func step(dt, direction, slow):
+	if mode != Mode.PLAY:
+		return
+	time += dt
+	move_player(dt, direction, slow)
 	inv -= dt
 	skill_cd -= dt
 	graze_cd -= dt
@@ -532,7 +597,7 @@ func step(dt, direction, slow):
 	if boss and boss.hp <= 0:
 		next_phase()
 		return
-	field.advance(dt, AREA)
+	field.advance(0.0 if freeze > 0 else dt * bullet_speed, AREA)
 	for b in field.bullets:
 		if not b.alive:
 			continue
