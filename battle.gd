@@ -1,5 +1,6 @@
 extends Node2D
 
+const Patterns = preload("res://spell_patterns.gd")
 const Field = preload("res://addons/danmaku/field.gd")
 const SEEK_RANGE := 290.0
 const SEEK_CONE := 75.0 * PI / 180.0
@@ -62,6 +63,7 @@ var practice_hits := 0
 var counters := 0
 var counter_flash := 0.0
 
+var magic = preload("res://player_magic.gd").new()
 var field := Field.new()
 var mode := Mode.MENU
 var hero := 0
@@ -115,8 +117,7 @@ var pools := []
 var boss = null
 var phase := 0
 var phase_time := 0.0
-var ring_cd := 0.0
-var fan_cd := 0.0
+var pattern_cue := 0
 var perfect := true
 var captures := 0
 var survived_spells: Array[int] = []
@@ -126,6 +127,7 @@ var flash := 0.0
 
 func start_run():
 	mode = Mode.PLAY
+	magic.clear()
 	lines.clear()
 	departing.clear()
 	barrier_left = 0
@@ -308,10 +310,8 @@ func activate():
 		erase(135)
 		effect(player, player, Color("ff81ab"), 135, 0.6)
 	else:
-		var e = nearest(player)
-		if e == null:
+		if not magic.fire(self, false):
 			return
-		beam(player, e, 190, Color("ffdd72"), -1, 52)
 		inv = maxf(inv, 0.85)
 	skill_cd = 8
 	announce(SKILL[hero])
@@ -322,13 +322,11 @@ func spell():
 		return
 	sp = 0
 	perfect = false
-	inv = 1.8
+	inv = maxf(inv, magic.SPELL_TIME)
 	cast_count += 1
 	var n = erase(1800)
 	cleaned += n
-	for e in enemies:
-		damage(e, 240 if hero == 0 else 290)
-	effect(player, player, Color("ffeec0"), 900, 0.8)
+	magic.start_spell(self)
 	announce("%s  ·  消弹 %d" % [SPELL[hero], n])
 
 
@@ -388,6 +386,7 @@ func graze():
 func start_practice():
 	start_run()
 	practice = true
+	sp = 100
 	levels[3] = 1
 	for i in 3:
 		enemies.append(
@@ -462,16 +461,16 @@ func next_phase():
 	enemies.clear()
 	shots.clear()
 	pools.clear()
-	boss = {p = Vector2(492, 156), hp = int(MAX_BOSS), blink = 0.0, big = true, r = 31}
+	boss = {p = Patterns.position(phase, 0), hp = int(MAX_BOSS), blink = 0.0, big = true, r = 31}
 	enemies.append(boss)
 	perfect = true
 	phase_time = 0
-	ring_cd = 1.5
-	fan_cd = 2.4
 	begin_intro()
 
 
 func begin_intro():
+	pattern_cue = 0
+	magic.clear()
 	banner_t = 0
 	effects.clear()
 	flash = 0
@@ -534,17 +533,7 @@ func waves(dt):
 		if e.hp <= 0:
 			continue
 		if e.big:
-			e.p = Vector2(492 + sin(phase_time * 0.85) * 270, 155 + sin(phase_time * 1.8) * 42)
-			ring_cd -= dt
-			fan_cd -= dt
-			if ring_cd <= 0:
-				field.ring(e.p, 20, phase_time * 0.6, 115)
-				if phase == 2:
-					field.ring(e.p, 16, -phase_time * 0.5, 88)
-				ring_cd = 1.35 if phase == 1 else 1.15
-			if fan_cd <= 0:
-				field.fan(e.p, e.p.angle_to_point(player), 5 if phase == 1 else 7, 0.19, 175, true)
-				fan_cd = 2.2 if phase == 1 else 1.65
+			Patterns.step(self)
 		else:
 			e.p = e.p.move_toward(player, dt * (47 if e.fairy else 78))
 			e.cd -= dt
@@ -758,6 +747,7 @@ func step(dt, direction, slow):
 	waves(dt)
 	if mode != Mode.PLAY:
 		return
+	magic.step(self, dt)
 	attacks(dt)
 	if boss and boss.hp <= 0:
 		next_phase()
@@ -774,7 +764,7 @@ func step(dt, direction, slow):
 				return
 		elif d < 36 and not b.grazed and inv <= 0:
 			b.grazed = true
-			effect(b.pos, b.pos, Color("9beaff"), 14, 0.18)
+			magic.near_miss(player, b.pos)
 			graze()
 	enemies = enemies.filter(func(e): return e.hp > 0)
 	if boss and boss.hp <= 0:

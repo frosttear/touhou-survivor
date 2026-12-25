@@ -1,5 +1,7 @@
 extends "res://expedition.gd"
 
+const Soundtrack = preload("res://soundtrack.gd")
+const MagicFx = preload("res://magic_fx.gd")
 const Intro = preload("res://boss_intro.gd")
 const PRACTICE = Rect2(75, 614, 382, 72)
 const CAVERN = preload("res://assets/cavern.png")
@@ -53,6 +55,10 @@ var card_select := 0
 var resume_mode := Mode.PLAY
 var hud := Node2D.new()
 var canvas: Node2D
+var music_enabled := true
+var music: AudioStreamPlayer
+const MENU_MUSIC = Rect2(75, 40, 208, 60)
+const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
 
 func start_run():
@@ -63,6 +69,8 @@ func start_run():
 
 
 func _ready():
+	music = Soundtrack.new()
+	add_child(music)
 	touch_ui = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(stick.clear)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -116,8 +124,23 @@ func switch_counter():
 	counter_flash = 0
 
 
+func music_hover():
+	return (
+		(mode == Mode.MENU and MENU_MUSIC.has_point(mouse))
+		or (mode == Mode.PAUSE and PAUSE_MUSIC.has_point(mouse))
+	)
+
+
+func music_button(rect):
+	var title = "音乐  " + ("开" if music_enabled else "关")
+	button(rect, title if touch_ui else title + "    [ M ]", false)
+
+
 func tap(point: Vector2):
 	mouse = point
+	if music_hover():
+		music_enabled = not music_enabled
+		return
 	if intermission():
 		intermission_tap(point)
 		return
@@ -202,6 +225,9 @@ func _input(event):
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var k = event.keycode
+	if k == KEY_M:
+		music_enabled = not music_enabled
+		return
 	var enter = k in [KEY_ENTER, KEY_KP_ENTER]
 	if intermission():
 		intermission_key(k, enter)
@@ -283,6 +309,7 @@ func _physics_process(dt):
 
 
 func _process(dt):
+	music.update(self, dt)
 	clock += dt
 	field.visible = mode in [Mode.PLAY, Mode.CHOICE, Mode.PAUSE]
 	var hand = false
@@ -317,7 +344,9 @@ func _process(dt):
 			hand = intermission_hover(mouse)
 		_:
 			hand = AGAIN.has_point(mouse) or HOME.has_point(mouse)
-	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hand else Input.CURSOR_ARROW)
+	Input.set_default_cursor_shape(
+		Input.CURSOR_POINTING_HAND if hand or music_hover() else Input.CURSOR_ARROW
+	)
 	queue_redraw()
 	hud.queue_redraw()
 
@@ -407,9 +436,6 @@ func _draw():
 			menu()
 	else:
 		draw_rect(FULL, Color("050c24a8"))
-		# Draw before actors and hostile bullets so the badge cannot hide a threat.
-		if not trial_active:
-			rank_badge()
 		for patch in snow:
 			draw_circle(patch.p, 70, Color(SKY, 0.15))
 			draw_arc(patch.p, 70, 0, TAU, 48, Color(SKY, 0.55), 2, true)
@@ -420,6 +446,10 @@ func _draw():
 		for pool in pools:
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
 			sigil(pool.p, pool.r, HUES[1])
+		MagicFx.draw_casts(self)
+		# Render feedback below actors and hostile bullets.
+		if not trial_active:
+			rank_badge()
 		if mode == Mode.RETREAT:
 			for i in departing.size():
 				var p = retreat_position(i)
@@ -473,6 +503,7 @@ func _draw():
 		if focus:
 			for side in [-1, 1]:
 				diamond(player.x + side * 36, player.y, 4, SKY)
+		MagicFx.draw_graze(self)
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * 0.6))
 
@@ -501,6 +532,8 @@ func actor(id, p, w, blink):
 
 
 func mob(e, p):
+	if not magic.beams.is_empty():
+		draw_circle(p, 23, Color("091631bb"), true, -1, true)
 	var c = Color("c098ff") if e.fairy else Color("76c1ff")
 	for j in [-1, 1]:
 		var v = Vector2(j * 17, sin(time * 13 + p.x * 0.01) * 6 - 5)
@@ -516,6 +549,7 @@ func mob(e, p):
 
 
 func menu():
+	music_button(MENU_MUSIC)
 	yin(Vector2(92, 438), 18, GOLD)
 	label("第 一 幕    /    M I S T Y   L A K E", 128, 445, 17, GOLD)
 	line(404, 438, 500, 438, GOLD)
@@ -593,6 +627,7 @@ func render_hud():
 					21
 				)
 				mid("擦弹可回复灵力，攒满后释放符卡清屏。", 640, 406, 19, MUTED)
+				music_button(PAUSE_MUSIC)
 				nav("继续战斗")
 
 
@@ -610,8 +645,8 @@ func guide_screen():
 	var desc = [
 		"移动，自动攻击最近的敌人",
 		"低速集中火力，松开恢复高速散射",
-		["博丽结界，消除附近弹幕并短暂无敌", "星光炮，向最近的敌人发射贯穿激光"][hero],
-		"灵力满时释放符卡，清屏并攻击全场",
+		["博丽结界，消除附近弹幕并短暂无敌", "星光炮，定向持续发射，移动可横扫"][hero],
+		["梦想封印，清弹后八枚灵珠引爆全场", "极限火花，清弹后持续发射宽幅魔炮"][hero],
 		"战斗中快选援助，按 Q 暂停查看或收起",
 		"暂停或继续"
 	]
@@ -799,11 +834,13 @@ func spell_clock():
 func stage_status():
 	if practice:
 		if player.y > 110:
-			mid("擦弹练习    /    每 0.1 秒最多叠 1 层    /    受击清层，生命不限", 492, 57, 20, SKY)
-		if counter_flash > 0 and player.y > 140:
-			mid("擦弹反击  ×  %d" % counters, 492, 99, 26, GOLD, true)
-		elif banner_t > 0 and player.y > 140:
-			mid(banner, 492, 99, 19, GOLD)
+			hud.draw_rect(Rect2(211, 24, 562, 44), DARK)
+			if counter_flash > 0:
+				mid("擦弹反击  ×  %d" % counters, 492, 55, 25, GOLD, true)
+			elif banner_t > 0:
+				mid(banner, 492, 54, 20, GOLD)
+			else:
+				mid("擦弹练习    /    每 0.1 秒最多叠 1 层    /    受击清层，生命不限", 492, 54, 20, SKY)
 		return
 	if trial_active:
 		if player.y > 100:

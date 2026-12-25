@@ -456,7 +456,7 @@ func check_encounters():
 		g._physics_process(g.DECLARE_TIME - 0.75)
 		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Core declaration did not end")
 		g._physics_process(0.1)
-		check(g.mode == g.Mode.PLAY and g.boss.p.x > 492, "Core did not start moving")
+		check(g.mode == g.Mode.PLAY and g.boss.p.x == 492, "Core moved during opening")
 	g.hud.free()
 	g.field.free()
 	g.free()
@@ -563,7 +563,165 @@ func check_spell_clock():
 	g.free()
 
 
+func dummy(pos):
+	return {p = pos, hp = 1000, big = false, r = 12, blink = 0.0}
+
+
+func check_magic():
+	var g = Game.new()
+	g.hero = 1
+	g.start_run()
+	var front = dummy(g.player + Vector2.UP * 150)
+	var rear = dummy(g.player + Vector2.DOWN * 180)
+	var side = dummy(g.player + Vector2(150, -220))
+	var late = dummy(g.player + Vector2(250, -180))
+	g.enemies = [front, rear, side, late]
+	g.activate()
+	rear.p = g.player + Vector2.DOWN * 50
+	check(front.hp == 1000 and g.magic.beams.size() == 1, "Cannon should channel")
+	g.magic.step(g, 0.36)
+	check(front.hp == 943 and rear.hp == 1000 and side.hp == 1000, "Beam angle or pulses")
+	g.mode = g.Mode.PAUSE
+	g.step(1.0, Vector2.ZERO, false)
+	check(g.magic.beams.front().age == 0.36 and front.hp == 943, "Paused beam kept firing")
+	g.mode = g.Mode.PLAY
+	g.player.x += 150
+	g.magic.step(g, 0.24)
+	late.p.x = g.player.x
+	g.magic.step(g, 0.60)
+	check(front.hp == 943 and side.hp == 867 and late.hp == 905, "Beam failed to sweep")
+	check(g.magic.beams.is_empty(), "Cannon did not end")
+	for fps in [30, 60, 120]:
+		g.start_run()
+		front = dummy(g.player + Vector2.UP * 160)
+		side = dummy(g.player + Vector2(200, -240))
+		g.enemies = [front, side]
+		g.field.fan(g.player, 0, 4, 0, 0)
+		g.sp = 100
+		g.spell()
+		check(g.cleaned == 4 and front.hp == 950 and side.hp == 950, "Spell opening blast")
+		for i in roundi(fps * g.magic.SPELL_TIME):
+			g.magic.step(g, 1.0 / fps)
+		check(front.hp == 710 and side.hp == 950 and g.magic.beams.is_empty(), "Master Spark ticks")
+	g.start_run()
+	g.sp = 100
+	g.spell()
+	check(g.magic.beams.front().axis == Vector2.UP, "No-target spell direction")
+	g.next_phase()
+	check(g.magic.beams.is_empty(), "Laser leaked to next phase")
+	g.hero = 0
+	g.start_run()
+	front = dummy(g.player + Vector2.UP * 180)
+	g.enemies = [front]
+	g.sp = 100
+	g.spell()
+	g.magic.step(g, 0.5)
+	check(g.magic.seal.targets.size() == 1 and front.hp == 950, "Missing seal launch")
+	front.p.x += 90
+	g.magic.step(g, 0.65)
+	check(
+		g.magic.seal.hits.size() == 8 and g.magic.seal.hits[0] == front.p and front.hp == 760,
+		"Seal hit more than once or missed"
+	)
+	g.magic.step(g, 0.7)
+	check(g.magic.seal.is_empty() and front.hp == 760, "Seal did not end")
+	g.start_run()
+	g.inv = 0
+	g.field.fan(g.player + Vector2.RIGHT * 28, 0, 2, 0, 0)
+	g.step(0.01, Vector2.ZERO, false)
+	check(
+		g.magic.graze_count == 2 and g.stack == 1 and g.magic.sparks.size() == 2,
+		"Graze count and layers"
+	)
+	g.step(0.5, Vector2.ZERO, false)
+	check(
+		g.magic.graze_time == 0 and g.magic.sparks.is_empty() and g.grazes == 2, "Repeated graze FX"
+	)
+	arrive_at_fork(g)
+	g.choose_trial(g.Trial.SAFE)
+	g.field.fan(g.player + Vector2.RIGHT * 30, 0, 1, 0, 0)
+	g.step(0.01, Vector2.ZERO, false)
+	check(g.magic.graze_count == 1 and g.trial_grazes == 1 and g.grazes == 0, "Trial spark")
+	g.spell()
+	g.finish_trial()
+	check(g.magic.seal.is_empty() and g.magic.sparks.is_empty(), "Trial effects leaked")
+	g.field.free()
+	g.free()
+
+
+func check_score():
+	var score = preload("res://soundtrack.gd")
+	var patterns = preload("res://spell_patterns.gd")
+	check(score.LAKE.loop and score.SPELL.loop, "Missing music loop")
+	check(absf(score.LAKE.get_length() - 28.8) < 0.001, "Stage loop length")
+	check(absf(score.SPELL.get_length() - 8 * patterns.CYCLE) < 0.001, "Boss loop length")
+	check(is_equal_approx(score.offset(1, 0), 0.0), "Wheel entry")
+	check(is_equal_approx(score.offset(2, 0), 16.2), "Flower entry")
+	check(is_equal_approx(score.offset(4, 0), 32.4), "Crystal entry")
+	check(absf(score.offset(4, 11.1) - 0.3) < 0.001, "Crystal loop did not wrap")
+	for cue in patterns.CUES:
+		var ticks = cue / patterns.BEAT * 3.0
+		check(is_equal_approx(ticks, round(ticks)), "Cue left the triplet grid")
+	var g = load("res://main.gd").new()
+	touch(g, 0, g.MENU_MUSIC.get_center())
+	check(not g.music_enabled and g.mode == g.Mode.MENU, "Music menu toggle")
+	g.start_run()
+	g.pause_game()
+	touch(g, 0, g.PAUSE_MUSIC.get_center())
+	check(g.music_enabled and g.mode == g.Mode.PAUSE, "Music pause toggle")
+	key_press(g, KEY_M)
+	check(not g.music_enabled and g.mode == g.Mode.PAUSE, "Music keyboard toggle")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_patterns():
+	var g = Game.new()
+	for hz in [30, 60, 120]:
+		for phase in [1, 2, 4]:
+			g.phase = phase
+			g.pattern_cue = 0
+			var center = g.Patterns.position(phase, 0)
+			g.boss = {p = center, hp = g.CORE_HP}
+			var ticks = roundi(g.Patterns.CYCLE * hz)
+			for cycle in 2:
+				var anchor = g.boss.p
+				for i in range(1, ticks + 1):
+					var previous = g.boss.p
+					var count = g.field.bullets.size()
+					g.phase_time = float(cycle * ticks + i) / hz
+					g.Patterns.step(g)
+					check(previous.distance_to(g.boss.p) < 96.0 / hz, "Boss jumped between stops")
+					if i <= g.Patterns.STAY * hz:
+						check(g.boss.p == anchor, "Boss drifted while firing")
+					else:
+						check(g.field.bullets.size() == count, "Boss fired during glide")
+				check(g.boss.p != anchor, "Boss did not change position")
+				var expected = {1: 144, 2: 130, 4: 168}[phase]
+				check(g.field.bullets.size() == expected, "Missed or repeated spell pattern")
+				for b in g.field.bullets:
+					check(b.origin == anchor, "Pattern has multiple centres")
+				g.field.clear()
+	# A stopped clock must freeze both the snowflake and its refraction.
+	g.field.shard(Vector2(492, 275), Vector2(100, 0), g.field.ICE, 0, PI / 4)
+	var shard = g.field.bullets[0]
+	g.field.advance(g.field.BEND_TIME, g.AREA)
+	var corner = shard.pos
+	g.field.advance(0, g.AREA)
+	check(shard.pos == corner and shard.age == g.field.BEND_TIME, "Shard moved while frozen")
+	g.field.advance(0.25, g.AREA)
+	check(
+		shard.pos.is_equal_approx(corner + Vector2.from_angle(PI / 4) * 25), "Incorrect refraction"
+	)
+	g.field.free()
+	g.free()
+
+
 func _initialize():
+	check_score()
+	check_patterns()
+	check_magic()
 	check_spell_clock()
 	check_encounters()
 	check_practice()
@@ -610,7 +768,7 @@ func _initialize():
 						g.spell()
 					if g.skill_cd <= 0:
 						g.activate()
-				g.step(1.0 / 60, direction, g.phase >= 3)
+				g.step(1.0 / 60, direction, g.phase >= 3 or (g.hero == 1 and g.boss != null))
 			print([hero, move, g.won, g.time, g.peak, g.levels, g.contrib])
 			check(g.mode == g.Mode.RESULT and g.won == move, "Unexpected outcome")
 			if g.won:

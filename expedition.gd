@@ -55,6 +55,7 @@ func start_run():
 
 
 func clear_arena():
+	magic.clear()
 	field.clear()
 	boss = null
 	enemies.clear()
@@ -165,13 +166,14 @@ func spell():
 		super.spell()
 	elif sp >= 100:
 		sp = 0
-		inv = 1.8
+		inv = maxf(inv, magic.SPELL_TIME)
 		erase(1800, false)
-		effect(player, player, GOLD_EFFECT, 800, 0.8)
+		magic.start_spell(self)
 
 
 func trial_step(dt, direction, slow):
 	trial_time += dt
+	magic.step(self, dt)
 	move_player(dt, direction, slow)
 	inv -= dt
 	barrier_left = maxf(0, barrier_left - dt)
@@ -210,7 +212,7 @@ func trial_step(dt, direction, slow):
 			b.grazed = true
 			trial_grazes += 1
 			sp = minf(100, sp + 4)
-			effect(b.pos, b.pos, HUES[5], 14, 0.18)
+			magic.near_miss(player, b.pos)
 	if trial_time >= TRIAL_SECONDS:
 		finish_trial()
 
@@ -321,26 +323,13 @@ func waves(dt):
 		prepare_retreat()
 		clear_arena()
 		phase = 4
-		boss = {p = Vector2(492, 165), hp = CORE_HP, blink = 0.0, big = true, r = 36}
+		boss = {p = Patterns.position(phase, 0), hp = CORE_HP, blink = 0.0, big = true, r = 36}
 		enemies.append(boss)
 		phase_time = 0
-		ring_cd = 1.45
-		fan_cd = 2.4
 		begin_intro()
 		return
 	boss.blink -= dt
-	boss.p = Vector2(492 + sin(phase_time * 0.69) * 230, 170 + sin(phase_time * 1.55) * 56)
-	var fierce = boss.hp < CORE_HP / 2
-	ring_cd -= dt
-	fan_cd -= dt
-	if ring_cd <= 0:
-		for i in 6:
-			field.fan(boss.p, phase_time * 0.42 + i * TAU / 6, 4, 0.104, 128)
-		ring_cd = 0.86 if fierce else 1.15
-	if fan_cd <= 0:
-		var origin = Vector2(984 - boss.p.x, 36)
-		field.fan(origin, origin.angle_to_point(player), 7 if fierce else 5, 0.15, 174, true)
-		fan_cd = 1.5 if fierce else 2.2
+	Patterns.step(self)
 	if boss.hp > 0 and boss.p.distance_to(player) < 40:
 		hurt()
 
