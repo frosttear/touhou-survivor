@@ -2005,6 +2005,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_wheel_inspection()
 	check_bond_markers()
 	preload("res://tests/campaign.gd").run(self)
 	check_lake_routes()
@@ -2141,6 +2142,89 @@ func check_bond_markers():
 	g.levels[0] = 1
 	g.levels[4] = 2
 	check(not g.changed_links and g.bond_changes(1) == [2, 0], "Multiple links")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_wheel_inspection():
+	var g = preload("res://main.gd").new()
+	var origin = Vector2(810, 520)
+	var drag = InputEventScreenDrag.new()
+	drag.index = 9
+	for layout in [g.Wheel.PLAYER, g.Wheel.FIXED, g.Wheel.FLOATING]:
+		g.start_run()
+		g.wheel_mode = layout
+		g.limits = [5]  # Isolate one pick even if the pilot scores another level during the hold.
+		g.kills = 5
+		g.levels[2] = 1
+		g.offers = [0, 1, 3]
+		var saved = g.offers.duplicate()
+		touch(g, 7, Vector2(223, 453))
+		touch(g, 9, origin)
+		# Slow movement, skill and spell holds never inspect an aid.
+		for direction in [Vector2.ZERO, Vector2.LEFT, Vector2.RIGHT]:
+			drag.position = origin + direction * 80
+			g._input(drag)
+			for n in 54:
+				g._physics_process(1.0 / 60)
+			check(g.mode == g.Mode.PLAY and g.inspect_elapsed == 0, "Non-aid paused game")
+		for delta in [Vector2(-60, -80), Vector2.UP * 80, Vector2.ZERO, Vector2(60, -80)]:
+			drag.position = origin + delta
+			g._input(drag)
+			for n in 34:
+				g._physics_process(1.0 / 60)
+			check(g.mode == g.Mode.PLAY and g.upgrades == 0, "Inspection timer leaked")
+		for n in 16:
+			g._input(drag)
+			g._physics_process(1.0 / 60)
+		check(
+			g.mode == g.Mode.CHOICE and g.card_select == 2 and g.offers == saved,
+			"Hold lost focus or rerolled"
+		)
+		check(
+			(
+				g.inspection_links(3) == [1]
+				and g.stick.suspended_finger == 7
+				and not g.stick.concentrated()
+			),
+			"Inspection state"
+		)
+		var before = g.time
+		var cd = g.skill_cd
+		touch(g, 9, drag.position, false)
+		g._physics_process(2)
+		check(
+			g.mode == g.Mode.CHOICE and g.time == before and g.skill_cd == cd and g.upgrades == 0,
+			"Lift or time passed through inspection"
+		)
+		touch(g, 9, g.TOUCH_BACK.get_center())
+		touch(g, 9, g.TOUCH_BACK.get_center(), false)
+		g.stick.drag(7, Vector2(205, 446))
+		check(
+			g.mode == g.Mode.PLAY and g.offers == saved and g.stick.finger == 7,
+			"Stash lost selection or movement"
+		)
+		touch(g, 9, origin)
+		g._input(drag)
+		for n in 50:
+			g._physics_process(1.0 / 60)
+		touch(g, 9, drag.position, false)
+		touch(g, 9, g.choice_box(0).get_center())
+		touch(g, 9, g.choice_box(0).get_center(), false)
+		check(
+			g.mode == g.Mode.PLAY and g.upgrades == 1 and g.levels[0] == 1,
+			"Cannot choose different card"
+		)
+	g.start_run()
+	g.kills = 5
+	g.draft()
+	touch(g, 9, origin)
+	g._input(drag)
+	g._physics_process(0.2)
+	g.background_pause()
+	touch(g, 9, drag.position, false)
+	check(g.mode == g.Mode.PAUSE and g.inspect_elapsed == 0 and not g.upgrades, "Background hold")
 	g.hud.free()
 	g.field.free()
 	g.free()

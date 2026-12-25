@@ -138,9 +138,12 @@ const DRAG_THRESHOLD := 18.0
 var slide_box := Rect2()
 var slide_id := -1
 var slide_slot := -1
+const INSPECT_DELAY := 0.8
+var inspect_elapsed := 0.0
 
 
 func reset_slide():
+	inspect_elapsed = 0.0
 	slide_box = Rect2()
 	slide_id = -1
 	slide_slot = -1
@@ -162,9 +165,31 @@ func aim_slide(pos):
 			slot = clampi(roundi(angle / 36) + 1, 0, 2)
 			box = quick_box(slot)
 			id = offers[slot]
+	if slot != slide_slot or id != slide_id:
+		inspect_elapsed = 0.0
 	slide_box = box
 	slide_id = id
 	slide_slot = slot
+
+
+func update_inspection(dt):
+	if slide_slot < 0 or not stick.concentrated():
+		return
+	if not can_read_offers() or offers[slide_slot] != slide_id:
+		reset_slide()
+		return
+	inspect_elapsed += dt
+	if inspect_elapsed >= INSPECT_DELAY:
+		# Detach the wheel finger before opening the cards. Lifting it is neutral.
+		read_offers(slide_slot)
+
+
+func draw_inspect_ring(center, radius):
+	if inspect_elapsed <= 0:
+		return
+	var end = -PI / 2 + TAU * minf(1, inspect_elapsed / INSPECT_DELAY)
+	canvas.draw_arc(center, radius, -PI / 2, end, 48, DARK, 6, true)
+	canvas.draw_arc(center, radius, -PI / 2, end, 48, GOLD, 3.5, true)
 
 
 func confirm_slide():
@@ -349,6 +374,7 @@ func pick(index):
 	var id = offers[index] if not offers.is_empty() else -1
 	super.pick(index)
 	if upgrades > before:
+		reset_slide()
 		aid_feedback = id
 		aid_time = 2.55 if changed_links else 1.4
 
@@ -445,7 +471,7 @@ func hero_box(i):
 
 
 func choice_box(i):
-	return Rect2(164 + i * 324, 168, 304, 393)
+	return Rect2(60 + i * 392, 121, 376, 468)
 
 
 func action_hit(box, point):
@@ -472,12 +498,12 @@ func can_read_offers():
 	)
 
 
-func read_offers():
+func read_offers(slot = 0):
 	if not can_read_offers():
 		return
 	choice_origin = mode
 	clear_controls(true)
-	card_select = 0
+	card_select = slot
 	mode = Mode.CHOICE
 
 
@@ -770,6 +796,9 @@ func _physics_process(dt):
 	if mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
 		tick_intro(dt)
 		return
+	if mode != Mode.PLAY:
+		return
+	update_inspection(dt)
 	if mode != Mode.PLAY:
 		return
 	if hit_stop > 0:
@@ -1833,10 +1862,51 @@ func draw_bonds(id, x, y):
 		mid(hints[i], x, y + i * (17 if mode == Mode.GIFT else 22), 16, GOLD)
 
 
+# List immediate changes first, then active and reachable partners. Only
+# show links that are both unlocked and possible on the current route.
+func inspection_links(id):
+	var rows = bond_changes(id)
+	for i in BONDS.size():
+		if bond_enabled[i] and id in BONDS[i] and i not in rows:
+			rows.append(i)
+	return rows
+
+
+func draw_inspection(id, x):
+	var rows = inspection_links(id)
+	if rows.is_empty():
+		mid("本局没有可搭配的羁绊", x, 411, 19, MUTED)
+		mid(HELP[id][2], x, 454, 18, WHITE)
+		return
+	for n in rows.size():
+		var i = rows[n]
+		var pair = BONDS[i]
+		var other = pair[0] if pair[1] == id else pair[1]
+		var y = 330 + n * 57
+		var after = bond_stage(i, id)
+		var state = "缺搭档"
+		var ink = MUTED
+		if after == Link.AWAKE:
+			state = "已觉醒" if awakened(i) else "可觉醒"
+			ink = GOLD
+		elif after == Link.FORMED:
+			state = "可成型"
+			ink = SKY
+		var title = AWAKEN[i] if after == Link.AWAKE else pair[2]
+		hud.draw_rect(Rect2(x - 173, y, 346, 53), Color(ink, 0.08))
+		portrait(other, Rect2(x - 167, y + 4, 43, 43))
+		label(ALLIES[other] + " · " + title, x - 113, y + 21, 17, ink)
+		label(state, x + 93, y + 21, 16, ink, 71, RIGHT)
+		label(link_effect(i, id), x - 113, y + 44, 17, WHITE)
+	if skill_bond(id) >= 0:
+		mid("自机联动  ·  " + skill_hint(), x, 578, 16, GOLD)
+
+
 func choice_screen():
-	hud.draw_rect(FULL, Color("030a20e1"))
-	mid("选择援助", 640, 91, 42, WHITE, true)
-	mid("待选 %d 次    /    搭档各持一张可联动，任一方共鸣即可觉醒" % pending(), 640, 132, 18, GOLD)
+	hud.draw_rect(FULL, Color("030a20ed"))
+	mid("援助与羁绊", 640, 58, 36, GOLD, true)
+	var tip = "点卡选择，或暂存返回" if touch_ui else "按数字键选择，Q 暂存返回"
+	mid("战斗已暂停    /    待选 %d 次    /    " % pending() + tip, 640, 98, 20)
 	for i in 3:
 		var id = offers[i]
 		var r = choice_box(i)
@@ -1844,12 +1914,17 @@ func choice_screen():
 		var c = HUES[id]
 		hud.draw_rect(r, Color("233353") if card_select == i else DARK)
 		trim(r, GOLD if card_select == i else RULE)
-		portrait(id, Rect2(x - 85, 195, 170, 170))
-		mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 398, 17, c)
-		mid(CARDS[id], x, 441, 29, WHITE, true)
-		mid(aid_help(id), x, 486, 17, WHITE)
-		draw_bonds(id, x, 523)
-		mid("[ %d ]" % (i + 1), x, 608, 21, GOLD)
+		if card_select == i:
+			hud.draw_rect(Rect2(r.position, Vector2(r.size.x, 5)), GOLD)
+		portrait(id, Rect2(x - 164, 144, 113, 113))
+		label(ALLIES[id], x - 27, 173, 20, c)
+		label(CARDS[id], x - 27, 215, 28, WHITE, -1, 0, true)
+		label("初鸣  ·  1阶" if levels[id] == 0 else "共鸣  ·  1阶 → 2阶", x - 27, 249, 18, GOLD)
+		if not touch_ui:
+			label("[ %d ]" % (i + 1), x + 110, 173, 19, GOLD)
+		mid(aid_help(id), x, 299, 18, WHITE)
+		line(x - 168, 315, x + 168, 315)
+		draw_inspection(id, x)
 	if choice_origin == Mode.PAUSE:
 		button(TOUCH_BACK, "返回暂停菜单" if touch_ui else "返回暂停菜单   [ Esc ]", false)
 	elif touch_ui:
@@ -2227,7 +2302,7 @@ func draw_fixed_offers():
 		if hint != aid_help(id):
 			mid(hint, 1131, 363, 16, SKY)
 	else:
-		mid("上推预览援助", 1131, 325, 22, WHITE, true)
+		mid("上推停留看羁绊", 1131, 325, 22, WHITE, true)
 		mid("松开确认 · 回中取消", 1131, 355, 18, MUTED)
 	for i in 3:
 		var id = offers[i]
@@ -2238,6 +2313,8 @@ func draw_fixed_offers():
 		var x = box.get_center().x
 		hud.draw_rect(box, Color(color, 0.23 if active else 0.08))
 		wheel_mark(id, Rect2(x - 25, p.y + 5, 50, 50))
+		if active:
+			draw_inspect_ring(Vector2(x, p.y + 30), 26)
 		mid(CARDS[id], x, p.y + 75, 18, color)
 		var tier = tier_badge(id)
 		mid(tier, x, p.y + 96, 17, GOLD if bond_changes(id) else WHITE)
@@ -2291,7 +2368,7 @@ func draw_speed_panel():
 		var tip = icon + Vector2(i * (6 if slow else 18), -15)
 		hud.draw_line(icon + Vector2(i * 6, 14), tip, ink, 3, true)
 		diamond(tip.x, tip.y, 4, ink)
-	var title = "低速集中" if slow else "高速散射"
+	var title = "停留看羁绊" if slide_id >= 0 else ("低速集中" if slow else "高速散射")
 	var hint = "松开确认 · 回中取消" if slow else "右手按住低速"
 	mid(title, center.x + 22, center.y - 3, 25, ink, true)
 	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
@@ -2359,7 +2436,7 @@ func draw_player_choices(keyboard = false):
 		if aid_time > 0.55:
 			text = CARDS[aid_feedback] + " · %d阶" % levels[aid_feedback]
 		elif available and assist_flash > 0.35:
-			text = "上推选援助"
+			text = "上推选 · 停留看"
 		if text:
 			var pos = Vector2(clampf(player.x, 116, 868), p.y + side * 99)
 			draw_rect(Rect2(pos - Vector2(87, 15), Vector2(174, 30)), Color(DARK, 0.8))
@@ -2387,6 +2464,8 @@ func draw_player_choices(keyboard = false):
 			if links:
 				ink = GOLD if awakened(links[0], id) else SKY
 			wheel_mark(id, r)
+			if selected:
+				draw_inspect_ring(pos, 29)
 			draw_rect(r.grow(2), ink, false, 4 if selected else 1)
 			if links:
 				var pair = BONDS[links[0]]
@@ -2471,6 +2550,8 @@ func draw_action_stick():
 			target = p + Vector2.UP.rotated(angle) * 133
 			var r = Rect2(target - Vector2(25, 25), Vector2(50, 50))
 			wheel_mark(id, r)
+			if selected:
+				draw_inspect_ring(target, 23)
 			hud.draw_rect(r.grow(2), color, false, 4 if selected else 1.5)
 			var badge = tier_badge(id)
 			hud.draw_rect(Rect2(target.x - 38, target.y + 26, 76, 25), Color(DARK, 0.96))
