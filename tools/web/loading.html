@@ -98,6 +98,8 @@
   #status .tip {min-height:3.2em}
   #status .scenery {background-position:18% center}
 }
+/* Leave the compositor free while Godot initializes WebGL. */
+#status.starting * {animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce) {
   #status * {animation:none!important}
   #status .petals {display:none}
@@ -158,7 +160,7 @@
   let timer;
   function nextTip() {
     text.textContent = tips[index++ % tips.length];
-    if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
+    if (!root.classList.contains('starting') && !matchMedia('(prefers-reduced-motion:reduce)').matches)
       text.animate?.([{opacity:0.55, transform:'translateY(4px)'}, {opacity:1}], 350);
     clearTimeout(timer);
     timer = setTimeout(nextTip, 3600);
@@ -174,7 +176,10 @@
     }
     const pct = bar.position;
     document.getElementById('lake-percent').textContent = pct < 0 ? '' : Math.floor(pct * 100) + '%';
-    if (pct === 1) document.getElementById('lake-phase').textContent = '正在启动游戏…';
+    if (pct === 1) {
+      root.classList.add('starting');
+      document.getElementById('lake-phase').textContent = '正在启动游戏…';
+    }
   });
   watcher.observe(bar, {attributes:true});
   watcher.observe(root.parentNode, {childList:true});
