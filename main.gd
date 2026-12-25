@@ -311,7 +311,7 @@ func start_run():
 
 func _ready():
 	if OS.has_feature("web"):
-		stage_packs = JavaScriptBridge.get_interface("stagePacks")
+		stage_packs = JavaScriptBridge.get_interface("window").stagePacks
 		background_callback = JavaScriptBridge.create_callback(_web_background)
 		var doc = JavaScriptBridge.get_interface("document")
 		doc.addEventListener("visibilitychange", background_callback)
