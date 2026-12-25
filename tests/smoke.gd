@@ -69,7 +69,80 @@ func check_queue(g):
 	check(g.grade() == 0 and g.rank_flash == 0 and g.peak == 1, "Rank loss feedback")
 
 
+func touch(g, id, point, down = true):
+	var event = InputEventScreenTouch.new()
+	event.index = id
+	event.position = point
+	event.pressed = down
+	g._input(event)
+
+
+func check_touch():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	var base = Vector2(170, 545)
+	var drag = InputEventScreenDrag.new()
+	drag.index = 2
+	touch(g, 2, base)
+	drag.position = base + Vector2(5, 0)
+	g._input(drag)
+	check(g.stick.axis() == Vector2.ZERO, "Stick drift")
+	drag.position = base + Vector2(35, 0)
+	g._input(drag)
+	var before = g.player
+	g._physics_process(0.05)
+	check(
+		g.focus and g.player.x > before.x and g.player.x < before.x + 6.25,
+		"Imprecise small movement"
+	)
+	drag.position = base + Vector2(130, 0)
+	g._input(drag)
+	before = g.player
+	g._physics_process(0.05)
+	check(not g.focus and is_equal_approx(g.player.x - before.x, 14.0), "Stick full speed")
+	touch(g, 3, g.TOUCH_SLOW.get_center())
+	touch(g, 3, g.TOUCH_SLOW.get_center(), false)
+	before = g.player
+	g._physics_process(0.05)
+	check(
+		g.focus and is_equal_approx(g.player.x - before.x, 6.25), "Slow cap or second finger failed"
+	)
+	touch(g, 3, g.TOUCH_SKILL.get_center())
+	touch(g, 3, g.TOUCH_SKILL.get_center(), false)
+	g.sp = 100
+	touch(g, 3, g.TOUCH_SPELL.get_center())
+	touch(g, 3, g.TOUCH_SPELL.get_center(), false)
+	check(g.skill_cd > 0 and g.cast_count == 1 and g.stick.finger == 2, "Multi-touch actions")
+	touch(g, 2, base, false)
+	check(g.stick.axis() == Vector2.ZERO and g.stick.locked, "Lock should survive a release")
+	touch(g, 2, base)
+	touch(g, 3, g.TOUCH_SLOW.get_center())
+	check(not g.stick.locked, "Cannot unlock")
+	g.kills = 17
+	g.draft()
+	touch(g, 3, g.quick_box(0).get_center())
+	check(g.upgrades == 1 and g.stick.finger == 2, "Quick pick interrupted steering")
+	touch(g, 3, g.TOUCH_DETAIL.get_center())
+	check(g.mode == g.Mode.CHOICE and g.stick.finger == -1, "Details left movement active")
+	touch(g, 3, g.TOUCH_BACK.get_center())
+	check(g.mode == g.Mode.PLAY and g.pending() == 1, "Hold choice for later")
+	touch(g, 2, base)
+	touch(g, 3, g.TOUCH_PAUSE.get_center())
+	check(g.mode == g.Mode.PAUSE and g.stick.finger == -1, "Pause left movement active")
+	touch(g, 3, g.AGAIN.get_center())
+	touch(g, 2, base)
+	g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(g.mode == g.Mode.PAUSE and g.stick.finger == -1, "Focus loss left movement active")
+	g.stick.locked = true
+	g.start_run()
+	check(not g.stick.locked and not g.focus, "New run still locked")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
 func _initialize():
+	check_touch()
 	var game = Game.new()
 	check_homing(game)
 	check_queue(game)

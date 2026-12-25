@@ -31,9 +31,17 @@ const AGAIN = Rect2(648, 567, 233, 55)
 const HOME = Rect2(399, 567, 233, 55)
 const DETAIL = Rect2(997, 466, 264, 42)
 const GRADE_COLORS = [MUTED, SKY, Color("cfa7ff"), GOLD, ROSE, Color("fff4bd")]
+const TOUCH_PAUSE = Rect2(1186, 12, 78, 72)
+const TOUCH_SKILL = Rect2(998, 503, 129, 92)
+const TOUCH_SPELL = Rect2(1135, 503, 129, 92)
+const TOUCH_SLOW = Rect2(998, 606, 266, 92)
+const TOUCH_DETAIL = Rect2(998, 222, 266, 64)
+const TOUCH_BACK = Rect2(489, 612, 302, 84)
 const PAUSE = Rect2(1197, 38, 44, 40)
 const CENTER = HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT = HORIZONTAL_ALIGNMENT_RIGHT
+var stick = preload("res://touch_stick.gd").new()
+var touch_ui := false
 var clock := 0.0
 var mouse := Vector2.ZERO
 var card_select := 0
@@ -41,7 +49,16 @@ var hud := Node2D.new()
 var canvas: Node2D
 
 
+func start_run():
+	stick.clear()
+	stick.locked = false
+	focus = false
+	super.start_run()
+
+
 func _ready():
+	touch_ui = DisplayServer.is_touchscreen_available()
+	get_viewport().size_changed.connect(stick.clear)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(field)
 	add_child(hud)
@@ -58,22 +75,85 @@ func choice_box(i):
 
 
 func quick_box(i):
+	if touch_ui:
+		return Rect2(998, 292 + 69 * i, 266, 64)
 	return Rect2(998, 510 + 59 * i, 264, 54)
 
 
 func read_offers():
 	if offers.is_empty():
 		return
+	stick.clear()
 	card_select = 0
 	mode = Mode.CHOICE
 
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == Mode.PLAY:
+		stick.clear()
 		mode = Mode.PAUSE
 
 
+func tap(point: Vector2):
+	mouse = point
+	match mode:
+		Mode.MENU:
+			for i in 2:
+				if hero_box(i).has_point(mouse):
+					hero = i
+			if START.has_point(mouse):
+				start_run()
+			elif GUIDE.has_point(mouse):
+				mode = Mode.GUIDE
+		Mode.GUIDE:
+			if BACK.has_point(mouse):
+				mode = Mode.MENU
+		Mode.PLAY:
+			if (TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse):
+				stick.clear()
+				mode = Mode.PAUSE
+			elif touch_ui and TOUCH_SLOW.has_point(mouse):
+				stick.locked = not stick.locked
+			elif touch_ui and TOUCH_SKILL.has_point(mouse):
+				activate()
+			elif touch_ui and TOUCH_SPELL.has_point(mouse):
+				spell()
+			elif not offers.is_empty():
+				if (TOUCH_DETAIL if touch_ui else DETAIL).has_point(mouse):
+					read_offers()
+				else:
+					for i in 3:
+						if quick_box(i).has_point(mouse):
+							pick(i)
+							break
+		Mode.CHOICE:
+			if touch_ui and TOUCH_BACK.has_point(mouse):
+				mode = Mode.PLAY
+				return
+			for i in 3:
+				if choice_box(i).has_point(mouse):
+					pick(i)
+		Mode.PAUSE, Mode.RESULT:
+			if HOME.has_point(mouse):
+				mode = Mode.MENU
+			elif AGAIN.has_point(mouse):
+				if mode == Mode.PAUSE:
+					mode = Mode.PLAY
+				else:
+					start_run()
+
+
 func _input(event):
+	if event is InputEventScreenTouch:
+		touch_ui = true
+		if not event.pressed or event.canceled:
+			stick.release(event.index)
+		elif mode != Mode.PLAY or not stick.begin(event.index, event.position):
+			tap(event.position)
+		return
+	if event is InputEventScreenDrag:
+		stick.drag(event.index, event.position)
+		return
 	if event is InputEventMouseMotion:
 		mouse = event.position
 		if mode == Mode.CHOICE:
@@ -81,42 +161,7 @@ func _input(event):
 				if choice_box(i).has_point(mouse):
 					card_select = i
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		mouse = event.position
-		match mode:
-			Mode.MENU:
-				for i in 2:
-					if hero_box(i).has_point(mouse):
-						hero = i
-				if START.has_point(mouse):
-					start_run()
-				elif GUIDE.has_point(mouse):
-					mode = Mode.GUIDE
-			Mode.GUIDE:
-				if BACK.has_point(mouse):
-					mode = Mode.MENU
-			Mode.PLAY:
-				if PAUSE.has_point(mouse):
-					mode = Mode.PAUSE
-				elif not offers.is_empty():
-					if DETAIL.has_point(mouse):
-						read_offers()
-					else:
-						for i in 3:
-							if quick_box(i).has_point(mouse):
-								pick(i)
-								break
-			Mode.CHOICE:
-				for i in 3:
-					if choice_box(i).has_point(mouse):
-						pick(i)
-			Mode.PAUSE, Mode.RESULT:
-				if HOME.has_point(mouse):
-					mode = Mode.MENU
-				elif AGAIN.has_point(mouse):
-					if mode == Mode.PAUSE:
-						mode = Mode.PLAY
-					else:
-						start_run()
+		tap(event.position)
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var k = event.keycode
@@ -140,6 +185,7 @@ func _input(event):
 			if k in [KEY_1, KEY_2, KEY_3]:
 				pick(k - KEY_1)
 			if k in [KEY_P, KEY_ESCAPE]:
+				stick.clear()
 				mode = Mode.PAUSE
 			if k == KEY_SPACE:
 				spell()
@@ -176,7 +222,13 @@ func _physics_process(dt):
 		int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))
 	)
-	step(dt, axis, Input.is_key_pressed(KEY_SHIFT))
+	var slow = Input.is_key_pressed(KEY_SHIFT) or stick.locked
+	if stick.finger != -1:
+		axis = stick.axis()
+	# Analog travel already scales speed. Only the lock or Shift caps full
+	# deflection. Also show the graze ring for light pushes.
+	step(dt, axis, slow)
+	focus = slow or stick.precise()
 
 
 func _process(dt):
@@ -192,9 +244,9 @@ func _process(dt):
 				or GUIDE.has_point(mouse)
 			)
 		Mode.PLAY:
-			hand = PAUSE.has_point(mouse)
+			hand = (TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse)
 			if not offers.is_empty():
-				hand = hand or DETAIL.has_point(mouse)
+				hand = hand or (TOUCH_DETAIL if touch_ui else DETAIL).has_point(mouse)
 				for i in 3:
 					hand = hand or quick_box(i).has_point(mouse)
 		Mode.CHOICE:
@@ -293,6 +345,8 @@ func _draw():
 		draw_rect(FULL, Color("050c24a8"))
 		# Draw before actors and hostile bullets so the badge cannot hide a threat.
 		rank_badge()
+		if touch_ui and mode == Mode.PLAY:
+			draw_stick()
 		for pool in pools:
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
 			sigil(pool.p, pool.r, HUES[1])
@@ -410,7 +464,13 @@ func menu():
 			line(x - 6, 399, x - 1, 404, GOLD, 2)
 			line(x - 1, 404, x + 6, 394, GOLD, 2)
 	button(START, "出 发    ›")
-	mid("操作说明   [ H ]", 909, 650, 18, GOLD if GUIDE.has_point(mouse) else MUTED)
+	mid(
+		"触控说明" if touch_ui else "操作说明   [ H ]",
+		909,
+		650,
+		18,
+		GOLD if GUIDE.has_point(mouse) else MUTED
+	)
 
 
 func render_hud():
@@ -429,7 +489,16 @@ func render_hud():
 			if mode == Mode.PAUSE:
 				hud.draw_rect(FULL, Color("040920d8"))
 				mid("暂时休息", 640, 273, 52, GOLD, true)
-				mid("WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡", 640, 353, 21)
+				mid(
+					(
+						"左侧滑动移动，轻推微调，点按右下角锁定低速"
+						if touch_ui
+						else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
+					),
+					640,
+					353,
+					21
+				)
 				mid("擦弹可回复灵力，攒满后释放符卡清屏。", 640, 406, 19, MUTED)
 				nav("继续战斗")
 
@@ -453,6 +522,11 @@ func guide_screen():
 		"战斗中快选援助，按 Q 暂停查看或收起",
 		"暂停或继续"
 	]
+	if touch_ui:
+		keys = ["左侧拖动", "低速锁定", "技能", "符卡", "援助", "右上角"]
+		desc[0] = "横屏操作，轻推微调，推远加速，松手停下"
+		desc[1] = "点按右下角切换，锁定后推到底也保持低速"
+		desc[4] = "点卡快选，点待选栏暂停查看或暂存"
 	for i in keys.size():
 		label(keys[i], 332, 206 + i * 46, 19, SKY)
 		label(desc[i], 522, 206 + i * 46, 19)
@@ -533,6 +607,14 @@ func status():
 	trim(AREA, Color("b9d9fe9a"))
 	hud.draw_rect(Rect2(980, 0, 300, 720), DARK)
 	line(981, 0, 981, 720, GOLD)
+	if touch_ui:
+		touch_panel()
+	else:
+		desktop_panel()
+	stage_status()
+
+
+func desktop_panel():
 	label("雾之湖", 1006, 68, 28, WHITE, -1, 0, true)
 	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1112, 66, 22, GOLD)
 	hud.draw_rect(PAUSE, Color("314870") if PAUSE.has_point(mouse) else Color("23314c"))
@@ -576,6 +658,10 @@ func status():
 			n += 1
 		if not n:
 			label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
+	label("Shift 低速    ·    P 暂停", 1006, 702, 15, MUTED)
+
+
+func stage_status():
 	if phase and (player.y > 95 or player.x < 206 or player.x > 775):
 		hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
 		portrait(ART[2], Rect2(245, 23, 38, 38))
@@ -587,7 +673,6 @@ func status():
 	if banner_t > 0 and player.y > 137:
 		hud.draw_rect(Rect2(293, 74, 398, 43), Color("07132cce"))
 		mid(banner, 492, 103, 20, GOLD, true)
-	label("Shift 低速    ·    P 暂停", 1006, 702, 15, MUTED)
 
 
 func choice_screen():
@@ -607,7 +692,10 @@ func choice_screen():
 		mid(HELP[id][levels[id]], x, 486, 17, WHITE)
 		mid(HELP[id][2], x, 523, 15, MUTED)
 		mid("[ %d ]" % (i + 1), x, 608, 21, GOLD)
-	mid("数字键或点击选择    /    Q 或 Esc 暂存返回", 640, 672, 17, MUTED)
+	if touch_ui:
+		button(TOUCH_BACK, "暂存并返回", false)
+	else:
+		mid("数字键或点击选择    /    Q 或 Esc 暂存返回", 640, 672, 17, MUTED)
 
 
 func result_screen():
@@ -648,3 +736,89 @@ func result_screen():
 	if not row:
 		mid("击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
 	nav("再来一局")
+
+
+func draw_stick():
+	var active = stick.finger != -1
+	var p = stick.center
+	var ink = SKY if focus else WHITE
+	var bright = 0.68 if active else 0.32
+	draw_circle(p, stick.RADIUS, Color(DARK, 0.32 if active else 0.2))
+	draw_arc(p, stick.RADIUS, 0, TAU, 64, Color(ink, bright), 2.5, true)
+	if not stick.locked:
+		draw_arc(p, stick.PRECISION, 0, TAU, 48, Color(SKY, bright * 0.7), 2, true)
+	for i in 4:
+		var tip = p + Vector2.from_angle(i * PI / 2) * 85
+		diamond(tip.x, tip.y, 7, Color(ink, bright))
+	draw_circle(p + stick.offset, 35, Color(ink, bright * 0.63), true, -1, true)
+	draw_arc(p + stick.offset, 35, 0, TAU, 40, Color(ink, bright), 2, true)
+
+
+func touch_action(rect, title, hint, ink, ready):
+	var p = rect.get_center()
+	var edge = ink if ready else RULE
+	hud.draw_rect(rect, Color(ink, 0.2 if ready else 0.05))
+	trim(rect.grow(-3), edge)
+	mid(title, p.x, p.y - 3, 24, WHITE if ready else MUTED, true)
+	mid(hint, p.x, p.y + 26, 18, ink if ready else MUTED)
+
+
+func touch_panel():
+	portrait(ART[hero], Rect2(998, 18, 60, 60))
+	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1070, 43, 23, WHITE)
+	label("残机 × %d" % life, 1070, 72, 20, GOLD)
+	hud.draw_rect(TOUCH_PAUSE, Color("233550"))
+	for i in 2:
+		line(1217 + i * 16, 35, 1217 + i * 16, 61, WHITE, 5)
+	for i in 5:
+		hud.draw_rect(Rect2(998 + i * 54, 96, 50, 12), ROSE if i < hp else Color("3c3853"))
+	label("灵力", 998, 143, 18, SKY)
+	bar(1052, 131, 212, 10, sp / 100, SKY)
+	label(RANKS[grade()], 998, 188, 31, GRADE_COLORS[grade()], -1, 0, true)
+	label("击破 %d" % kills, 1072, 184, 19)
+	label("擦弹 %d" % grazes, 1179, 184, 19)
+	bar(998, 200, 266, 5, 1 if grade() == 5 else fmod(style, 20) / 20, GRADE_COLORS[grade()])
+	if offers.is_empty():
+		progress(998, 245, 266)
+		var row = 0
+		for i in levels.size():
+			if levels[i]:
+				var y = 273 + row * 44
+				portrait(ALLY[i], Rect2(998, y, 38, 38))
+				label(CARDS[i], 1051, y + 27, 20, HUES[i])
+				label("Lv. %d" % levels[i], 1208, y + 27, 18, MUTED)
+				row += 1
+		if row == 0:
+			mid("左侧拖动移动", 1131, 339, 23, WHITE, true)
+			mid("轻推微调，推远加速", 1131, 380, 20, SKY)
+			mid("点按下方按钮锁定低速", 1131, 419, 19, MUTED)
+	else:
+		hud.draw_rect(TOUCH_DETAIL, Color(GOLD, 0.14 + maxf(0, assist_flash) * 0.15))
+		label("援助 × %d" % pending(), 1007, 262, 21, GOLD)
+		label("暂停查看  ›", 1151, 262, 20)
+		for i in 3:
+			var r = quick_box(i)
+			var y = r.position.y
+			var id = offers[i]
+			var c = HUES[id]
+			hud.draw_rect(r, Color(c, 0.12))
+			portrait(ALLY[id], Rect2(1005, y + 7, 50, 50))
+			label(CARDS[id], 1065, y + 26, 21, c)
+			label("强化" if levels[id] else "新", 1216, y + 25, 17, GOLD)
+			label(HELP[id][levels[id]], 1065, y + 52, 15, WHITE)
+	touch_action(
+		TOUCH_SKILL,
+		"技能",
+		SKILL[hero] if skill_cd <= 0 else "%.1f s" % skill_cd,
+		GOLD,
+		skill_cd <= 0
+	)
+	touch_action(TOUCH_SPELL, "符卡", SPELL[hero] if sp >= 100 else "%d%%" % sp, ROSE, sp >= 100)
+	var center = TOUCH_SLOW.get_center()
+	var ink = SKY if stick.locked else MUTED
+	hud.draw_rect(TOUCH_SLOW, Color("115773") if stick.locked else Color("203450"))
+	trim(TOUCH_SLOW.grow(-3), ink)
+	var icon = center + Vector2(-84, 0)
+	hud.draw_arc(icon, 17, 0, TAU, 36, ink, 2, true)
+	hud.draw_circle(icon, 7, ROSE if stick.locked else ink)
+	mid("低速已锁定" if stick.locked else "锁定低速", center.x + 22, center.y + 9, 26, ink, true)
