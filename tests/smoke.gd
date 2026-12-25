@@ -1566,6 +1566,31 @@ func check_tuning(g):
 	)
 
 
+func check_local_status():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	for radius in [55.0, 61.0, 73.0]:
+		for x in [34, 65, 492, 918, 950]:
+			for y in [34, 575, 576, 686]:
+				g.player = Vector2(x, y)
+				var center = g.status_arc_angle(radius)
+				for i in range(-5, 6):
+					var pos = (
+						g.player + Vector2.from_angle(center + g.STATUS_HALF_ARC * i / 5.0) * radius
+					)
+					check(g.AREA.grow(-5).has_point(pos), "Local arc clipped at edge")
+	g.trial = g.Trial.SAFE
+	g.trial_hits = 1
+	check(g.local_trial_goal() == "受击 1 / 1", "Safe trial hit allowance")
+	g.trial = g.Trial.BOLD
+	g.trial_hits = 0
+	g.trial_grazes = 6
+	check(g.local_trial_goal() == "无伤  擦弹 6 / 8", "Bold trial graze count")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
 func check_feedback():
 	var g = preload("res://main.gd").new()
 	root.add_child(g)
@@ -1679,6 +1704,7 @@ func _initialize():
 	await process_frame
 	check_stage_loading()
 	check_records()
+	check_local_status()
 	check_feedback()
 	check_score()
 	check_patterns()

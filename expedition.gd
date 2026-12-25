@@ -4,6 +4,8 @@ const Finale = preload("res://boss_finale.gd")
 var finale: Finale
 
 const TRIAL_SECONDS := 12.0
+const TRIAL_HITS := 1
+const TRIAL_GRAZES := 8
 const HALL_SECONDS := 28.0
 const CORE_HP := 2600
 const TRIAL_OBJECTIVES = ["受击不超过 1 次", "无伤擦过 8 颗不同的弹"]
@@ -248,7 +250,11 @@ func finish_trial():
 	trial_ice.clear()
 	trial_success = (
 		trial_time >= TRIAL_SECONDS
-		and (trial_hits <= 1 if trial == Trial.SAFE else trial_hits == 0 and trial_grazes >= 8)
+		and (
+			trial_hits <= TRIAL_HITS
+			if trial == Trial.SAFE
+			else trial_hits == 0 and trial_grazes >= TRIAL_GRAZES
+		)
 	)
 	reward_available = trial_success and not spell_lab
 	clear_arena()
@@ -281,7 +287,7 @@ func trial_grade():
 		return "未达成"
 	if trial_hits > 0:
 		return "B"
-	return "S" if trial_grazes >= 8 else "A"
+	return "S" if trial_grazes >= TRIAL_GRAZES else "A"
 
 
 func trial_stage():
@@ -422,7 +428,7 @@ func trial_step(dt, direction, slow):
 				inv = 1.55
 				impact()
 				trial_hits += 1
-				if trial_hits > (1 if trial == Trial.SAFE else 0):
+				if trial_hits > (TRIAL_HITS if trial == Trial.SAFE else 0):
 					break_ice()
 					return
 		elif d < 36 and not b.grazed and inv <= 0:

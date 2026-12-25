@@ -175,7 +175,8 @@ func draw_watch():
 	diamond(tip.x, tip.y, 5, ink)
 	if left < 0.85:
 		draw_arc(player, watch_radius(), 0, TAU, 96, Color(ink, 0.5), 1.6, true)
-	var tag = player + Vector2(81 if player.x < 850 else -81, 0)
+	var tag_distance = 108 if player.x < 92 or player.x > 892 else 81
+	var tag = player + Vector2(tag_distance if player.x < 850 else -tag_distance, 0)
 	draw_rect(Rect2(tag.x - 23, tag.y - 13, 46, 24), DARK)
 	mid("%.1f" % (ceilf(left * 10) / 10), tag.x, tag.y + 5, 16, ink)
 
@@ -847,6 +848,70 @@ func yin(p, r, c):
 	canvas.draw_arc(p, r + 3, 0, TAU, 64, c, 1, true)
 
 
+const STATUS_HALF_ARC := PI / 4
+
+
+# Near the side walls turn the arc inwards, keeping its centre on the player.
+func status_arc_angle(radius):
+	var room = minf(player.x - AREA.position.x, AREA.end.x - player.x) - 6
+	var tilt = maxf(0, STATUS_HALF_ARC - asin(clampf(room / radius, 0, 1)))
+	var side = -1 if player.x < AREA.get_center().x else 1
+	return (PI / 2 + side * tilt) * (-1 if player.y > 575 else 1)
+
+
+func local_trial_goal():
+	if trial == Trial.SAFE:
+		return "受击 %d / %d" % [trial_hits, TRIAL_HITS]
+	return "无伤  擦弹 %d / %d" % [trial_grazes, TRIAL_GRAZES]
+
+
+func status_caption(text, offset, color):
+	var pos = Vector2(clampf(player.x, 108, 876) - 84, player.y + offset + 7)
+	draw_string_outline(SANS, pos, text, CENTER, 168, 20, 5, Color(DARK, 0.82))
+	draw_string(SANS, pos, text, CENTER, 168, 20, Color(color, 0.92))
+
+
+# Draw behind hostile bullets, independently of the hit point and watch rings.
+func draw_local_status():
+	var above = player.y > 575
+	var side = -1 if above else 1
+	if practice:
+		status_caption("受击 %d" % practice_hits, side * 66, WHITE)
+		return
+	if trial_active and (trial_intro > 0 or trial_break > 0):
+		return
+	var radius = 55.0 if trial_active else (73.0 if barrier_left > 0 else 61.0)
+	var center = status_arc_angle(radius)
+	var slots = int(TRIAL_SECONDS) if trial_active else (1 if spell_lab else 5)
+	var span = STATUS_HALF_ARC * 2 / (5 if slots == 1 else slots)
+	var gap = 0.016 if trial_active else 0.038
+	var amount = trial_time if trial_active else float(hp)
+	var ink = ROSE
+	if trial_active:
+		ink = GOLD if TRIAL_SECONDS - trial_time <= 3 else SKY
+	elif hp == 1:
+		ink = Color("ff3f53")
+	for i in slots:
+		var axis = center - side * span * (i - (slots - 1) * 0.5)
+		var start = axis + side * (span / 2 - gap)
+		var end = axis - side * (span / 2 - gap)
+		draw_arc(player, radius, start, end, 12, Color(DARK, 0.54), 9, true)
+		draw_arc(player, radius, start, end, 12, Color(WHITE, 0.18), 5, true)
+		var fill = clampf(amount - i, 0, 1)
+		if fill > 0:
+			var alpha = 0.86 if not trial_active and hp == 1 else 0.66
+			draw_arc(player, radius, start, lerpf(start, end, fill), 12, Color(ink, alpha), 6, true)
+	if trial_active:
+		var goal_ink = WHITE
+		if trial == Trial.BOLD and trial_grazes >= TRIAL_GRAZES:
+			goal_ink = READY_SKILL
+		elif trial == Trial.SAFE and trial_hits >= TRIAL_HITS:
+			goal_ink = ROSE
+		var elapsed = floorf(trial_time * 10) / 10
+		status_caption("%.1f / %d 秒" % [elapsed, TRIAL_SECONDS], side * 76, ink)
+		status_caption(local_trial_goal(), side * 100, goal_ink)
+
+
 func _draw():
 	canvas = self
 	var second = (
@@ -971,6 +1036,8 @@ func _draw():
 		if focus:
 			for side in [-1, 1]:
 				diamond(player.x + side * 36, player.y, 4, SKY)
+		if mode == Mode.PLAY:
+			draw_local_status()
 		MagicFx.draw_graze(self)
 		# The field child draws hostile bullets over these controls.
 		if mode == Mode.PLAY and not trial_active:
@@ -1298,12 +1365,12 @@ func desktop_panel():
 	)
 	for i in 5:
 		hud.draw_rect(Rect2(1006 + i * 50, 193, 46, 10), ROSE if i < hp else Color("3c3853"))
-	label(
-		"符卡可用" if sp >= 100 else "灵力  %d%%" % sp, 1006, 236, 17, READY_SPELL if sp >= 100 else SKY
-	)
+	action_icon(Vector2(1018, 229), false, 15)
+	action_icon(Vector2(1018, 279), true, 15)
+	label("符卡可用" if sp >= 100 else "%d%%" % sp, 1038, 236, 16, READY_SPELL if sp >= 100 else SKY)
 	label("[空格]  " + SPELL[hero], 1100, 236, 16, GOLD if sp >= 100 else MUTED, 150, RIGHT)
 	bar(1006, 247, 246, 6, action_progress(false), READY_SPELL)
-	label("[ E ]   " + SKILL[hero], 1006, 286, 17)
+	label("[ E ]   " + SKILL[hero], 1038, 286, 16)
 	label(
 		action_status(true), 1151, 286, 18, READY_SKILL if action_ready(true) else MUTED, 100, RIGHT
 	)
@@ -1605,12 +1672,60 @@ func draw_ready_notice():
 		if ready_timers[i] <= 0 or not action_ready(i == 0):
 			continue
 		var x = clampf(player.x, 144, 840) + (64 * (2 * i - 1) if both else 0)
-		var y = player.y + (88 if player.y < 160 else -88)
+		var y = player.y + (98 if player.y < 160 else -98)
 		var ink = READY_SKILL if i == 0 else READY_SPELL
 		var rect = Rect2(x - 59, y - 16, 118, 32)
 		draw_rect(rect, DARK)
 		draw_rect(rect, ink, false, 2)
 		mid("技能可用" if i == 0 else "符卡可用", x, y + 7, 21, ink, true)
+
+
+# Shared vector glyphs for the wheel and both side panels.
+func action_icon(pos, skill, radius):
+	var ink = READY_SKILL if skill else READY_SPELL
+	var ready = action_ready(skill)
+	var edge = ink if ready else Color("a9b5d2")
+	var core = WHITE if ready else MUTED
+	canvas.draw_set_transform(pos, 0, Vector2.ONE * radius / 20.0)
+	canvas.draw_circle(Vector2.ZERO, 20, DARK, true, -1, true)
+	canvas.draw_arc(Vector2.ZERO, 19, 0, TAU, 48, Color(edge, 0.46), 1.5, true)
+	if hero == 0 and skill:
+		var shield = PackedVector2Array(
+			[
+				Vector2(0, -14),
+				Vector2(12, -9),
+				Vector2(10, 4),
+				Vector2(6, 10),
+				Vector2(0, 15),
+				Vector2(-6, 10),
+				Vector2(-10, 4),
+				Vector2(-12, -9),
+				Vector2(0, -14)
+			]
+		)
+		canvas.draw_colored_polygon(shield, Color(edge, 0.25))
+		canvas.draw_polyline(shield, edge, 2.5, true)
+		diamond(0, 0, 7, core)
+		diamond(0, 0, 3, DARK)
+	elif hero == 0:
+		yin(Vector2.ZERO, 12, edge)
+		for i in 4:
+			var point = Vector2.from_angle(i * PI / 2 + PI / 4) * 15
+			diamond(point.x, point.y, 2.5, core)
+	elif skill:
+		var points = PackedVector2Array()
+		for i in 10:
+			points.append(Vector2.UP.rotated(i * PI / 5) * (15 if i % 2 == 0 else 7))
+		canvas.draw_colored_polygon(points, edge)
+		MagicFx.star(canvas, Vector2.ZERO, 8, DARK)
+	else:
+		for i in [-1, 0, 1]:
+			var tip = Vector2(10, -10) + Vector2(6, 6) * i
+			var color = MagicFx.SPECTRUM[3 + i * 2] if ready else edge
+			canvas.draw_line(Vector2(-8, 8), tip, color, 5, true)
+		canvas.draw_line(Vector2(-8, 8), Vector2(11, -11), core, 3, true)
+		MagicFx.star(canvas, Vector2(-7, 7), 10, edge)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func action_badge(pos, skill, radius):
@@ -1639,11 +1754,11 @@ func action_badge(pos, skill, radius):
 			pos, radius + 4, 0, TAU, 48, WHITE if selected else Color(ink, flash / 0.45), 3, true
 		)
 	var text_color = DARK if ready else MUTED
-	mid("技能" if skill else "符卡", pos.x, pos.y - 2, 21, text_color, true)
-	mid(action_status(skill), pos.x, pos.y + 19, 18 if ready else 16, text_color)
+	action_icon(pos + Vector2(0, -10), skill, radius * 0.49)
+	mid(action_status(skill), pos.x, pos.y + 23, 16 if ready else 15, text_color)
 
 
-func touch_action(rect, title, hint, ink, ready):
+func touch_action(rect, title, ink, ready):
 	var p = rect.get_center()
 	var skill = rect == TOUCH_SKILL
 	var flash = skill_flash if skill else spell_flash
@@ -1658,13 +1773,14 @@ func touch_action(rect, title, hint, ink, ready):
 			ink if action_progress(skill) < 1 else MUTED
 		)
 	trim(rect.grow(-4), DARK if ready else RULE)
-	mid(title + "可用" if ready else title, p.x, p.y - 2, 24, DARK if ready else MUTED, true)
+	action_icon(p + Vector2(0, -15), skill, 24)
 	mid(
-		hint if ready else action_status(skill),
+		title + "可用" if ready else action_status(skill),
 		p.x,
-		p.y + 23,
-		18 if ready else 16,
-		DARK if ready else MUTED
+		p.y + 30,
+		19,
+		DARK if ready else WHITE,
+		true
 	)
 
 
@@ -1782,8 +1898,8 @@ func draw_vertical_offers():
 
 
 func draw_action_buttons():
-	touch_action(TOUCH_SKILL, "技能", SKILL[hero], READY_SKILL, action_ready(true))
-	touch_action(TOUCH_SPELL, "符卡", SPELL[hero], READY_SPELL, action_ready(false))
+	touch_action(TOUCH_SKILL, "技能", READY_SKILL, action_ready(true))
+	touch_action(TOUCH_SPELL, "符卡", READY_SPELL, action_ready(false))
 
 
 func draw_speed_panel():
@@ -1847,7 +1963,7 @@ func draw_player_choices(keyboard = false):
 		elif available and assist_flash > 0.35:
 			text = "上推选援助"
 		if text:
-			var pos = Vector2(clampf(player.x, 116, 868), p.y + side * 93)
+			var pos = Vector2(clampf(player.x, 116, 868), p.y + side * 99)
 			draw_rect(Rect2(pos - Vector2(87, 15), Vector2(174, 30)), Color(DARK, 0.8))
 			mid(text, pos.x, pos.y + 7, 19, GOLD)
 		return
