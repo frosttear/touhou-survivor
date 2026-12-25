@@ -2,7 +2,8 @@ extends RefCounted
 
 # Godot viewport coordinates. Track the owning finger even if another finger
 # taps an action or slides over the stick.
-const AREA := Rect2(0, 0, 980, 720)
+# Letterbox touches can have negative coordinates. Only the sidebar limits steering.
+const SIDEBAR_X := 980.0
 const HOME := Vector2(163, 552)
 const RADIUS := 100.0
 const DEAD := 10.0
@@ -25,7 +26,7 @@ func concentrated() -> bool:
 
 
 func begin(index: int, point: Vector2) -> bool:
-	if finger != -1 or index == slow_finger or not AREA.has_point(point):
+	if finger != -1 or index == slow_finger or point.x >= SIDEBAR_X:
 		return false
 	suspended_finger = -1
 	finger = index
@@ -37,10 +38,10 @@ func begin(index: int, point: Vector2) -> bool:
 func drag(index: int, point: Vector2, playing := true):
 	if index == suspended_finger and suspended_finger != -1:
 		# Ignore movement made in menus. Resume from the last known thumb position.
-		if not playing or not AREA.has_point(point):
+		if not playing or point.x >= SIDEBAR_X:
 			center = point
 			return
-		if not AREA.has_point(center):
+		if center.x >= SIDEBAR_X:
 			center = point
 		finger = index
 		suspended_finger = -1

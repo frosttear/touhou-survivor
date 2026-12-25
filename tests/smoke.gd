@@ -188,7 +188,15 @@ func check_touch():
 func check_stick_resume():
 	var g = preload("res://main.gd").new()
 	g.start_run()
-	for point in [Vector2.ZERO, Vector2(640, 360), Vector2(979, 1), Vector2(979, 719)]:
+	for point in [
+		Vector2(-115, 400),
+		Vector2(221, -55),
+		Vector2(322, 790),
+		Vector2.ZERO,
+		Vector2(640, 360),
+		Vector2(979, 1),
+		Vector2(979, 719)
+	]:
 		touch(g, 2, point)
 		check(
 			g.stick.finger == 2 and g.stick.center == point and g.stick.axis() == Vector2.ZERO,
@@ -260,6 +268,14 @@ func check_stick_resume():
 
 func check_modes():
 	var pad = preload("res://touch_stick.gd").new()
+	pad.begin(2, Vector2(-120, 380))
+	pad.drag(2, Vector2(-70, 380))
+	check(pad.axis().x > 0, "Left margin drag ignored")
+	pad.clear(true)
+	pad.drag(2, Vector2(-90, 380), false)
+	pad.drag(2, Vector2(-90, 320))
+	check(pad.axis().y < 0 and pad.axis().x == 0, "Margin drag lost after pause")
+	pad.release(2)
 	pad.begin(2, Vector2(160, 500))
 	pad.press_slow(2)
 	check(not pad.concentrated(), "Joystick finger became slow finger")

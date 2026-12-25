@@ -872,7 +872,7 @@ func status():
 	hud.draw_circle(player, 6, WHITE)
 	hud.draw_circle(player, 4, Color("ff0949"))
 	trim(AREA, Color("b9d9fe9a"))
-	var sidebar_x = stick.AREA.end.x
+	var sidebar_x = stick.SIDEBAR_X
 	hud.draw_rect(Rect2(sidebar_x, 0, FULL.size.x - sidebar_x, FULL.size.y), DARK)
 	line(sidebar_x + 1, 0, sidebar_x + 1, FULL.size.y, GOLD)
 	if touch_ui:
@@ -1168,7 +1168,7 @@ func result_screen():
 
 func draw_stick():
 	var active = stick.finger != -1
-	var p = stick.center
+	var p = stick.center.clamp(Vector2(45, 45), Vector2(stick.SIDEBAR_X - 45, 675))
 	var ink = SKY if focus or stick.precise() else WHITE
 	var bright = 0.68 if active else 0.32
 	draw_circle(p, stick.RADIUS, Color(DARK, 0.32 if active else 0.2))
