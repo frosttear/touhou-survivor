@@ -80,6 +80,19 @@ func touch(g, id, point, down = true):
 func check_touch():
 	var g = preload("res://main.gd").new()
 	g.start_run()
+	# Both browser IDs can coincide with internal sentinel values.
+	touch(g, -1, Vector2(180, 450))
+	touch(g, -2, Vector2(810, 420))
+	var signed_drag = InputEventScreenDrag.new()
+	signed_drag.index = -2
+	signed_drag.position = Vector2(730, 420)
+	g._input(signed_drag)
+	g._physics_process(0.2)
+	check(g.focus and g.skill_cd > 0 and g.stick.finger != -1, "Signed touch IDs lost right stick")
+	touch(g, -2, signed_drag.position, false)
+	touch(g, -1, Vector2(180, 450), false)
+	check(not g.stick.concentrated() and g.stick.finger == -1, "Signed touch stuck")
+	g.start_run()
 	var base = Vector2(170, 545)
 	var drag = InputEventScreenDrag.new()
 	drag.index = 2

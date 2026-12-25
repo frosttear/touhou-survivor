@@ -438,11 +438,18 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 					retry()
 
 
+# Web touch identifiers are signed 32-bit values. Reserve negative IDs for
+# the idle and mouse sentinels while preserving all 32 bits of each touch.
+func touch_id(index: int) -> int:
+	return index & 0xffffffff
+
+
 func _input(event):
 	if event is InputEventScreenTouch:
+		var finger_id = touch_id(event.index)
 		touch_ui = true
 		if not event.pressed or event.canceled:
-			if event.index == stick.slow_finger:
+			if finger_id == stick.slow_finger:
 				reset_slide()
 				if (
 					not event.canceled
@@ -460,20 +467,21 @@ func _input(event):
 							if quick_box(i).has_point(action_origin) and offers[i] == tapped_card:
 								pick(i)
 								break
-			stick.release(event.index)
+			stick.release(finger_id)
 		elif (
 			mode != Mode.PLAY
 			or event.position.x >= 640
-			or not stick.begin(event.index, event.position)
+			or not stick.begin(finger_id, event.position)
 		):
-			tap(event.position, event.index)
+			tap(event.position, finger_id)
 		return
 	if event is InputEventScreenDrag:
-		if mode == Mode.PLAY and event.index == stick.slow_finger:
+		var finger_id = touch_id(event.index)
+		if mode == Mode.PLAY and finger_id == stick.slow_finger:
 			if event.position.distance_to(action_origin) >= DRAG_THRESHOLD:
 				action_dragged = true
 			aim_slide(event.position)
-		stick.drag(event.index, event.position, mode == Mode.PLAY)
+		stick.drag(finger_id, event.position, mode == Mode.PLAY)
 		return
 	if event is InputEventMouseMotion:
 		mouse = event.position
