@@ -74,6 +74,7 @@ const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 var background_callback
 var aid_feedback := -1
 var aid_time := 0.0
+var offer_preview := 0.0
 const READY_SKILL = Color("6dffdc")
 const READY_SPELL = Color("ffda73")
 var ready_timers := [0.0, 0.0]
@@ -236,6 +237,13 @@ func retry():
 		start_run()
 
 
+func draft():
+	var empty = offers.is_empty()
+	super.draft()
+	if empty and offers:
+		offer_preview = 2.4
+
+
 func pick(index):
 	var before = upgrades
 	var id = offers[index] if not offers.is_empty() else -1
@@ -287,6 +295,7 @@ func start_run():
 	ready_timers.fill(0.0)
 	was_ready.fill(false)
 	aid_time = 0
+	offer_preview = 0
 	skill_flash = 0
 	spell_flash = 0
 	book.resolved = false
@@ -672,6 +681,7 @@ func _physics_process(dt):
 
 func _process(dt):
 	if mode == Mode.PLAY:
+		offer_preview = maxf(0, offer_preview - dt)
 		aid_time = maxf(0, aid_time - dt)
 		skill_flash = maxf(0, skill_flash - dt)
 		spell_flash = maxf(0, spell_flash - dt)
@@ -923,10 +933,16 @@ func _draw():
 				diamond(player.x + side * 36, player.y, 4, SKY)
 		MagicFx.draw_graze(self)
 		# The field child draws hostile bullets over these controls.
-		if not trial_active and touch_ui and mode == Mode.PLAY and wheel_mode == Wheel.PLAYER:
-			draw_player_choices()
 		if mode == Mode.PLAY and not trial_active:
-			draw_ready_notice()
+			var keyboard = keyboard_wheel(Input.is_key_pressed(KEY_TAB))
+			if (
+				keyboard
+				or (touch_ui and wheel_mode == Wheel.PLAYER)
+				or (not touch_ui and aid_time > 0.55)
+			):
+				draw_player_choices(keyboard)
+			if not keyboard and (touch_ui or aid_time <= 0.55):
+				draw_ready_notice()
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * (0.6 if full_effects else 0.23)))
 
@@ -1102,11 +1118,11 @@ func guide_screen():
 	mid("操作说明", 640, 140, 36, GOLD, true)
 	var keys = ["WASD / 方向键", "Shift", "E", "空格", "1 / 2 / 3", "Esc / P"]
 	var desc = [
-		"移动，自动攻击最近的敌人",
+		"移动，魔理沙低速射击固定朝上",
 		"低速集中火力，松开恢复高速散射",
 		["博丽结界，消除附近弹幕并短暂无敌", "星光炮，定向持续发射，移动可横扫"][hero],
 		["梦想封印，清弹后八枚灵珠引爆全场", "极限火花，清弹后持续发射宽幅魔炮"][hero],
-		"战斗中快选援助，按 Q 暂停查看或收起",
+		"快选援助，按住 Tab 看轮盘，Q 暂停细看",
 		"暂停或继续"
 	]
 	if touch_ui:
@@ -1172,7 +1188,7 @@ func rank_badge():
 func quick_offers():
 	var highlight = 0.25 + 0.25 * sin(clock * 7) if assist_flash > 0 else 0.12
 	hud.draw_rect(DETAIL, Color(GOLD, 0.25 if DETAIL.has_point(mouse) else highlight))
-	label("待选援助  × %d" % pending(), 1007, 493, 17, GOLD)
+	label("援助 ×%d  [Tab] 轮盘" % pending(), 998, 493, 15, GOLD)
 	label("[Q] 暂停细看", 1146, 493, 16)
 	for i in 3:
 		var r = quick_box(i)
@@ -1771,10 +1787,16 @@ func choice_side():
 	return 1 if choices_below else -1
 
 
-func draw_player_choices():
+func keyboard_wheel(held):
+	if mode != Mode.PLAY or trial_active or stick.concentrated() or aid_time > 0.55:
+		return false
+	return held or (not touch_ui and not offers.is_empty() and offer_preview > 0)
+
+
+func draw_player_choices(keyboard = false):
 	var p = player_choice_anchor()
 	var side = choice_side()
-	var showing = stick.concentrated() and action_offset.length() >= DRAG_THRESHOLD
+	var showing = keyboard or (stick.concentrated() and action_offset.length() >= DRAG_THRESHOLD)
 	var available = not offers.is_empty() and not trial_active
 	if not showing:
 		var text = ""
@@ -1790,7 +1812,11 @@ func draw_player_choices():
 	for i in 5:
 		var skill = i == 0
 		if skill or i == 4:
-			action_badge(p + Vector2(-182 if skill else 182, side * 99), skill, 35)
+			var center = p + Vector2(-182 if skill else 182, side * 99)
+			action_badge(center, skill, 35)
+			if keyboard:
+				draw_rect(Rect2(center + Vector2(-26, 36), Vector2(52, 23)), DARK)
+				mid("E" if skill else "空格", center.x, center.y + 54, 17, WHITE)
 		elif available:
 			var slot = i - 1
 			var id = offers[slot]
@@ -1800,11 +1826,20 @@ func draw_player_choices():
 			var ink = GOLD if selected else WHITE
 			portrait(ALLY[id], r)
 			draw_rect(r.grow(2), ink, false, 4 if selected else 1)
+			if keyboard:
+				var key = pos + Vector2(-25, -25)
+				draw_circle(key, 15, DARK)
+				draw_arc(key, 14, 0, TAU, 32, GOLD, 2, true)
+				mid(str(i), key.x, key.y + 7, 20, GOLD, true)
+				draw_rect(Rect2(pos + Vector2(-44, -64), Vector2(88, 23)), Color(DARK, 0.9))
+				mid(CARDS[id], pos.x, pos.y - 46, 17, HUES[id])
 			var badge = "%d阶" % (levels[id] + 1)
 			if new_bonds(id):
 				badge += "觉醒"
 			draw_rect(Rect2(pos + Vector2(-44, 34), Vector2(88, 26)), Color(DARK, 0.86))
 			mid(badge, pos.x, pos.y + 54, 20, ink)
+	if keyboard:
+		return
 	var headline = ""
 	var detail = ""
 	if available and slide_id >= 0 and offers[slide_slot] == slide_id:

@@ -753,6 +753,29 @@ func key_press(g, code):
 
 
 func check_pause_offers():
+	var test_keys = preload("res://main.gd").new()
+	test_keys.start_run()
+	test_keys.kills = 5
+	test_keys.draft()
+	check(test_keys.keyboard_wheel(false), "Missing automatic wheel")
+	test_keys.offer_preview = 0
+	check(not test_keys.keyboard_wheel(false) and test_keys.keyboard_wheel(true), "Wheel hold")
+	var chosen = test_keys.offers[1]
+	key_press(test_keys, KEY_2)
+	check(
+		(
+			test_keys.levels[chosen] == 1
+			and test_keys.aid_time > 0
+			and not test_keys.keyboard_wheel(false)
+		),
+		"Keyboard aid feedback"
+	)
+	test_keys.aid_time = 0
+	test_keys.trial_active = true
+	check(not test_keys.keyboard_wheel(true), "Trial wheel")
+	test_keys.hud.free()
+	test_keys.field.free()
+	test_keys.free()
 	var g = preload("res://main.gd").new()
 	g.start_run()
 	g.kills = 17
