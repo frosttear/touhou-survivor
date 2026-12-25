@@ -1,0 +1,481 @@
+extends Node2D
+
+const Field = preload("res://addons/danmaku/field.gd")
+const AREA := Rect2(20, 20, 944, 680)
+const BOSS_AT := 65.0
+const MAX_BOSS := 1560.0
+const CARDS = ["境界之扇", "红莲阵", "时之怀表", "半灵反击", "人偶援护"]
+const ALLIES = ["八云紫", "帕秋莉", "十六夜咲夜", "魂魄妖梦", "爱丽丝"]
+const HELP = [
+	["每 3 秒从侧翼发射激光", "激光伤害提高至 90", "与红莲阵联动可引燃目标"],
+	["每 4 秒在最近的敌人脚下布阵", "火圈伤害翻倍，范围扩大", "与境界之扇联动可额外布阵"],
+	["每 5 秒消除身边的敌弹", "间隔缩至 3 秒，半径增大", "每消除 1 发回复 2 点灵力"],
+	["每 5 次擦弹追加一道斩击", "只需 3 次擦弹，斩击更强", "斩击命中全场敌人"],
+	["随行人偶发射追踪星弹", "召唤第二只随行人偶", "持续追击最近的目标"]
+]
+const RANKS = ["C", "B", "A", "S", "SS", "SSS"]
+const HUES = [Color("d5a0ff"), Color("ff966d"), Color("86efff"), Color("95ffcf"), Color("ffda77")]
+const HERO = ["博丽灵梦", "雾雨魔理沙"]
+const SKILL = ["博丽结界", "星光炮"]
+const SPELL = ["梦想封印", "极限火花"]
+const LIMITS = [5, 17, 40, 80, 125]
+enum Mode { MENU, PLAY, CHOICE, PAUSE, RESULT, GUIDE }
+
+var field := Field.new()
+var mode := Mode.MENU
+var hero := 0
+var time := 0.0
+var player := Vector2.ZERO
+var focus := false
+var hp := 5
+var life := 1
+var sp := 0.0
+var inv := 0.0
+var skill_cd := 0.0
+var kills := 0
+var grazes := 0
+var stack := 0
+var graze_cd := 0.0
+var style := 0.0
+var peak := 0
+var rank_flash := 0.0
+var reason := ""
+var reason_t := 0.0
+var banner := ""
+var banner_t := 0.0
+var cast_count := 0
+var cleaned := 0
+var levels := [0, 0, 0, 0, 0]
+var contrib := [0, 0, 0, 0, 0]
+var offers := []
+var upgrades := 0
+var combos := 0
+var attack_cd := 0.0
+var spawn_cd := 0.0
+var timers := [0.0, 0.0, 0.0, 0.0, 0.0]
+var enemies := []
+var shots := []
+var effects := []
+var pools := []
+var boss = null
+var phase := 0
+var phase_time := 0.0
+var ring_cd := 0.0
+var fan_cd := 0.0
+var perfect := true
+var captures := 0
+var won := false
+var flash := 0.0
+
+
+func start_run():
+	mode = Mode.PLAY
+	time = 0
+	player = Vector2(492, 490)
+	hp = 5
+	life = 1
+	sp = 0
+	inv = 1
+	skill_cd = 0
+	kills = 0
+	grazes = 0
+	stack = 0
+	graze_cd = 0
+	style = 0
+	peak = 0
+	reason_t = 0
+	rank_flash = 0
+	cast_count = 0
+	cleaned = 0
+	levels.fill(0)
+	contrib.fill(0)
+	timers.fill(0)
+	upgrades = 0
+	combos = 0
+	attack_cd = 0
+	spawn_cd = 0
+	enemies.clear()
+	shots.clear()
+	effects.clear()
+	pools.clear()
+	field.clear()
+	boss = null
+	phase = 0
+	captures = 0
+	won = false
+	flash = 0
+	announce("道中  ·  击破妖精，获取援助")
+
+
+func announce(msg):
+	banner = msg
+	banner_t = 2.0
+
+
+func grade():
+	return mini(5, int(style / 20))
+
+
+func rate(amount, why):
+	var prev = grade()
+	style = minf(style + amount, 118)
+	if grade() > prev:
+		rank_flash = 0.65
+	peak = maxi(grade(), peak)
+	reason = why
+	reason_t = 1.5
+
+
+func draft():
+	mode = Mode.CHOICE
+	offers.clear()
+	for i in CARDS.size():
+		if levels[i] < 2:
+			offers.append(i)
+	offers.shuffle()
+	offers.resize(3)
+
+
+func pick(index):
+	var id = offers[index]
+	levels[id] += 1
+	upgrades += 1
+	timers[id] = 0
+	mode = Mode.PLAY
+	announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
+
+
+func effect(a, b, color, width, duration = 0.32):
+	effects.append({a = a, b = b, c = color, w = width, t = duration, d = duration})
+
+
+func nearest(pos):
+	var best = null
+	var dist := INF
+	for e in enemies:
+		var d = pos.distance_squared_to(e.p)
+		if e.hp > 0 and d < dist:
+			best = e
+			dist = d
+	return best
+
+
+func damage(e, amount, source = -1):
+	if e.hp <= 0:
+		return
+	if source >= 0:
+		contrib[source] += mini(e.hp, amount)
+	e.hp -= amount
+	e.blink = 0.07
+	if e.hp <= 0 and not e.big:
+		kills += 1
+		sp = minf(100, sp + 1.2)
+		effect(e.p, e.p, Color("ffd689"), 28)
+		if kills % 6 == 0:
+			rate(3, "连破  ×  6")
+
+
+func beam(origin, target, power, color, source = -1, radius = 32):
+	var end = origin + origin.direction_to(target.p) * 1400
+	effect(origin, end, color, radius * 1.5)
+	var count := 0
+	for e in enemies:
+		if (
+			e.hp > 0
+			and (
+				Geometry2D.get_closest_point_to_segment(e.p, origin, end).distance_to(e.p)
+				< radius + e.r
+			)
+		):
+			damage(e, power, source)
+			count += 1
+	if count >= 3:
+		rate(5, "贯穿  ×  %d" % count)
+
+
+func erase(radius, reward = true):
+	var n := 0
+	for b in field.bullets:
+		if b.alive and player.distance_to(b.pos) < radius:
+			b.alive = false
+			n += 1
+	if reward and n >= 5:
+		rate(6, "消弹  ×  %d" % n)
+	return n
+
+
+func activate():
+	if skill_cd > 0:
+		return
+	if hero == 0:
+		inv = maxf(inv, 1.75)
+		erase(135)
+		effect(player, player, Color("ff81ab"), 135, 0.6)
+	else:
+		var e = nearest(player)
+		if e == null:
+			return
+		beam(player, e, 190, Color("ffdd72"), -1, 52)
+		inv = maxf(inv, 0.85)
+	skill_cd = 8
+	announce(SKILL[hero])
+
+
+func spell():
+	if sp < 100:
+		return
+	sp = 0
+	perfect = false
+	inv = 1.8
+	cast_count += 1
+	var n = erase(1800)
+	cleaned += n
+	for e in enemies:
+		damage(e, 240 if hero == 0 else 290)
+	effect(player, player, Color("ffeec0"), 900, 0.8)
+	announce("%s  ·  消弹 %d" % [SPELL[hero], n])
+
+
+func hurt():
+	if inv > 0:
+		return
+	hp -= 1
+	flash = 0.32
+	stack = 0
+	style = maxf(0, style - 20)
+	reason = "受击"
+	reason_t = 1
+	perfect = false
+	inv = 1.55
+	erase(85, false)
+	if hp <= 0:
+		if life > 0:
+			life -= 1
+			hp = 5
+			inv = 3
+			erase(1800, false)
+			announce("残机复归  ·  无敌 3 秒")
+		else:
+			mode = Mode.RESULT
+
+
+func graze():
+	grazes += 1
+	sp = minf(100, sp + 4)
+	if graze_cd > 0:
+		return
+	graze_cd = 0.1
+	stack += 1
+	if stack >= (3 if levels[3] == 2 else 5):
+		stack = 0
+		rate(7, "擦弹反击")
+		var e = nearest(player)
+		if e:
+			beam(player, e, 40, Color("ffbedf") if hero == 0 else Color("ffda75"))
+		if levels[3]:
+			for enemy in enemies:
+				effect(enemy.p - Vector2(50, -38), enemy.p + Vector2(50, -38), HUES[3], 11)
+				damage(enemy, 65 * levels[3], 3)
+
+
+func summon():
+	var angle = randf() * TAU
+	var p = Vector2(492, 360) + Vector2(cos(angle) * 477, sin(angle) * 346)
+	if p.distance_to(player) < 185:
+		p = Vector2(984, 720) - p
+	var fairy = randf() < 0.36
+	enemies.append(
+		{
+			p = p,
+			hp = 34 if fairy else 18,
+			blink = 0.0,
+			big = false,
+			r = 16,
+			fairy = fairy,
+			cd = randf_range(0.5, 1.3)
+		}
+	)
+
+
+func next_phase():
+	if phase and perfect:
+		captures += 1
+		rate(15, "完美收取")
+	phase += 1
+	if phase > 2:
+		won = true
+		mode = Mode.RESULT
+		return
+	field.clear()
+	enemies.clear()
+	shots.clear()
+	pools.clear()
+	boss = {p = Vector2(492, 156), hp = int(MAX_BOSS), blink = 0.0, big = true, r = 31}
+	enemies.append(boss)
+	perfect = true
+	phase_time = 0
+	ring_cd = 1.5
+	fan_cd = 2.4
+	announce(["琪露诺  ·  冰符「月下冰轮」", "冻符「交错霜华」"][phase - 1])
+
+
+func waves(dt):
+	if phase == 0:
+		spawn_cd -= dt
+		if spawn_cd <= 0:
+			for i in 2 if time > 25 else 1:
+				summon()
+			spawn_cd = maxf(0.5, 0.76 - time * 0.004)
+		if time >= BOSS_AT:
+			next_phase()
+	for e in enemies:
+		e.blink -= dt
+		if e.hp <= 0:
+			continue
+		if e.big:
+			phase_time += dt
+			e.p = Vector2(492 + sin(phase_time * 0.85) * 270, 155 + sin(phase_time * 1.8) * 42)
+			ring_cd -= dt
+			fan_cd -= dt
+			if ring_cd <= 0:
+				field.ring(e.p, 20, phase_time * 0.6, 115)
+				if phase == 2:
+					field.ring(e.p, 16, -phase_time * 0.5, 88)
+				ring_cd = 1.35 if phase == 1 else 1.15
+			if fan_cd <= 0:
+				field.fan(e.p, e.p.angle_to_point(player), 5 if phase == 1 else 7, 0.19, 175, true)
+				fan_cd = 2.2 if phase == 1 else 1.65
+		else:
+			e.p = e.p.move_toward(player, dt * (47 if e.fairy else 78))
+			e.cd -= dt
+			if e.fairy and e.cd <= 0:
+				field.fan(e.p, e.p.angle_to_point(player), 3, 0.24, 122, true)
+				e.cd = 2.8
+		if e.p.distance_to(player) < e.r + 4:
+			hurt()
+		if mode != Mode.PLAY:
+			return
+
+
+func doll(i):
+	return player + Vector2(-44 if i == 0 else 44, 18 + sin(time * 4) * 7)
+
+
+func shoot(origin, target, kind):
+	shots.append(
+		{
+			p = origin,
+			v = origin.direction_to(target.p) * (820 if kind == 1 else 610),
+			kind = kind,
+			hits = [],
+			life = 1.8
+		}
+	)
+
+
+func ignite(pos):
+	pools.append({p = pos, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115})
+
+
+func attacks(dt):
+	var target = nearest(player)
+	attack_cd -= dt
+	for i in timers.size():
+		timers[i] -= dt
+	if target:
+		if attack_cd <= 0:
+			shoot(player, target, hero)
+			attack_cd = 0.17 if hero == 0 else 0.21
+		if levels[4] and timers[4] <= 0:
+			for i in levels[4]:
+				shoot(doll(i), target, 2)
+			timers[4] = 0.65
+		if levels[0] and timers[0] <= 0:
+			var origin = Vector2(28 if player.x > 492 else 956, target.p.y)
+			beam(origin, target, 45 * levels[0], HUES[0], 0)
+			timers[0] = 3
+			if levels[1]:
+				ignite(target.p)
+				combos += 1
+				rate(4, "隙间 × 红莲")
+		if levels[1] and timers[1] <= 0:
+			ignite(target.p)
+			timers[1] = 4
+	if levels[2] and timers[2] <= 0:
+		var radius = 154 if levels[2] == 1 else 210
+		var count = erase(radius)
+		contrib[2] += count
+		effect(player, player, HUES[2], radius, 0.5)
+		sp = minf(100, sp + count * 2)
+		timers[2] = 5 if levels[2] == 1 else 3
+	for pool in pools:
+		pool.t -= dt
+		pool.cd -= dt
+		if pool.cd <= 0:
+			for e in enemies:
+				if e.p.distance_to(pool.p) < pool.r + e.r:
+					damage(e, 10 * levels[1], 1)
+			pool.cd = 0.35
+	pools = pools.filter(func(p): return p.t > 0)
+	for s in shots:
+		s.life -= dt
+		if s.kind != 1:
+			var e = nearest(s.p)
+			if e:
+				s.v = s.p.direction_to(e.p) * 610
+		s.p += s.v * dt
+		for e in enemies:
+			if e.hp <= 0 or s.p.distance_to(e.p) > e.r + 6 or e in s.hits:
+				continue
+			damage(e, [17, 26, 14][s.kind], 4 if s.kind == 2 else -1)
+			s.hits.append(e)
+			if s.hits.size() == 3:
+				rate(5, "一击三穿")
+			if s.kind != 1 or s.hits.size() >= 5:
+				s.life = 0
+				break
+	shots = shots.filter(func(s): return s.life > 0 and AREA.grow(30).has_point(s.p))
+
+
+func step(dt, direction, slow):
+	time += dt
+	focus = slow
+	player = (player + direction.limit_length() * dt * (125 if slow else 280)).clamp(
+		AREA.position + Vector2(14, 14), AREA.end - Vector2(14, 14)
+	)
+	inv -= dt
+	skill_cd -= dt
+	graze_cd -= dt
+	reason_t -= dt
+	rank_flash -= dt
+	banner_t -= dt
+	flash -= dt
+	for fx in effects:
+		fx.t -= dt
+	effects = effects.filter(func(f): return f.t > 0)
+	waves(dt)
+	if mode != Mode.PLAY:
+		return
+	attacks(dt)
+	if boss and boss.hp <= 0:
+		next_phase()
+		return
+	field.advance(dt, AREA)
+	for b in field.bullets:
+		if not b.alive:
+			continue
+		var d = player.distance_to(b.pos)
+		if d < 10:
+			b.alive = false
+			hurt()
+			if mode != Mode.PLAY:
+				return
+		elif d < 36 and not b.grazed and inv <= 0:
+			b.grazed = true
+			effect(b.pos, b.pos, Color("9beaff"), 14, 0.18)
+			graze()
+	enemies = enemies.filter(func(e): return e.hp > 0)
+	if boss and boss.hp <= 0:
+		next_phase()
+	if mode == Mode.PLAY and upgrades < LIMITS.size() and kills >= LIMITS[upgrades]:
+		draft()
