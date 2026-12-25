@@ -41,6 +41,7 @@ const GRADE_COLORS = [MUTED, SKY, Color("cfa7ff"), GOLD, ROSE, Color("fff4bd")]
 const TOUCH_PAUSE = Rect2(1186, 12, 78, 72)
 const TOUCH_SKILL = Rect2(998, 503, 129, 92)
 const TOUCH_SPELL = Rect2(1135, 503, 129, 92)
+const MOUSE_POINTER := -2
 const TOUCH_SLOW = Rect2(998, 606, 266, 92)
 const TOUCH_DETAIL = Rect2(998, 222, 266, 64)
 const TOUCH_BACK = Rect2(489, 612, 302, 84)
@@ -62,10 +63,13 @@ const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
 
-func start_run():
+func clear_controls():
 	stick.clear()
-	stick.locked = false
 	focus = false
+
+
+func start_run():
+	clear_controls()
 	super.start_run()
 
 
@@ -73,7 +77,7 @@ func _ready():
 	music = Soundtrack.new()
 	add_child(music)
 	touch_ui = DisplayServer.is_touchscreen_available()
-	get_viewport().size_changed.connect(stick.clear)
+	get_viewport().size_changed.connect(clear_controls)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(field)
 	add_child(hud)
@@ -108,7 +112,7 @@ func read_offers():
 	if not can_read_offers():
 		return
 	choice_origin = mode
-	stick.clear()
+	clear_controls()
 	card_select = 0
 	mode = Mode.CHOICE
 
@@ -120,7 +124,7 @@ func _notification(what):
 
 func pause_game():
 	resume_mode = mode
-	stick.clear()
+	clear_controls()
 	mode = Mode.PAUSE
 
 
@@ -147,7 +151,7 @@ func music_button(rect):
 	button(rect, title if touch_ui else title + "    [ M ]", false)
 
 
-func tap(point: Vector2):
+func tap(point: Vector2, pointer := MOUSE_POINTER):
 	mouse = point
 	if music_hover():
 		music_enabled = not music_enabled
@@ -177,7 +181,7 @@ func tap(point: Vector2):
 			elif practice and practice_switch().has_point(mouse):
 				switch_counter()
 			elif touch_ui and TOUCH_SLOW.has_point(mouse):
-				stick.locked = not stick.locked
+				stick.press_slow(pointer)
 			elif touch_ui and TOUCH_SKILL.has_point(mouse):
 				activate()
 			elif touch_ui and TOUCH_SPELL.has_point(mouse):
@@ -214,11 +218,8 @@ func _input(event):
 		touch_ui = true
 		if not event.pressed or event.canceled:
 			stick.release(event.index)
-			stick.release_mode(event.index, Time.get_ticks_msec(), event.canceled)
-		elif mode == Mode.PLAY and TOUCH_SLOW.has_point(event.position):
-			stick.press_mode(event.index, Time.get_ticks_msec())
 		elif mode != Mode.PLAY or not stick.begin(event.index, event.position):
-			tap(event.position)
+			tap(event.position, event.index)
 		return
 	if event is InputEventScreenDrag:
 		stick.drag(event.index, event.position)
@@ -233,8 +234,12 @@ func _input(event):
 			for i in 3:
 				if choice_box(i).has_point(mouse):
 					card_select = i
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		tap(event.position)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and not event.canceled:
+			tap(event.position)
+		else:
+			stick.release(MOUSE_POINTER)
+		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var k = event.keycode
@@ -315,11 +320,9 @@ func _physics_process(dt):
 	var slow = Input.is_key_pressed(KEY_SHIFT) or stick.concentrated()
 	if stick.finger != -1:
 		axis = stick.axis()
-	# Analog travel already scales speed. Only the lock or Shift caps full
-	# deflection. Also show the graze ring for light pushes.
 	step(dt, axis, slow)
 	if intermission() or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE]:
-		stick.clear()
+		clear_controls()
 		card_select = 0
 
 
@@ -635,7 +638,7 @@ func render_hud():
 				mid("暂时休息", 640, 193, 52, GOLD, true)
 				mid(
 					(
-						"左手拖动，右手轻点切换，长按临时切换"
+						"左手拖动，右手按住低速，松开高速"
 						if touch_ui
 						else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
 					),
@@ -685,9 +688,9 @@ func guide_screen():
 		"暂停或继续"
 	]
 	if touch_ui:
-		keys = ["左侧拖动", "右下模式键", "技能", "符卡", "援助", "右上角"]
+		keys = ["左侧拖动", "右下低速键", "技能", "符卡", "援助", "右上角"]
 		desc[0] = "横屏操作，轻推微调，推远加速，松手停下"
-		desc[1] = "轻点切换散射与集中，长按临时切换，松开还原"
+		desc[1] = "按住低速集中，松开恢复高速散射"
 		desc[4] = "点卡快选，点待选栏暂停查看或暂存"
 	for i in keys.size():
 		label(keys[i], 332, 206 + i * 46, 19, SKY)
@@ -846,7 +849,7 @@ func desktop_panel():
 		if not n:
 			label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
 	label(
-		("低速集中" if focus else "高速散射") + "   ·   Shift 切换   ·   P 暂停",
+		("低速集中" if focus else "高速散射") + "   ·   Shift 低速   ·   P 暂停",
 		1006,
 		702,
 		15,
@@ -1108,7 +1111,7 @@ func touch_panel():
 		if row == 0:
 			mid("左侧拖动移动", 1131, 339, 23, WHITE, true)
 			mid("轻推微调，推远加速", 1131, 380, 20, SKY)
-			mid("右下轻点切换，长按临时切换", 1131, 419, 19, MUTED)
+			mid("右下按住低速，松开高速", 1131, 419, 19, MUTED)
 	else:
 		hud.draw_rect(TOUCH_DETAIL, Color(GOLD, 0.14 + maxf(0, assist_flash) * 0.15))
 		label("援助 × %d" % pending(), 1007, 262, 21, GOLD)
@@ -1142,7 +1145,7 @@ func touch_panel():
 		hud.draw_line(icon + Vector2(i * 6, 14), tip, ink, 3, true)
 		diamond(tip.x, tip.y, 4, ink)
 	var title = "低速集中" if slow else "高速散射"
-	var hint = "松开还原" if stick.held() else ("轻点解锁" if slow else "轻点锁定低速")
+	var hint = "松开恢复高速" if slow else "按住低速集中"
 	mid(title, center.x + 22, center.y - 3, 25, ink, true)
 	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
 

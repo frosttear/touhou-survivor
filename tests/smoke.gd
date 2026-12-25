@@ -105,43 +105,81 @@ func check_touch():
 	before = g.player
 	g._physics_process(0.05)
 	check(not g.focus and is_equal_approx(g.player.x - before.x, 14.0), "Stick full speed")
-	touch(g, 3, g.TOUCH_SLOW.get_center())
-	touch(g, 3, g.TOUCH_SLOW.get_center(), false)
+	var slow = g.TOUCH_SLOW.get_center()
+	touch(g, 3, slow)
+	before = g.player
+	g._physics_process(0.05)
+	check(g.focus and is_equal_approx(g.player.x - before.x, 6.25), "Slow press delayed")
+	for frame in 20:
+		g._physics_process(1.0 / 60)
+	check(g.focus, "Holding slow timed out")
+	touch(g, 4, g.TOUCH_SKILL.get_center())
+	touch(g, 4, g.TOUCH_SKILL.get_center(), false)
+	g.sp = 100
+	touch(g, 4, g.TOUCH_SPELL.get_center())
+	touch(g, 4, g.TOUCH_SPELL.get_center(), false)
+	check(
+		g.skill_cd > 0 and g.cast_count == 1 and g.stick.finger == 2 and g.stick.concentrated(),
+		"Multi-touch actions"
+	)
+	touch(g, 3, Vector2(940, 640), false)
 	before = g.player
 	g._physics_process(0.05)
 	check(
-		g.focus and is_equal_approx(g.player.x - before.x, 6.25), "Slow cap or second finger failed"
+		not g.focus and is_equal_approx(g.player.x - before.x, 14.0),
+		"Release outside did not restore speed"
 	)
-	touch(g, 3, g.TOUCH_SKILL.get_center())
-	touch(g, 3, g.TOUCH_SKILL.get_center(), false)
-	g.sp = 100
-	touch(g, 3, g.TOUCH_SPELL.get_center())
-	touch(g, 3, g.TOUCH_SPELL.get_center(), false)
-	check(g.skill_cd > 0 and g.cast_count == 1 and g.stick.finger == 2, "Multi-touch actions")
+	touch(g, 3, slow)
+	touch(g, 3, slow, false)
+	g._physics_process(0.05)
+	check(not g.focus and not g.stick.concentrated(), "Short tap left slow enabled")
+	touch(g, 3, slow)
 	touch(g, 2, base, false)
-	check(g.stick.axis() == Vector2.ZERO and g.stick.locked, "Lock should survive a release")
+	check(
+		g.stick.axis() == Vector2.ZERO and g.stick.concentrated(), "Joystick release canceled slow"
+	)
+	var cancel = InputEventScreenTouch.new()
+	cancel.index = 3
+	cancel.canceled = true
+	g._input(cancel)
+	check(not g.stick.concentrated(), "Canceled slow touch remained active")
 	touch(g, 2, base)
-	touch(g, 3, g.TOUCH_SLOW.get_center())
-	touch(g, 3, g.TOUCH_SLOW.get_center(), false)
-	check(not g.stick.locked, "Cannot unlock")
 	g.kills = 17
 	g.draft()
 	touch(g, 3, g.quick_box(0).get_center())
 	check(g.upgrades == 1 and g.stick.finger == 2, "Quick pick interrupted steering")
+	touch(g, 4, slow)
 	touch(g, 3, g.TOUCH_DETAIL.get_center())
-	check(g.mode == g.Mode.CHOICE and g.stick.finger == -1, "Details left movement active")
+	check(
+		g.mode == g.Mode.CHOICE and g.stick.finger == -1 and not g.stick.concentrated(),
+		"Details left controls active"
+	)
 	touch(g, 3, g.TOUCH_BACK.get_center())
 	check(g.mode == g.Mode.PLAY and g.pending() == 1, "Hold choice for later")
 	touch(g, 2, base)
+	touch(g, 4, slow)
+	g._physics_process(0.05)
 	touch(g, 3, g.TOUCH_PAUSE.get_center())
-	check(g.mode == g.Mode.PAUSE and g.stick.finger == -1, "Pause left movement active")
+	check(
+		(
+			g.mode == g.Mode.PAUSE
+			and g.stick.finger == -1
+			and not g.stick.concentrated()
+			and not g.focus
+		),
+		"Pause left controls active"
+	)
 	touch(g, 3, g.AGAIN.get_center())
 	touch(g, 2, base)
+	touch(g, 4, slow)
 	g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	check(g.mode == g.Mode.PAUSE and g.stick.finger == -1, "Focus loss left movement active")
-	g.stick.locked = true
+	check(
+		g.mode == g.Mode.PAUSE and g.stick.finger == -1 and not g.stick.concentrated(),
+		"Focus loss left controls active"
+	)
+	g.stick.press_slow(3)
 	g.start_run()
-	check(not g.stick.locked and not g.focus, "New run still locked")
+	check(not g.stick.concentrated() and not g.focus, "New run retained slow")
 	g.hud.free()
 	g.field.free()
 	g.free()
@@ -149,28 +187,15 @@ func check_touch():
 
 func check_modes():
 	var pad = preload("res://touch_stick.gd").new()
-	for initial in [true, false]:
-		pad.locked = initial
-		pad.begin(2, Vector2(160, 500))
-		pad.press_mode(3, 1000)
-		check(pad.concentrated() != initial, "Mode change delayed")
-		pad.press_mode(4, 1030)
-		pad.release_mode(4, 1040, false)
-		check(pad.concentrated() != initial, "Another finger changed mode")
-		pad.release(2)
-		check(pad.concentrated() != initial, "Joystick release canceled mode key")
-		pad.release_mode(3, 1260, false)
-		check(pad.concentrated() == initial, "Hold did not restore original mode")
-		pad.press_mode(3, 1500)
-		pad.release_mode(3, 1510, true)
-		check(pad.concentrated() == initial, "Canceled touch changed lock")
-		pad.press_mode(3, 1600)
-		pad.clear()
-		pad.release_mode(3, 1640, false)
-		check(pad.concentrated() == initial, "Interrupted tap changed lock")
-		pad.press_mode(3, 1800)
-		pad.release_mode(3, 1910, false)
-		check(pad.concentrated() != initial, "Tap was not sticky")
+	pad.begin(2, Vector2(160, 500))
+	pad.press_slow(2)
+	check(not pad.concentrated(), "Joystick finger became slow finger")
+	pad.press_slow(3)
+	pad.press_slow(4)
+	pad.release(4)
+	check(pad.concentrated(), "Unrelated touch released slow")
+	pad.release(3)
+	check(not pad.concentrated() and pad.finger == 2, "Slow finger did not release independently")
 	var g = Game.new()
 	for hero in 2:
 		g.hero = hero
