@@ -302,6 +302,7 @@ func pick(index):
 		cue("capture", 1.2)
 		announce("觉醒  ·  " + "  /  ".join(gained))
 	else:
+		cue("rank", 1.15)
 		announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
 
 

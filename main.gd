@@ -68,6 +68,10 @@ const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
 var background_callback
+var aid_feedback := -1
+var aid_time := 0.0
+var skill_flash := 0.0
+var spell_flash := 0.0
 var action_started := 0
 var action_offset := Vector2.ZERO
 var action_origin := Vector2.ZERO
@@ -208,7 +212,33 @@ func retry():
 		start_run()
 
 
+func pick(index):
+	var before = upgrades
+	var id = offers[index] if not offers.is_empty() else -1
+	super.pick(index)
+	if upgrades > before:
+		aid_feedback = id
+		aid_time = 1.4
+
+
+func activate():
+	var ready = skill_cd <= 0
+	super.activate()
+	if ready and skill_cd > 0:
+		skill_flash = 0.45
+
+
+func spell():
+	var before = sp
+	super.spell()
+	if sp < before:
+		spell_flash = 0.45
+
+
 func start_run():
+	aid_time = 0
+	skill_flash = 0
+	spell_flash = 0
 	book.resolved = false
 	if sounds:
 		sounds.silence()
@@ -576,6 +606,10 @@ func _physics_process(dt):
 
 
 func _process(dt):
+	if mode == Mode.PLAY:
+		aid_time = maxf(0, aid_time - dt)
+		skill_flash = maxf(0, skill_flash - dt)
+		spell_flash = maxf(0, spell_flash - dt)
 	book.track(self)
 	book.finish(self)
 	music.update(self, dt)
@@ -1403,6 +1437,10 @@ func touch_action(rect, title, hint, ink, ready):
 	var edge = ink if ready else RULE
 	hud.draw_rect(rect, Color(ink, 0.2 if ready else 0.05))
 	trim(rect.grow(-3), edge)
+	var flash = skill_flash if rect == TOUCH_SKILL else spell_flash
+	if flash > 0:
+		hud.draw_rect(rect, Color(ink, 0.55 * flash))
+		hud.draw_rect(rect.grow(-4), Color(ink, flash / 0.45), false, 4)
 	mid(title, p.x, p.y - 3, 24, WHITE if ready else MUTED, true)
 	mid(hint, p.x, p.y + 26, 18, ink if ready else MUTED)
 
@@ -1484,6 +1522,13 @@ func touch_panel():
 	var hint = "松开确认 · 回中取消" if slow else "右手按住低速"
 	mid(title, center.x + 22, center.y - 3, 25, ink, true)
 	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
+	if aid_time > 0 and not slow:
+		hud.draw_rect(TOUCH_SLOW, Color("16263f"))
+		trim(TOUCH_SLOW.grow(-3), GOLD)
+		portrait(ALLY[aid_feedback], Rect2(1010, 620, 62, 62))
+		label(CARDS[aid_feedback], 1084, 647, 23, GOLD)
+		label("已选 · " + ["初鸣", "共鸣"][levels[aid_feedback] - 1], 1084, 678, 20, WHITE)
+		hud.draw_rect(TOUCH_SLOW, Color(GOLD, maxf(0, aid_time - 1.12)))
 	if slide_box.has_area():
 		trim(slide_box, GOLD)
 	if slow:

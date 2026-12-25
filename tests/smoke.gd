@@ -90,7 +90,7 @@ func check_touch():
 	g._physics_process(0.2)
 	check(g.focus and g.skill_cd <= 0 and g.stick.finger != -1, "Signed touch IDs lost right stick")
 	touch(g, -2, signed_drag.position, false)
-	check(g.skill_cd > 0, "Release missed skill")
+	check(g.skill_cd > 0 and g.skill_flash > 0, "Release missed skill")
 	touch(g, -1, Vector2(180, 450), false)
 	check(not g.stick.concentrated() and g.stick.finger == -1, "Signed touch stuck")
 	g.start_run()
@@ -414,6 +414,9 @@ func check_clock_and_slide():
 				and g.cast_count == casts + 1
 				and g.upgrades == picks + 1
 				and g.levels[chosen] == level + 1
+				and g.aid_feedback == chosen
+				and g.aid_time > 0
+				and g.spell_flash > 0
 			),
 			"Right stick missed action"
 		)
