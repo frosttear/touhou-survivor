@@ -1527,7 +1527,7 @@ func touch_panel():
 		trim(TOUCH_SLOW.grow(-3), GOLD)
 		portrait(ALLY[aid_feedback], Rect2(1010, 620, 62, 62))
 		label(CARDS[aid_feedback], 1084, 647, 23, GOLD)
-		label("已选 · " + ["初鸣", "共鸣"][levels[aid_feedback] - 1], 1084, 678, 20, WHITE)
+		label("已选 · " + ["1阶 初鸣", "2阶 共鸣"][levels[aid_feedback] - 1], 1084, 678, 20, WHITE)
 		hud.draw_rect(TOUCH_SLOW, Color(GOLD, maxf(0, aid_time - 1.12)))
 	if slide_box.has_area():
 		trim(slide_box, GOLD)
@@ -1535,8 +1535,15 @@ func touch_panel():
 		draw_action_stick()
 
 
+func aid_preview(id):
+	var change = "新获 1阶 初鸣" if levels[id] == 0 else "1阶 → 2阶 共鸣"
+	if new_bonds(id):
+		change += " · 觉醒"
+	return change
+
+
 func draw_action_stick():
-	var p = action_origin.clamp(Vector2(130, 178), Vector2(1150, 668))
+	var p = action_origin.clamp(Vector2(140, 229), Vector2(1140, 668))
 	var ink = SKY
 	var thumb = p + action_offset.limit_length(61)
 	hud.draw_circle(p, 63, Color(DARK, 0.38))
@@ -1553,16 +1560,24 @@ func draw_action_stick():
 		var selected = slide_box == box
 		var color = GOLD if selected else ink
 		if i > 0 and i < 4:
-			var r = Rect2(target - Vector2(24, 24), Vector2(48, 48))
-			portrait(ALLY[offers[i - 1]], r)
+			var id = offers[i - 1]
+			target = p + Vector2.UP.rotated(angle) * 133
+			var r = Rect2(target - Vector2(25, 25), Vector2(50, 50))
+			portrait(ALLY[id], r)
 			hud.draw_rect(r.grow(2), color, false, 4 if selected else 1.5)
+			var badge = "%d阶" % (levels[id] + 1)
+			if new_bonds(id):
+				badge += "觉醒"
+			hud.draw_rect(Rect2(target.x - 38, target.y + 26, 76, 25), Color(DARK, 0.96))
+			mid(badge, target.x, target.y + 46, 18, GOLD if selected or levels[id] else WHITE)
 		else:
 			hud.draw_circle(target, 25, Color(DARK, 0.86))
 			hud.draw_arc(target, 25, 0, TAU, 40, color, 4 if selected else 2, true)
 			mid("技能" if i == 0 else "符卡", target.x, target.y + 7, 19, color)
 	if slide_id >= 0 and offers and offers[slide_slot] == slide_id:
-		hud.draw_rect(Rect2(p.x - 92, p.y - 172, 184, 36), Color(DARK, 0.92))
-		mid(CARDS[slide_id], p.x, p.y - 146, 22, GOLD, true)
+		hud.draw_rect(Rect2(p.x - 136, p.y - 224, 272, 60), Color(DARK, 0.94))
+		mid(CARDS[slide_id], p.x, p.y - 200, 22, GOLD, true)
+		mid(aid_preview(slide_id), p.x, p.y - 174, 20, WHITE)
 
 
 func crystal(p, t, blink):

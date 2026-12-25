@@ -358,7 +358,9 @@ func arrive_at_fork(g):
 func check_clock_and_slide():
 	var g = preload("res://main.gd").new()
 	g.start_run()
+	check("1阶" in g.aid_preview(2), "Missing initial aid level")
 	g.levels[2] = 1
+	check("2阶" in g.aid_preview(2), "Missing next aid level")
 	g.inv = 0
 	for d in [25, 47, 80, 170]:
 		g.field.fan(g.player + Vector2(d, 0), 0, 1, 0, 0)
