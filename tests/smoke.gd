@@ -1994,6 +1994,7 @@ func check_bond_save():
 
 
 func _initialize():
+	preload("res://tests/campaign.gd").run(self)
 	check_lake_routes()
 	check_treasures()
 	check_weapons()

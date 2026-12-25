@@ -27,6 +27,8 @@ var best_rank_time := 0.0
 
 func moment(g):
 	var area = ["雾之湖", "月下冰轮", "交错霜华", "冰晶回廊", "雪华折光"][g.phase]
+	if g.act >= 0:
+		area = g.Incidents.NAMES[g.incident]
 	return "%02d:%02d  ·  %s" % [int(g.time) / 60, int(g.time) % 60, area]
 
 
@@ -109,7 +111,7 @@ func score(g):
 
 
 func title(g):
-	if g.captures == 3:
+	if g.captures == (9 if g.act >= 0 else 3):
 		return "无瑕收取"
 	if close_calls >= 6 or best_grazes >= 8:
 		return "刀尖起舞"

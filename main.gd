@@ -1,4 +1,5 @@
-extends "res://expedition.gd"
+extends "res://campaign.gd"
+const RouteUI = preload("res://route_ui.gd")
 
 var journal = preload("res://journal_ui.gd").new()
 
@@ -38,7 +39,7 @@ const ROSE = Color("ff7995")
 const DARK = Color("0c1530f6")
 const RULE = Color("708bb481")
 const FULL = Rect2(0, 0, 1280, 720)
-const START = Rect2(646, 544, 526, 64)
+const START = Rect2(865, 544, 307, 64)
 const GUIDE = Rect2(810, 622, 198, 40)
 const BACK = Rect2(493, 570, 294, 54)
 const AGAIN = Rect2(648, 567, 233, 55)
@@ -240,7 +241,9 @@ func clear_controls(keep_thumb := false):
 
 func retry():
 	book.finish(self)
-	if spell_lab:
+	if act >= 0:
+		plan()
+	elif spell_lab:
 		journal.select(self, book.selected)
 	else:
 		start_run()
@@ -291,6 +294,9 @@ func choose_trial(index):
 
 func complete_phase():
 	super.complete_phase()
+	if act >= 0 and mode == Mode.GIFT:
+		fork_guard = 0.35
+		card_select = 0
 	if mode == Mode.FORK:
 		clear_controls()
 		card_select = 0
@@ -304,6 +310,7 @@ func finish_trial():
 
 
 func start_run():
+	card_select = 0
 	reset_meters()
 	fork_guard = 0
 	skip_pending = false
@@ -449,7 +456,7 @@ func music_button(rect):
 
 func tap(point: Vector2, pointer := MOUSE_POINTER):
 	mouse = point
-	if journal.tap(self, point):
+	if RouteUI.tap(self, point) or journal.tap(self, point):
 		return
 	if music_hover():
 		toggle_music()
@@ -468,7 +475,7 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 				hard = not hard
 				book.settings(self)
 			elif START.has_point(mouse):
-				start_run()
+				plan()
 			elif PRACTICE.has_point(mouse):
 				start_practice()
 			elif GUIDE.has_point(mouse):
@@ -597,7 +604,7 @@ func _input(event):
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var k = event.keycode
-	if journal.key(self, k):
+	if RouteUI.key(self, k) or journal.key(self, k):
 		return
 	if k == KEY_M:
 		toggle_music()
@@ -623,7 +630,7 @@ func _input(event):
 			if k == KEY_H:
 				mode = Mode.GUIDE
 			if enter:
-				start_run()
+				plan()
 		Mode.GUIDE:
 			if enter or k in [KEY_ESCAPE, KEY_H]:
 				mode = Mode.MENU
@@ -667,6 +674,7 @@ func _input(event):
 
 
 func _physics_process(dt):
+	page_guard = maxf(0, page_guard - dt)
 	if fork_guard > 0:
 		fork_guard = maxf(0, fork_guard - dt)
 	if mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
@@ -690,7 +698,11 @@ func _physics_process(dt):
 	if in_trial and not trial_active:
 		hit_stop = 0
 	update_readiness(dt)
-	if intermission() or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
+	if (
+		RouteUI.active(self)
+		or intermission()
+		or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]
+	):
 		clear_controls()
 		card_select = 0
 
@@ -787,7 +799,7 @@ func _process(dt):
 	Input.set_default_cursor_shape(
 		(
 			Input.CURSOR_POINTING_HAND
-			if hand or music_hover() or journal.hover(self)
+			if hand or RouteUI.hover(self) or music_hover() or journal.hover(self)
 			else Input.CURSOR_ARROW
 		)
 	)
@@ -985,6 +997,10 @@ func _draw():
 		)
 	)
 	draw_texture_rect(cavern if second and cavern else BG, FULL, false)
+	if RouteUI.active(self):
+		return
+	if act >= 0 and mode not in [Mode.MENU, Mode.ARCHIVE, Mode.OPTIONS, Mode.GUIDE, Mode.TRAINING]:
+		Incidents.scene(self, incident, Rect2(0, 0, 984, 720))
 	if mode == Mode.FINALE:
 		finale.draw(self)
 		return
@@ -1184,10 +1200,10 @@ func menu():
 		label("交错增援", 513, 137, 15, GOLD)
 		label("符卡追加对射", 513, 160, 15, GOLD)
 	yin(Vector2(92, 438), 18, GOLD)
-	label("第 一 幕    /    M I S T Y   L A K E", 128, 445, 17, GOLD)
+	label("异 变 调 查    /    E C H O E S", 128, 445, 17, GOLD)
 	line(404, 438, 500, 438, GOLD)
 	diamond(502, 438, 4, GOLD)
-	label("雾之湖", 65, 568, 106, WHITE, -1, 0, true)
+	label("幻想乡", 65, 568, 106, WHITE, -1, 0, true)
 	draw_rect(Rect2(413, 482, 41, 84), Color("ab2144"))
 	draw_rect(Rect2(416, 485, 35, 78), GOLD, false)
 	for i in 2:
@@ -1219,7 +1235,8 @@ func menu():
 			diamond(x, 399, 13, DARK)
 			line(x - 6, 399, x - 1, 404, GOLD, 2)
 			line(x - 1, 404, x + 6, 394, GOLD, 2)
-	button(START, "困难  ·  出发    ›" if hard else "普通  ·  出发    ›")
+	button(RouteUI.CLASSIC, "雾之湖" if touch_ui else "雾之湖  [ C ]", false)
+	button(START, "三幕调查   ›" if touch_ui else "三幕调查  [ Enter ]")
 	mid(
 		"触控说明" if touch_ui else "操作说明   [ H ]",
 		909,
@@ -1231,6 +1248,9 @@ func menu():
 
 func render_hud():
 	canvas = hud
+	if RouteUI.active(self):
+		RouteUI.draw(self)
+		return
 	if lake_clear and not cavern and not trial_active and mode == Mode.PLAY:
 		mid("背景加载失败，自动重试" if hall_retry > 0 else "正在加载回廊背景", 492, 683, 16, GOLD)
 	match mode:
@@ -1278,6 +1298,20 @@ func render_hud():
 
 
 func treasure_list():
+	if act >= 0:
+		for i in treasures.held.size():
+			var id = treasures.held[i]
+			var x = 358 + 568 * (i % 2)
+			var y = 43 + 44 * (i / 2)
+			hud.draw_rect(Rect2(x - 279, y - 29, 558, 39), DARK)
+			mid(
+				"%s ×%d   ·   %s" % [Treasures.NAMES[id], treasures.uses[id], Treasures.HELP[id]],
+				x,
+				y,
+				17,
+				GOLD
+			)
+		return
 	for i in treasures.held.size():
 		var id = treasures.held[i]
 		var x = 640 + (i - (treasures.held.size() - 1) * 0.5) * 402
@@ -1434,7 +1468,11 @@ func status():
 
 func desktop_panel():
 	label(
-		"练习" if practice else ("试炼" if trial_active else ("回廊" if lake_clear else "雾之湖")),
+		(
+			("第%d幕" % (act + 1))
+			if act >= 0
+			else "练习" if practice else ("试炼" if trial_active else ("回廊" if lake_clear else "雾之湖"))
+		),
 		1006,
 		68,
 		28,
@@ -1524,7 +1562,7 @@ func spell_clock():
 	var x = 195 if player.y < 100 and absf(player.x - 794) < 88 else 794
 	hud.draw_rect(Rect2(x - 47, 20, 94, 45), DARK)
 	mid(seconds + " 秒", x, 51, 24, ink, true)
-	bar(x - 43, 61, 86, 3, left / SPELL_LIMITS[phase], ink)
+	bar(x - 43, 61, 86, 3, left / (duration if act >= 0 else SPELL_LIMITS[phase]), ink)
 
 
 func stage_status():
@@ -1538,7 +1576,32 @@ func stage_status():
 			else:
 				mid("擦弹练习    /    每 0.1 秒最多叠 1 层    /    受击清层，生命不限", 492, 54, 20, SKY)
 		return
-	if phase == 3:
+	if act >= 0:
+		if player.y > 110:
+			hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
+			if boss:
+				mid(
+					spell_label + "   %d / %d" % [card + 1, card_count],
+					492,
+					45,
+					19,
+					Incidents.INK[incident]
+				)
+				bar(257, 53, 468, 5, boss.hp / float(max_health), Incidents.INK[incident])
+			else:
+				mid(
+					(
+						route_name()
+						+ "    /    "
+						+ PACT_NAMES[pact]
+						+ "    /    %d 秒" % ceili(BOSS_AT - hall_time)
+					),
+					492,
+					50,
+					18,
+					Incidents.INK[incident]
+				)
+	elif phase == 3:
 		if player.y > 100:
 			mid(
 				"核心现身    %02d 秒     /     %s" % [ceili(HALL_SECONDS - hall_time), PACT_NAMES[pact]],
@@ -1560,10 +1623,17 @@ func stage_status():
 		bar(294, 53, 431, 5, boss.hp / MAX_BOSS, SKY)
 	elif phase == 0 and player.y > 95:
 		mid("首领降临    %02d 秒" % ceili(BOSS_AT - time), 492, 53, 17, MUTED)
-	if phase == 0 and 46 <= time and time < 48:
+	if phase == 0 and 46 <= time - stage_origin and time - stage_origin < 48:
 		var warning_y = 103 if player.y > 137 else 623
 		hud.draw_rect(Rect2(283, warning_y - 30, 418, 42), DARK)
-		mid("精英接近  ·  击破获珍宝，恢复两点生命", 492, warning_y, 21, GOLD, true)
+		mid(
+			"精英接近  ·  击破恢复两点生命" if act >= 0 else "精英接近  ·  击破获珍宝，恢复两点生命",
+			492,
+			warning_y,
+			21,
+			GOLD,
+			true
+		)
 	elif player.y > 130 and (freeze > 0 or night_stop):
 		mid("冰晶冻结" if freeze > 0 else "永夜停顿 · 即将加速", 492, 97, 20, SKY, true)
 	elif (
@@ -1621,7 +1691,11 @@ func result_screen():
 	hud.draw_rect(Rect2(249, 45, 782, 630), DARK)
 	trim(Rect2(258, 54, 764, 612))
 	mid(
-		"雾之湖调查完成" if won else ("回廊止步" if lake_clear else "未能突破"),
+		(
+			("三幕调查完成" if won else route_name() + "止步")
+			if act >= 0
+			else "雾之湖调查完成" if won else ("回廊止步" if lake_clear else "未能突破")
+		),
 		640,
 		131,
 		47,
@@ -1631,9 +1705,13 @@ func result_screen():
 	mid(
 		(
 			(
-				"撑过冰晶核心   /   "
-				if 4 in survived_spells
-				else ("雾之湖已通关   /   " if lake_clear else "雾之湖   /   ")
+				("  ›  ".join(itinerary.map(func(id): return Incidents.NAMES[id])) + "   /   ")
+				if act >= 0
+				else (
+					"撑过冰晶核心   /   "
+					if 4 in survived_spells
+					else ("雾之湖已通关   /   " if lake_clear else "雾之湖   /   ")
+				)
 			)
 			+ "%s   /   %02d:%02d" % [HERO[hero], int(time) / 60, int(time) % 60]
 		),
@@ -1650,7 +1728,7 @@ func result_screen():
 				RANKS[peak],
 				str(kills),
 				str(grazes),
-				str(captures) + " / 3",
+				str(captures) + (" / 9" if act >= 0 else " / 3"),
 				str(survived_spells.size())
 			][i],
 			x,
@@ -2451,7 +2529,7 @@ func intermission_screen():
 	var foot = TRIAL_RULE
 	if mode == Mode.GIFT:
 		heading = "选择援助与辉夜出借的珍宝"
-		sub = trial_summary()
+		sub = route_name() + "    ·    调查完成" if act >= 0 else trial_summary()
 		if trial != Trial.SKIP:
 			sub += "    受击 %d 次    擦弹 %d 次" % [trial_hits, trial_grazes]
 		foot = "点击卡面或按 1 / 2 / 3 招募一位援助"

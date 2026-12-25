@@ -50,7 +50,11 @@ const HERO = ["博丽灵梦", "雾雨魔理沙"]
 const SKILL = ["博丽结界", "星光炮"]
 const SPELL = ["梦想封印", "极限火花"]
 const LIMITS = [5, 17, 40, 80, 125]
+var act := -1
+var incident := 0
+var stage_origin := 0.0
 enum Mode {
+	ROUTE,
 	MENU,
 	PLAY,
 	CHOICE,
@@ -289,7 +293,7 @@ func draft():
 	if not offers.is_empty() or pending() == 0:
 		return
 	assist_flash = 1.5
-	for i in 6 if phase >= 3 else 5:
+	for i in 6 if phase >= 3 or act >= 0 else 5:
 		if levels[i] < 2:
 			offers.append(i)
 	offers.shuffle()
@@ -351,7 +355,8 @@ func damage(e, amount, source = -1):
 		kills += 1
 		treasures.on_kill(self)
 		if e.get("role", -1) == director.ELITE:
-			treasures.take(self)
+			if act < 0:
+				treasures.take(self)
 			hp = mini(5, hp + 2)
 			announce("精英击破  ·  恢复两点生命")
 		sp = minf(100, sp + 1.2)
@@ -656,6 +661,10 @@ func waves(dt):
 		if treasures.held.is_empty():
 			treasures.take(self)
 		director.dispatch(self, time, false)
+	move_enemies(dt)
+
+
+func move_enemies(dt):
 	for e in enemies:
 		e.blink -= dt
 		if e.hp <= 0:

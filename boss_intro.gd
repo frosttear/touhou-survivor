@@ -71,6 +71,8 @@ static func dialogue(v):
 	var entry = v.lines[v.line_index]
 	var speaking = entry[0]
 	var rival = 2 if v.phase in [1, 2] or v.levels[5] else 3
+	if v.act >= 0:
+		rival = 3
 	var hero_ink = v.ROSE if v.hero == 0 else v.GOLD
 	var rival_ink = ICE if rival == 2 else VIOLET
 	var accent = hero_ink if speaking == v.hero else rival_ink
@@ -97,12 +99,16 @@ static func dialogue(v):
 	var heading = "雾之湖    /    月下相逢" if v.phase == 1 else "冰晶回廊    /    回声"
 	if v.finale:
 		heading = "雾之湖    /    冰释" if v.phase == 2 else "冰晶回廊    /    月归湖心"
+	if v.act >= 0:
+		heading = v.route_name()
 	v.mid(heading, 640, 73, 25, v.GOLD, true)
 	v.button(SKIP, "跳过对话" if v.touch_ui else "跳过  Esc", false)
 	var box = Rect2(75, 473, 1130, 199)
 	h.draw_rect(box, INK)
 	v.trim(box, accent)
 	var name = [v.HERO[0], v.HERO[1], "琪露诺", "冰晶的回声"][speaking]
+	if speaking == 3 and v.act >= 0:
+		name = "异变的回声"
 	h.draw_rect(Rect2(116, 445, 238, 56), v.DARK)
 	v.trim(Rect2(116, 445, 238, 56), accent)
 	v.mid(name, 235, 483, 27, accent, true)
@@ -120,6 +126,8 @@ static func declaration(v):
 	var h = v.hud
 	var t = v.intro_elapsed
 	var ink = {1: ICE, 2: VIOLET, 4: Color("ffb7ed")}[v.phase]
+	if v.act >= 0:
+		ink = v.Incidents.INK[v.incident]
 	var slide = pow(1 - clampf(t / 0.28, 0, 1), 3) * 320
 	ice_wheel(v, Vector2(341, 355), 306, ink)
 	h.draw_colored_polygon(
@@ -134,9 +142,20 @@ static func declaration(v):
 	panel(v, 3 if v.phase == 4 else 2, Vector2(332 - slide, 356), 445, ink, true, 1)
 	var x = 889 + slide
 	v.mid("符 卡 宣 告     /     S P E L L   C A R D", x, 263, 22, ink)
-	v.mid(v.BOSS_SPELLS[v.phase], x, 368, 62, v.WHITE, true)
 	v.mid(
-		"冰晶核心    ·    终幕" if v.phase == 4 else "琪露诺    ·    %02d / 02" % v.phase,
+		v.spell_label if v.act >= 0 else v.BOSS_SPELLS[v.phase],
+		x,
+		368,
+		48 if v.act >= 0 else 62,
+		v.WHITE,
+		true
+	)
+	v.mid(
+		(
+			v.route_name() + "  ·  %d / %d" % [v.card + 1, v.card_count]
+			if v.act >= 0
+			else "冰晶核心    ·    终幕" if v.phase == 4 else "琪露诺    ·    %02d / 02" % v.phase
+		),
 		x,
 		438,
 		23,
@@ -145,7 +164,7 @@ static func declaration(v):
 	)
 	v.line(614, 539, 1164, 539, v.RULE, 3)
 	v.line(614, 539, 614 + 550 * (1 - t / v.DECLARE_TIME), 539, ink, 3)
-	var instruction = "击破或撑过 %d 秒" % v.SPELL_LIMITS[v.phase]
+	var instruction = "击破或撑过 %d 秒" % (v.duration if v.act >= 0 else v.SPELL_LIMITS[v.phase])
 	if v.phase == 2 and 1 in v.survived_spells:
 		instruction = "已撑过月下冰轮    /    " + instruction
 	v.mid(instruction, 889, 589, 21, v.WHITE)

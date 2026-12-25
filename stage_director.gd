@@ -80,6 +80,14 @@ func lake_wave(g):
 				)
 	if section in [1, 5]:
 		place(g, SNIPER, Vector2(492 + side * 340, 119), side)
+	if g.act >= 1 and section in [1, 2, 5] and wave % 2 == 0:
+		place(g, FAN, Vector2(492 - side * 298, 174), -side)
+	if g.act >= 2:
+		if section == 2 and wave == 0:
+			place(g, ELITE, Vector2(492, 130), 1)
+			g.enemies.back().expiry = 14
+		if section == 5 and wave % 3 == 1:
+			place(g, RING, Vector2(492 - side * 92, 220), -side)
 	if g.hard and section in [1, 2, 5]:
 		place(g, SNIPER if wave % 2 else RING, Vector2(492 - side * 375, 161), -side)
 
@@ -90,7 +98,7 @@ func place(g, role, slot, side):
 	e.route = section
 	e.side = side
 	e.slot = slot
-	e.born = next
+	e.born = next + g.stage_origin
 	e.cd = 1.65
 	if role == SCOUT:
 		e.hp = 14
@@ -116,7 +124,7 @@ func lake_position(e, age):
 func lake_move(g, e):
 	var age = g.time - e.born
 	e.p = lake_position(e, age)
-	if age >= 4.95 and e.role != ELITE:
+	if (age >= 4.95 and e.role != ELITE) or age >= e.get("expiry", INF):
 		e.hp = 0
 		return
 	if e.role == SCOUT or (e.role != ELITE and e.rounds):

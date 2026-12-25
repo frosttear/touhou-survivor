@@ -14,7 +14,11 @@ var duration: float
 
 func _init(g):
 	origin = g.boss.p
-	timeout = g.phase in g.survived_spells
+	timeout = (
+		g.spell_remaining() <= 1e-8 and g.boss.hp > 0
+		if g.act >= 0
+		else g.phase in g.survived_spells
+	)
 	short_form = g.spell_lab or g.phase == 1
 	duration = 0.86 if short_form else 1.72
 	var stride = maxi(1, ceili(g.field.bullets.size() / (110.0 if g.full_effects else 24.0)))
@@ -174,5 +178,7 @@ func title(v, show, ink, core):
 		)
 		for side in [-1, 1]:
 			v.diamond(640 + side * width, edge, 6, Color(ink, show))
+	if v.act >= 0:
+		heading = "撑过时限" if timeout else "回声消散"
 	v.mid(heading, 640, y - 3, 39, Color(v.WHITE, show), true)
 	v.mid(v.finish_text, 640, y + 45, 23, Color(v.GOLD, show))

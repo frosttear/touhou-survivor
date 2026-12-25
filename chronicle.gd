@@ -69,7 +69,11 @@ func track(g):
 	if g.lake_clear and not reached_hall():
 		file.set_value("progress", "hall", true)
 		flush()
-	if g.mode in [g.Mode.DECLARE, g.Mode.DIALOGUE, g.Mode.RETREAT, g.Mode.PLAY] and g.boss:
+	if (
+		g.act < 0
+		and g.mode in [g.Mode.DECLARE, g.Mode.DIALOGUE, g.Mode.RETREAT, g.Mode.PLAY]
+		and g.boss
+	):
 		discover(g.phase)
 	if g.mode in [g.Mode.PLAY, g.Mode.PAUSE, g.Mode.CHOICE, g.Mode.CONTRACT, g.Mode.RESULT]:
 		for i in g.levels.size():
@@ -78,7 +82,9 @@ func track(g):
 
 
 func key(g, phase):
-	return "%d_%d_%d" % [int(g.hard), g.hero, phase]
+	return (
+		("route_" if phase == 0 and g.act >= 0 else "") + "%d_%d_%d" % [int(g.hard), g.hero, phase]
+	)
 
 
 func record(g, phase):

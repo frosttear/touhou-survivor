@@ -1,0 +1,120 @@
+extends RefCounted
+
+const CLASSIC = Rect2(646, 544, 208, 64)
+const BACK = Rect2(29, 24, 155, 56)
+
+
+static func path(i):
+	return Rect2(60 + i * 392, 494, 376, 133)
+
+
+static func active(g):
+	return g.mode == g.Mode.ROUTE
+
+
+static func hover(g):
+	if g.mode == g.Mode.MENU:
+		return CLASSIC.has_point(g.mouse)
+	if not active(g):
+		return false
+	for i in 3:
+		if path(i).has_point(g.mouse):
+			return true
+	return BACK.has_point(g.mouse) and g.act == 0
+
+
+static func tap(g, pos):
+	if g.mode == g.Mode.MENU and CLASSIC.has_point(pos):
+		g.start_run()
+		return true
+	if not active(g):
+		return false
+	if g.page_guard > 0:
+		return true
+	if g.act == 0 and BACK.has_point(pos):
+		g.mode = g.Mode.MENU
+		g.act = -1
+		return true
+	for i in 3:
+		if path(i).has_point(pos):
+			g.depart(i)
+			return true
+	return true
+
+
+static func key(g, k):
+	if g.mode == g.Mode.MENU and k == KEY_C:
+		g.start_run()
+		return true
+	if not active(g):
+		return false
+	if k == KEY_ESCAPE:
+		return tap(g, BACK.get_center())
+	if k in [KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D]:
+		g.card_select = posmod(g.card_select + (-1 if k in [KEY_LEFT, KEY_A] else 1), 3)
+	if k in [KEY_ENTER, KEY_KP_ENTER, KEY_1, KEY_2, KEY_3]:
+		return tap(g, path(k - KEY_1 if k in [KEY_1, KEY_2, KEY_3] else g.card_select).get_center())
+	return true
+
+
+static func draw(g):
+	g.hud.draw_rect(g.FULL, Color("061025d9"))
+	g.mid("异 变 调 查", 640, 64, 38, g.GOLD, true)
+	if g.act == 0:
+		g.button(BACK, "返回选角", false)
+	g.mid(
+		g.HERO[g.hero] + ("   /   困难" if g.hard else "   /   普通") + "     ·     本局路线已确定",
+		640,
+		103,
+		19
+	)
+	for i in 3:
+		var id = g.itinerary[i]
+		var x = 60 + i * 392
+		var c = g.Incidents.INK[id]
+		var r = Rect2(x, 132, 376, 277)
+		g.hud.draw_rect(r, g.DARK)
+		g.Incidents.scene(g.hud, id, Rect2(x, 132, 376, 146))
+		g.hud.draw_rect(Rect2(x, 132, 376, 146), Color("060c2244"))
+		g.hud.draw_rect(Rect2(x, 225, 376, 53), Color("061124bf"))
+		g.mid(g.Incidents.NAMES[id] + "异变", x + 188, 262, 29, g.WHITE, true)
+		g.hud.draw_rect(Rect2(x, 132, 128, 36), g.DARK)
+		g.mid(
+			["第一幕", "第二幕", "第三幕"][i] + ("  已破" if i < g.act else ("  当前" if i == g.act else "")),
+			x + 64,
+			158,
+			18,
+			c
+		)
+		g.mid(g.Incidents.PLACES[id] + "  ·  " + g.Incidents.STYLE[id], x + 188, 313, 21, c, true)
+		g.mid("精英 %d    /    符卡 %d" % [2 if i == 2 else 1, i + 2], x + 188, 347, 18)
+		g.mid("援助倾向  ·  " + g.ALLIES[g.Incidents.FAVORS[id]], x + 188, 382, 18, g.MUTED)
+		g.trim(r, g.GOLD if i == g.act else g.RULE)
+		if i == g.act:
+			g.diamond(x + 188, 408, 8, g.GOLD)
+	g.mid(
+		"选择本幕契约" + ("    ·    出发恢复两格生命" if g.act else "    ·    出发时向辉夜借一件珍宝"),
+		640,
+		466,
+		23,
+		g.GOLD,
+		true
+	)
+	for i in 3:
+		var r = path(i)
+		var x = r.get_center().x
+		var pact = g.pact_choices[i]
+		var chosen = r.has_point(g.mouse) if g.touch_ui else i == g.card_select
+		g.hud.draw_rect(r, Color("293956") if chosen else g.DARK)
+		g.trim(r, g.GOLD if chosen else g.RULE)
+		g.mid(
+			("" if g.touch_ui else "[ %d ]  " % (i + 1)) + g.PACT_NAMES[pact],
+			x,
+			533,
+			23,
+			g.GOLD,
+			true
+		)
+		g.mid(g.PACT_GAIN[pact], x, 569, 18, g.SKY)
+		g.mid(g.PACT_COST[pact], x, 602, 17, g.MUTED)
+	g.mid("轻触契约出发" if g.touch_ui else "按 1 / 2 / 3 出发    ·    方向键选择，回车确认", 640, 677, 18)
