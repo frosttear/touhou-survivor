@@ -1,6 +1,6 @@
 # 雾之湖 · 五版迭代与复测
 
-每版可用 Godot 4.6.1 执行 `godot --headless -s tests/smoke.gd`，正常退出码为 0。Web 构建和离线打包方法见 [README](README.md)。
+每版可用 Godot 4.7.2 执行 `godot --headless -s tests/smoke.gd`，正常退出码为 0。Web 构建和离线打包方法见 [README](README.md)。
 
 ## 第 1 版 · 战斗反馈
 

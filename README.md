@@ -2,7 +2,7 @@
 
 基于东方 Project 的非官方同人弹幕生存射击游戏，正式名称待定。原作归上海爱丽丝幻乐团（ZUN）所有。
 
-Godot 4.6.1、GDScript、兼容渲染器、本地弹幕插件。两幕 MVP，支持键鼠与横屏触控。支持普通与困难、四种援助觉醒、符卡练习和本地战绩。参见 [五版迭代与复测](ITERATIONS.md)。
+Godot 4.7.2、GDScript、兼容渲染器、本地弹幕插件。两幕 MVP，支持键鼠与横屏触控。支持普通与困难、四种援助觉醒、符卡练习和本地战绩。参见 [五版迭代与复测](ITERATIONS.md)。
 
 ## 开始试玩
 
@@ -216,7 +216,7 @@ Godot 测试覆盖失焦、系统暂停和重复通知。Chromium 横屏触屏�
 
 ## 开发与复测
 
-用 Godot 4.6.1 导入 project.godot 后按 F5。命令行假设可执行文件名为 godot，Web 导出需安装匹配版本的导出模板。
+用 Godot 4.7.2 导入 project.godot 后按 F5。命令行假设可执行文件名为 godot，Web 导出需安装匹配版本的导出模板。
 
 ```sh
 godot --headless --import
@@ -228,7 +228,7 @@ python3 tools/offline.py
 python3 -m http.server 8000 --directory build/web --bind 127.0.0.1
 ```
 
-浏览器访问 http://127.0.0.1:8000/ 或直接打开 build/mist-lake.html。单文件打包工具针对 4.6.1 单线程模板，升级引擎时需复测。自动测试用固定种子检查两名自机的胜负、抽卡、重开、联动与消弹计数，失败返回非零退出码。测试还覆盖两幕小怪退场、对话分支、宣告防误跳、失焦保护、练习弹幕触发反击和结界倒计时。底边标记的可读性、手机上的实际操作手感和道中难度仍需人工试玩。
+浏览器访问 http://127.0.0.1:8000/ 或直接打开 build/mist-lake.html。单文件打包工具针对 4.7.2 单线程模板，升级引擎时需复测。自动测试用固定种子检查两名自机的胜负、抽卡、重开、联动与消弹计数，失败返回非零退出码。测试还覆盖两幕小怪退场、对话分支、宣告防误跳、失焦保护、练习弹幕触发反击和结界倒计时。底边标记的可读性、手机上的实际操作手感和道中难度仍需人工试玩。
 
 - battle.gd 管理战斗、援助联动和统计。expedition.gd 管理试炼、过关奖励、契约和第二幕。main.gd 负责输入、界面和绘制。boss_intro.gd 绘制对话和符卡宣告。addons/danmaku 是本项目编写的轻量弹幕插件，负责发射、运动与绘制。
 - stage_director.gd 编排波次，run_stats.gd 记录局内表现，chronicle.gd 负责本地存档，journal_ui.gd 管理设置、练习选择及战绩界面。combat_audio.gd 管理 14 段由 Sound 生成并剪辑的战斗音效。
@@ -291,7 +291,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory "$dest"
 
 ### 新增关卡专属素材
 
-`tools/pages.py` 的 `STAGES` 按关卡列出仅供该关使用的源文件。新导入的共享素材自动进入 core。关卡专属资源在包挂载后用 `load()` 读取，避免用 `preload()` 在启动时引用。新增关卡参考 `main.gd` 的 `wants_hall()`、`load_hall()` 和 `chronicle.gd` 的进度判断。发布工具按 Godot 4.6 的未加密 PCK v3 格式拆分，构建时逐文件验证回读结果。升级导出模板时需重跑上述验证。
+`tools/pages.py` 的 `STAGES` 按关卡列出仅供该关使用的源文件。新导入的共享素材自动进入 core。关卡专属资源在包挂载后用 `load()` 读取，避免用 `preload()` 在启动时引用。新增关卡参考 `main.gd` 的 `wants_hall()`、`load_hall()` 和 `chronicle.gd` 的进度判断。发布工具按 Godot 4.7.2 的未加密 PCK v4 格式拆分，构建时逐文件验证回读结果。升级导出模板时需重跑上述验证。
 
 ### 启动画面验证
 

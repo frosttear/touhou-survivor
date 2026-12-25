@@ -1,4 +1,4 @@
-"""Bundle the single-threaded Godot 4.6.1 Web export for desktop browsers."""
+"""Bundle the single-threaded Godot 4.7.2 Web export for desktop browsers."""
 from pathlib import Path
 import base64
 import gzip

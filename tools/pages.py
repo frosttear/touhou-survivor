@@ -1,4 +1,4 @@
-"""Publish a single-threaded Godot 4.6 Web export as content-addressed packs."""
+"""Publish a single-threaded Godot 4.7.2 Web export as content-addressed packs."""
 import hashlib
 import json
 from pathlib import Path
@@ -20,8 +20,8 @@ def digest(data):
 
 def unpack(raw):
     magic, version, major, minor, patch, flags, base, directory = struct.unpack_from("<4s5IQQ", raw)
-    if (magic, version, major, flags) != (b"GDPC", 3, 4, 2) or not 104 <= base <= directory < len(raw):
-        raise ValueError("Expected a plain Godot 4 PCK v3 with relative file offsets")
+    if (magic, version, major, flags) != (b"GDPC", 4, 4, 2) or not 104 <= base <= directory < len(raw):
+        raise ValueError("Expected a plain Godot 4 PCK v4 with relative file offsets")
     count, = struct.unpack_from("<I", raw, directory)
     pos = directory + 4
     entries = {}
