@@ -57,6 +57,10 @@ var touch_ui := false
 var clock := 0.0
 var mouse := Vector2.ZERO
 var card_select := 0
+const FORK_GUARD := 0.55
+const SKIP_CONFIRM := Rect2(849, 554, 266, 60)
+var fork_guard := 0.0
+var skip_pending := false
 var resume_mode := Mode.PLAY
 var hud := Node2D.new()
 var canvas: Node2D
@@ -255,7 +259,24 @@ func spell():
 		was_ready[1] = false
 
 
+func choose_trial(index):
+	fork_guard = 0
+	skip_pending = false
+	super.choose_trial(index)
+
+
+func complete_phase():
+	super.complete_phase()
+	if mode == Mode.FORK:
+		clear_controls()
+		card_select = 0
+		skip_pending = false
+		fork_guard = FORK_GUARD
+
+
 func start_run():
+	fork_guard = 0
+	skip_pending = false
 	skill_duration = 8.0
 	ready_timers.fill(0.0)
 	was_ready.fill(false)
@@ -528,7 +549,7 @@ func _input(event):
 		return
 	if event is InputEventMouseMotion:
 		mouse = event.position
-		if mode in [Mode.FORK, Mode.GIFT, Mode.CONTRACT]:
+		if mode in [Mode.FORK, Mode.GIFT, Mode.CONTRACT] and fork_guard <= 0 and not skip_pending:
 			for i in 3:
 				if offer_box(i).has_point(mouse):
 					card_select = i
@@ -615,6 +636,8 @@ func _input(event):
 
 
 func _physics_process(dt):
+	if fork_guard > 0:
+		fork_guard = maxf(0, fork_guard - dt)
 	if mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
 		tick_intro(dt)
 		return
@@ -1976,7 +1999,27 @@ func ally_box(i):
 	return Rect2(151 + (i % 3) * 337, 202 + (i / 3) * 155, 306, 130)
 
 
+func block_fork_press():
+	# Require a quiet interval after the last press. Never queue blocked inputs.
+	if fork_guard <= 0:
+		return false
+	fork_guard = maxf(fork_guard, 0.30)
+	return true
+
+
+func confirm_skip():
+	if mode == Mode.FORK and skip_pending:
+		skip_pending = false
+		choose_trial(Trial.SKIP)
+		card_select = 0
+		fork_guard = 0.35
+
+
 func intermission_hover(pos):
+	if fork_guard > 0:
+		return false
+	if mode == Mode.FORK and skip_pending and SKIP_CONFIRM.has_point(pos):
+		return true
 	if mode == Mode.NOMINATE:
 		for i in ALLIES.size():
 			if ally_box(i).has_point(pos):
@@ -1991,6 +2034,11 @@ func intermission_hover(pos):
 
 
 func intermission_tap(pos):
+	if block_fork_press():
+		return
+	if mode == Mode.FORK and skip_pending and SKIP_CONFIRM.has_point(pos):
+		confirm_skip()
+		return
 	if mode == Mode.NOMINATE:
 		if RETURN_BUTTON.has_point(pos):
 			mode = Mode.GIFT
@@ -2017,6 +2065,11 @@ func intermission_tap(pos):
 func decide(i):
 	match mode:
 		Mode.FORK:
+			if i == Trial.SKIP:
+				skip_pending = true
+				card_select = i
+				return
+			skip_pending = false
 			choose_trial(i)
 		Mode.GIFT:
 			pick_gift(i)
@@ -2026,6 +2079,20 @@ func decide(i):
 
 
 func intermission_key(k, confirm):
+	if (confirm or k in [KEY_1, KEY_2, KEY_3, KEY_R]) and block_fork_press():
+		return
+	if fork_guard > 0:
+		return
+	if mode == Mode.FORK and skip_pending:
+		if confirm:
+			confirm_skip()
+			return
+		if k == KEY_ESCAPE:
+			skip_pending = false
+			card_select = 0
+			return
+		if k in [KEY_A, KEY_D, KEY_LEFT, KEY_RIGHT]:
+			skip_pending = false
 	if mode == Mode.NOMINATE:
 		if k == KEY_ESCAPE:
 			mode = Mode.GIFT
@@ -2102,7 +2169,7 @@ func intermission_screen():
 			c = HUES[offers[i]]
 		if mode == Mode.CONTRACT:
 			c = PACT_COLORS[pact_choices[i]]
-		var chosen = not touch_ui and card_select == i
+		var chosen = fork_guard <= 0 and (not touch_ui or skip_pending) and card_select == i
 		hud.draw_rect(box, DARK)
 		hud.draw_rect(box, Color(c, 0.12 if chosen else 0.025))
 		trim(box, GOLD if chosen else Color(c, 0.65))
@@ -2122,7 +2189,7 @@ func intermission_screen():
 			var title = PACT_NAMES[id] if pact_screen else TRIAL_NAMES[i]
 			var tag = ["稳妥  /  12 秒", "冒险  /  12 秒", "跳过试炼"][i]
 			var cost = TRIAL_OBJECTIVES[i] if i < 2 else "保留普通援助"
-			var gain = ["可重抽一张候选", "可指定一名援助进入候选", "直接前往选卡"][i]
+			var gain = ["可重抽一张候选", "可指定一名援助进入候选", "跳过后不可返回"][i]
 			if pact_screen:
 				tag = "自由出发" if id == Pact.NONE else "异变契约"
 				cost = PACT_COST[id]
@@ -2157,9 +2224,20 @@ func intermission_screen():
 			label(str(i + 1), box.position.x + 16, 225, 18, c)
 	if mode == Mode.GIFT and reward_available and trial == Trial.BOLD:
 		button(NOMINATE_BUTTON, "指定援助")
+	if fork_guard > 0 and mode in [Mode.FORK, Mode.GIFT]:
+		for i in 3:
+			hud.draw_rect(offer_box(i), Color(DARK, 0.35))
+		bar(142, 175, 996, 4, 1 - fork_guard / (FORK_GUARD if mode == Mode.FORK else 0.35), SKY)
 	if mode == Mode.FORK:
-		mid("特殊规则  /  " + TRIAL_RULE, 640, 598, 21, SKY)
-		mid("失败只失去额外奖励，生命、残机和正关构筑全部保留", 640, 642, 19, WHITE)
+		if skip_pending:
+			mid("也可直接选择左侧任一挑战", 492, 594, 20, MUTED)
+			button(SKIP_CONFIRM, "确认跳过" if touch_ui else "确认跳过  [ Enter ]")
+		elif fork_guard > 0:
+			mid("请稍候，松开后再选择", 640, 592, 21, GOLD)
+		else:
+			mid("选择挑战或跳过试炼", 640, 592, 21, GOLD)
+		mid("特殊规则  /  " + TRIAL_RULE, 640, 643, 21, SKY)
+		mid("失败只失去额外奖励，生命、残机和正关构筑全部保留", 640, 681, 19, WHITE)
 	else:
 		mid(foot, 640, 676 if mode == Mode.GIFT else 620, 19, MUTED)
 
