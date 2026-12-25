@@ -3,6 +3,18 @@ extends "res://expedition.gd"
 const Incidents = preload("res://incidents.gd")
 enum Proof { ECHO, FAKE, SOURCE }
 const PROOFS = ["残响之证", "伪物之证", "异源之证"]
+const GROUPS = [
+	[1, 5, 6],
+	[7, 8, 9],
+	[10, 11, 12],
+	[13, 14, 15],
+	[16, 17, 18],
+	[19, 20, 21],
+	[22, 23, 24],
+	[25, 26, 27]
+]
+const STYLES = [0, 1, 2, 3, 4, 0, 3, 1, 2, 0, 1, 3, 4, 0, 4, 1, 1, 2, 3, 0, 4, 2]
+var roster = []
 var investigating = false
 var inspecting = false
 var evidence = []
@@ -19,6 +31,9 @@ var page_guard = 0.0
 
 func start_run():
 	super.start_run()
+	roster = []
+	for values in [levels, contrib, timers]:
+		values.resize(6)
 	itinerary = []
 	enhanced = false
 	investigating = false
@@ -37,11 +52,22 @@ func plan():
 	itinerary.resize(3)
 	investigating = book.cleared_route()
 	act = 0
+	for values in [levels, contrib, timers, stats.burst]:
+		values.resize(ALLIES.size())
+		values.fill(0)
 	limits = []
 	preview()
 
 
 func preview():
+	if act == 0:
+		roster = [0, 2, 3, 4]
+		for chapter in itinerary:
+			roster.append_array(GROUPS[chapter])
+		bond_enabled = book.begin_run()
+		for i in BONDS.size():
+			if BONDS[i][0] not in roster or BONDS[i][1] not in roster:
+				bond_enabled[i] = false
 	enhanced = false
 	inspecting = false
 	incident = itinerary[act]
@@ -81,14 +107,112 @@ func super_depart(index):
 	announce(Incidents.PLACES[incident] + "  ·  " + PACT_NAMES[pact])
 
 
+func candidates():
+	return roster if act >= 0 else super.candidates()
+
+
+func weight(id):
+	var weight_value = 4 if id == Incidents.FAVORS[incident] else 2
+	for i in BONDS.size():
+		var pair = BONDS[i]
+		if bond_enabled[i] and id in pair and levels[pair[1] if id == pair[0] else pair[0]]:
+			return weight_value + (1 if levels[id] else 2)
+	return weight_value
+
+
 func draft():
-	var empty = offers.is_empty()
-	super.draft()
-	if act < 0 or not empty or offers.is_empty():
+	if act < 0:
+		super.draft()
 		return
-	var preferred = Incidents.FAVORS[incident]
-	if preferred not in offers and levels[preferred] < 2 and randf() < 0.65:
-		offers[2] = preferred
+	if offers or pending() == 0:
+		return
+	assist_flash = 1.5
+	var tickets = []
+	for id in roster:
+		if levels[id] < 2:
+			for n in weight(id):
+				tickets.append(id)
+	tickets.shuffle()
+	for id in tickets:
+		if id not in offers:
+			offers.append(id)
+			if offers.size() == 3:
+				break
+
+
+func blossom(pos, radius, power, link = -1):
+	effect(pos, pos, HUES[7], radius, 0.32)
+	for e in enemies:
+		if e.hp > 0 and pos.distance_to(e.p) < radius + e.r:
+			linked_hit(e, power, 7, link)
+
+
+func graze():
+	var before = counters
+	super.graze()
+	if counters > before and bond_enabled[8] and levels[7] and levels[3]:
+		reaction(8)
+		blossom(player, 250, 60, 8)
+		if awakened(8):
+			trigger_awakening(8)
+			for e in enemies:
+				if e.hp > 0:
+					effect(e.p - Vector2(38, 38), e.p + Vector2(38, 38), HUES[7], 10)
+					linked_hit(e, 45, 7, 8)
+
+
+func attacks(dt):
+	super.attacks(dt)
+	for id in roster:
+		if id < 6 or not levels[id] or timers[id] > 0:
+			continue
+		var target = nearest(player)
+		if not target:
+			return
+		var kind = STYLES[id - 6]
+		var power = [42, 55, 23, 48, 28][kind] * levels[id]
+		var ink = HUES[id]
+		timers[id] = [3, 4, 2, 4, 3][kind]
+		match kind:
+			0:
+				beam(player, target, power, ink, id, 16)
+			1:
+				if id == 7 and bond_enabled[7] and levels[1]:
+					for pool in pools:
+						if pool.p.distance_to(target.p) <= pool.r + target.r:
+							reaction(7)
+							if awakened(7):
+								trigger_awakening(7)
+							blossom(target.p, 280 if awakened(7) else 140, 70, 7)
+							break
+				effect(target.p, target.p, ink, 118)
+				for e in enemies:
+					if e.p.distance_to(target.p) < 118 + e.r:
+						damage(e, power, id)
+			2:
+				var origin = player
+				var victims = []
+				for strike in 3:
+					var next = null
+					for e in enemies:
+						if (
+							e.hp > 0
+							and e not in victims
+							and (not next or e.p.distance_to(origin) < next.p.distance_to(origin))
+						):
+							next = e
+					if not next:
+						break
+					victims.append(next)
+					effect(origin, next.p, ink, 7)
+					damage(next, power, id)
+					origin = next.p
+			3:
+				beam(Vector2(0, target.p.y), target, power, ink, id, 44)
+			4:
+				effect(player, target.p, ink, 8)
+				damage(target, power, id)
+				sp = minf(100, sp + 3)
 
 
 func waves(dt):
@@ -170,6 +294,11 @@ func next_phase():
 		super.next_phase()
 		return
 	if not finale:
+		if not in_ex and card + 1 == card_count:
+			if incident == 2 and levels[2]:
+				book.advance(self, 6, book.AVAILABLE)
+			if incident == 1 and levels[1]:
+				book.advance(self, 7, book.AVAILABLE)
 		super.next_phase()
 		finale.short_form = true
 		finale.duration = 0.92

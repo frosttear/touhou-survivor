@@ -71,6 +71,7 @@ static func run(t):
 	t.check(g.book.file.load(slot) == OK, "Missing route flag")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
 	proof_run(t, g)
+	builds(t, g)
 	g.start_run()
 	t.check(g.act == -1 and not g.itinerary and g.stage_origin == 0, "Campaign polluted classic")
 	g.hud.free()
@@ -133,3 +134,83 @@ static func proof_run(t, g):
 	g.plan()
 	g.end_investigation()
 	t.check(g.mode != g.Mode.GATE, "Empty EX access")
+
+
+static func builds(t, g):
+	g.book = preload("res://chronicle.gd").new()
+	for k in 8:
+		g.plan()
+		g.itinerary = [k, (k + 1) % 8, (k + 2) % 8]
+		g.preview()
+		g.depart(2)
+		t.check(
+			g.roster.size() == 13 and g.roster.all(func(id): return g.roster.count(id) == 1),
+			"Invalid partner pool"
+		)
+		g.limits = [0]
+		g.draft()
+		g.mode = g.Mode.GIFT
+		g.reward_available = true
+		g.trial = g.Trial.SAFE
+		g.reroll(1)
+		t.check(
+			(
+				g.offers.size() == 3
+				and g.offers.all(func(id): return id in g.roster and g.offers.count(id) == 1)
+			),
+			"Invalid redraw"
+		)
+		g.mode = g.Mode.NOMINATE
+		g.trial = g.Trial.BOLD
+		g.reward_available = true
+		g.nominate(g.GROUPS[(k + 3) % 8][0])
+		t.check(g.mode == g.Mode.NOMINATE, "Off-route nomination")
+		var candidate = g.roster.filter(func(id): return id not in g.offers).back()
+		g.fork_guard = 0
+		g.tap(g.ally_box(candidate).get_center())
+		t.check(g.offers[2] == candidate and g.mode == g.Mode.GIFT, "Nomination lost")
+		g.mode = g.Mode.PLAY
+		g.director.spawn(g, g.director.ELITE, 0)
+		g.enemies[0].p = g.player + Vector2.UP * 136
+		g.enemies[0].hp = 9000
+		for id in g.GROUPS[k]:
+			g.levels[id] = 1
+		g.attacks(0.01)
+		for id in g.GROUPS[k]:
+			if id >= 6:
+				t.check(g.contrib[id] > 0, "Missing assist " + str(id))
+	g.plan()
+	g.itinerary = [0, 1, 2]
+	g.preview()
+	g.levels[1] = 1
+	g.levels[2] = 1
+	for i in 3:
+		g.act = i
+		g.preview()
+		g.depart(2)
+		g.card = g.card_count - 1
+		g.begin_card()
+		play_card(t, g)
+	t.check(not g.bond_enabled[6] and not g.bond_enabled[7], "Early event")
+	g.plan()
+	g.itinerary = [0, 1, 2]
+	g.preview()
+	g.depart(2)
+	var base = g.weight(10)
+	for id in [1, 2, 3, 7, 10]:
+		g.levels[id] = 2
+	g.levels[10] = 0
+	t.check(g.weight(10) > base, "Missing partner weight")
+	g.levels[10] = 1
+	g.skill_cd = 6
+	g.director.spawn(g, g.director.ELITE, 0)
+	g.enemies[0].hp = 9000
+	g.enemies[0].p = g.player + Vector2.UP * 125
+	g.field.fan(g.player + Vector2.UP * 86, 0, 2, 0, 0)
+	g.attacks(0.01)
+	g.stack = 4
+	g.graze()
+	for i in [6, 7, 8]:
+		t.check(
+			g.link_damage[i] > 0 and g.book.state(i) == g.book.MASTERED, "Broken link " + str(i)
+		)

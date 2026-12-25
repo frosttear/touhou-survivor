@@ -27,15 +27,95 @@ const LAUNCH_DELAY := 0.06
 const AREA := Rect2(20, 20, 944, 680)
 const BOSS_AT := 65.0
 const MAX_BOSS := 1820.0
-const CARDS = ["境界之扇", "红莲阵", "时之怀表", "半灵反击", "人偶援护", "冰晶屏障"]
-const ALLIES = ["八云紫", "帕秋莉", "十六夜咲夜", "魂魄妖梦", "爱丽丝", "琪露诺"]
+const CARDS = [
+	"境界之扇",
+	"红莲阵",
+	"时之怀表",
+	"半灵反击",
+	"人偶援护",
+	"冰晶屏障",
+	"夜之枪",
+	"返魂蝶",
+	"飞猫爪",
+	"天狐阵",
+	"永远之月",
+	"银箭",
+	"月兔幻波",
+	"花田日轮",
+	"彼岸渡船",
+	"净颇梨镜",
+	"地底烈日",
+	"火车轮",
+	"读心之眼",
+	"宝塔光",
+	"明莲华",
+	"云山拳",
+	"万宝槌",
+	"逆行矢",
+	"雷鸣鼓",
+	"后户之门",
+	"竹叶舞",
+	"茗荷舞"
+]
+const ALLIES = [
+	"八云紫",
+	"帕秋莉",
+	"十六夜咲夜",
+	"魂魄妖梦",
+	"爱丽丝",
+	"琪露诺",
+	"蕾米莉亚",
+	"幽幽子",
+	"橙",
+	"八云蓝",
+	"辉夜",
+	"永琳",
+	"铃仙",
+	"幽香",
+	"小町",
+	"映姬",
+	"阿空",
+	"阿燐",
+	"觉",
+	"星",
+	"白莲",
+	"一轮",
+	"针妙丸",
+	"正邪",
+	"雷鼓",
+	"隐岐奈",
+	"里乃",
+	"舞"
+]
 const HELP = [
 	["每 3 秒从侧翼发射激光", "激光伤害提高至 90", "与红莲阵联动可引燃目标"],
 	["每 4 秒在最近的敌人脚下布阵", "火圈伤害翻倍，范围扩大", "与境界之扇联动可额外布阵"],
 	["每 5 秒消外围弹，留擦弹圈", "间隔缩至 3 秒，半径增大", "每消除 1 发回复 2 点灵力"],
 	["每 5 次擦弹追加一道斩击", "只需 3 次擦弹，斩击更强", "斩击命中全场敌人"],
 	["随行人偶发射近距诱导星弹", "召唤第二只随行人偶", "与红莲阵联动，命中可布阵"],
-	["每 5 秒冻结全场敌弹 1 秒", "冻结延长至 1.6 秒", "与时之怀表联动，解冻时碎冰"]
+	["每 5 秒冻结全场敌弹 1 秒", "冻结延长至 1.6 秒", "与时之怀表联动，解冻时碎冰"],
+	["每3秒贯穿最近敌人", "伤害提升至84", "初鸣伤害 42"],
+	["每4秒炸开近敌周围一圈", "伤害提升至110", "初鸣伤害 55"],
+	["每2秒连击最多三名敌人", "伤害提升至46", "初鸣伤害 23"],
+	["每4秒横扫近敌所在一行", "伤害提升至96", "初鸣伤害 48"],
+	["每3秒命中并回复灵力", "伤害提升至56", "初鸣伤害 28 · 灵力 +3"],
+	["每3秒贯穿最近敌人", "伤害提升至84", "初鸣伤害 42"],
+	["每4秒横扫近敌所在一行", "伤害提升至96", "初鸣伤害 48"],
+	["每4秒炸开近敌周围一圈", "伤害提升至110", "初鸣伤害 55"],
+	["每2秒连击最多三名敌人", "伤害提升至46", "初鸣伤害 23"],
+	["每3秒贯穿最近敌人", "伤害提升至84", "初鸣伤害 42"],
+	["每4秒炸开近敌周围一圈", "伤害提升至110", "初鸣伤害 55"],
+	["每4秒横扫近敌所在一行", "伤害提升至96", "初鸣伤害 48"],
+	["每3秒命中并回复灵力", "伤害提升至56", "初鸣伤害 28 · 灵力 +3"],
+	["每3秒贯穿最近敌人", "伤害提升至84", "初鸣伤害 42"],
+	["每3秒命中并回复灵力", "伤害提升至56", "初鸣伤害 28 · 灵力 +3"],
+	["每4秒炸开近敌周围一圈", "伤害提升至110", "初鸣伤害 55"],
+	["每4秒炸开近敌周围一圈", "伤害提升至110", "初鸣伤害 55"],
+	["每2秒连击最多三名敌人", "伤害提升至46", "初鸣伤害 23"],
+	["每4秒横扫近敌所在一行", "伤害提升至96", "初鸣伤害 48"],
+	["每3秒贯穿最近敌人", "伤害提升至84", "初鸣伤害 42"],
+	["每3秒命中并回复灵力", "伤害提升至56", "初鸣伤害 28 · 灵力 +3"],
+	["每2秒连击最多三名敌人", "伤害提升至46", "初鸣伤害 23"]
 ]
 const RANKS = ["C", "B", "A", "S", "SS", "SSS"]
 const HUES = [
@@ -44,7 +124,29 @@ const HUES = [
 	Color("86efff"),
 	Color("95ffcf"),
 	Color("ffda77"),
-	Color("76dbff")
+	Color("76dbff"),
+	Color("ff8f8f"),
+	Color("8fb0ff"),
+	Color("d0ff8f"),
+	Color("ff8ff1"),
+	Color("8fffec"),
+	Color("ffcb8f"),
+	Color("ab8fff"),
+	Color("94ff8f"),
+	Color("ff8fb4"),
+	Color("8fd5ff"),
+	Color("f6ff8f"),
+	Color("e78fff"),
+	Color("8fffc6"),
+	Color("ffa68f"),
+	Color("8f99ff"),
+	Color("b9ff8f"),
+	Color("ff8fda"),
+	Color("8ffbff"),
+	Color("ffe28f"),
+	Color("c28fff"),
+	Color("8fffa1"),
+	Color("ff8f9e")
 ]
 const HERO = ["博丽灵梦", "雾雨魔理沙"]
 const SKILL = ["博丽结界", "星光炮"]
@@ -139,25 +241,38 @@ var bullet_speed := 1.0
 var freeze := 0.0
 var doll_fire_cd := 0.0
 var book = preload("res://chronicle.gd").new()
-var bond_enabled := [true, true, true, true, false, false]
+var bond_enabled := [true, true, true, true, false, false, false, false, false]
 const RIFT_BLADE = 4
 const SILVER_THREAD = 5
-const AWAKEN = ["火圈连爆", "环形剑阵", "交叉火力", "冰弹反射", "隙间十字斩", "双线交织"]
-const AWAKEN_HELP = ["火圈依次引爆周围敌人", "反击剑阵与短暂无敌", "双翼人偶交叉贯穿", "解冻时反射最多八发", "再追加纵向贯穿斩", "两侧人偶同时贯穿"]
-var triggers := [0, 0, 0, 0, 0, 0]
+const AWAKEN = ["火圈连爆", "环形剑阵", "交叉火力", "冰弹反射", "隙间十字斩", "双线交织", "蓬莱之刻", "冥界余火", "彼岸双斩"]
+const AWAKEN_HELP = [
+	"火圈依次引爆周围敌人",
+	"反击剑阵与短暂无敌",
+	"双翼人偶交叉贯穿",
+	"解冻时反射最多八发",
+	"再追加纵向贯穿斩",
+	"两侧人偶同时贯穿",
+	"再追加月光贯穿",
+	"蝶爆半径扩大一倍",
+	"反击再追加全场剑气"
+]
+var triggers := [0, 0, 0, 0, 0, 0, 0, 0, 0]
 var blades := []
 var ice_damage := 0
-var link_damage := [0, 0, 0, 0, 0, 0]
-var link_until := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+var link_damage := [0, 0, 0, 0, 0, 0, 0, 0, 0]
+var link_until := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0]
 var thaw_count := 0
-var reactions := [0, 0, 0, 0, 0, 0]
+var reactions := [0, 0, 0, 0, 0, 0, 0, 0, 0]
 const BONDS = [
 	[0, 1, "隙间引燃", "激光追加火圈"],
 	[2, 3, "时停斩", "怀表消弹时斩击"],
 	[1, 4, "人偶布阵", "人偶命中留火圈"],
 	[2, 5, "碎冰结界", "解冻消除近身弹"],
 	[0, 3, "隙间返刃", "擦弹反击横斩远敌"],
-	[2, 4, "银线人偶", "怀表消弹人偶贯穿"]
+	[2, 4, "银线人偶", "怀表消弹人偶贯穿"],
+	[2, 10, "永远与须臾", "怀表消弹缩短技能冷却"],
+	[1, 7, "幽冥鬼火", "返魂蝶在火圈中引爆"],
+	[3, 7, "幽明之境", "反击追加蝶爆"]
 ]
 var enemies := []
 var shots := []
@@ -176,6 +291,8 @@ var flash := 0.0
 
 func start_run():
 	bond_enabled = book.begin_run()
+	for i in range(6, BONDS.size()):
+		bond_enabled[i] = false
 	hit_stop = 0
 	finish_text = ""
 	mode = Mode.PLAY
@@ -291,6 +408,10 @@ func pending() -> int:
 
 
 # Roll only the front of the queue. Reading a card never rerolls it.
+func candidates():
+	return range(6)
+
+
 func draft():
 	if not offers.is_empty() or pending() == 0:
 		return
@@ -308,6 +429,8 @@ func pick(index):
 	var id = offers[index]
 	var gained = new_bonds(id)
 	levels[id] += 1
+	if not practice and not spell_lab:
+		book.discover(10+id)
 	upgrades += 1
 	timers[id] = 0
 	offers.clear()
@@ -1063,6 +1186,12 @@ func attacks(dt):
 		if count and levels[3]:
 			time_slash(target)
 		if count:
+			if bond_enabled[6] and levels[10]:
+				skill_cd = maxf(0, skill_cd - 1.5)
+				reaction(6)
+				if awakened(6) and target:
+					beam(player, target, 60, HUES[10], 10, 24, 6)
+					trigger_awakening(6)
 			book.advance(self, SILVER_THREAD, book.AVAILABLE)
 			if bond_enabled[SILVER_THREAD] and levels[4]:
 				silver_thread()

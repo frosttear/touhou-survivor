@@ -446,7 +446,7 @@ func pick(index):
 func reroll(index):
 	if mode != Mode.GIFT or not reward_available or trial != Trial.SAFE:
 		return
-	var other = range(CARDS.size()).filter(func(i): return levels[i] < 2 and i not in offers)
+	var other = candidates().filter(func(i): return levels[i] < 2 and i not in offers)
 	if other.is_empty():
 		return
 	offers[index] = other.pick_random()
@@ -457,7 +457,7 @@ func reroll(index):
 func nominate(id):
 	if mode != Mode.NOMINATE or not reward_available or trial != Trial.BOLD:
 		return
-	if levels[id] >= 2 or id in offers:
+	if id not in candidates() or levels[id] >= 2 or id in offers:
 		return
 	offers[2] = id
 	reward_available = false

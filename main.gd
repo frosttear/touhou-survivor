@@ -27,7 +27,29 @@ const ALLY = [
 	preload("res://assets/sakuya.jpg"),
 	preload("res://assets/youmu.jpg"),
 	preload("res://assets/alice.jpg"),
-	ART[2]
+	ART[2],
+	6,
+	7,
+	8,
+	9,
+	10,
+	11,
+	12,
+	13,
+	14,
+	15,
+	16,
+	17,
+	18,
+	19,
+	20,
+	21,
+	22,
+	23,
+	24,
+	25,
+	26,
+	27
 ]
 const SANS = preload("res://assets/Sans.otf")
 const SERIF = preload("res://assets/Serif.otf")
@@ -859,6 +881,18 @@ func bar(x, y, w, h, value, c):
 
 
 func portrait(tex, r):
+	if tex is int:
+		var ink = HUES[tex]
+		var pos = r.get_center()
+		var radius = r.size.x * 0.45
+		canvas.draw_rect(r, DARK)
+		canvas.draw_circle(pos, radius, Color(ink, 0.18))
+		canvas.draw_arc(pos, radius, 0, TAU, 44, ink, 1.3, true)
+		for n in 4:
+			var edge = pos + Vector2.from_angle(n * PI / 2 + PI / 4) * radius
+			canvas.draw_circle(edge, maxf(radius * 0.065, 1), ink)
+		mid(CARDS[tex][0], pos.x, pos.y + radius * 0.39, int(radius * 1.12), ink, true)
+		return
 	canvas.draw_texture_rect(tex, r, false)
 	canvas.draw_rect(r, Color("f4ddb488"), false, 1)
 
@@ -1318,13 +1352,17 @@ func treasure_list():
 		return
 	for i in treasures.held.size():
 		var id = treasures.held[i]
-		var x = 640 + (i - (treasures.held.size() - 1) * 0.5) * 402
-		var r = Rect2(x - 195, 15, 390, 109)
+		var x = (
+			640
+			+ (i - (treasures.held.size() - 1) * 0.5) * (310 if treasures.held.size() > 3 else 402)
+		)
+		var w = 302 if treasures.held.size() > 3 else 390
+		var r = Rect2(x - w * 0.5, 15, w, 109)
 		hud.draw_rect(r, DARK)
 		trim(r, Color(GOLD, 0.48))
 		mid("珍宝「%s」  × %d" % [Treasures.NAMES[id], treasures.uses[id]], x, 49, 22, GOLD, true)
 		mid("～ " + Treasures.SUBTITLES[id] + " ～", x, 77, 17, SKY)
-		mid(Treasures.HELP[id], x, 105, 17, WHITE)
+		mid(Treasures.HELP[id], x, 105, 14 if treasures.held.size() > 3 else 17, WHITE)
 
 
 func pause_offers():
@@ -1543,6 +1581,10 @@ func desktop_panel():
 		for i in levels.size():
 			if levels[i] == 0:
 				continue
+			if act >= 0:
+				compact_aid(i, n, 515)
+				n += 1
+				continue
 			portrait(ALLY[i], Rect2(1006, 512 + n * 28, 25, 25))
 			label(CARDS[i], 1047, 531 + n * 28, 16, HUES[i])
 			label(level_name(i), 1212, 531 + n * 28, 15, MUTED)
@@ -1659,13 +1701,20 @@ func stage_status():
 		mid(banner, 492, 103, 20, GOLD, true)
 
 
+func compact_aid(id, n, top):
+	var x = 1000 + 133 * (n % 2)
+	var y = top + n / 2 * 31
+	portrait(ALLY[id], Rect2(x, y, 24, 24))
+	label(CARDS[id] + " " + str(levels[id]), x + 27, y + 18, 15, HUES[id])
+
+
 func draw_bonds(id, x, y):
 	var hints = bond_preview(id)
 	if skill_bond(id) >= 0:
 		hints.append(skill_hint())
 	if hints.is_empty():
 		mid(HELP[id][2], x, y, 16, MUTED)
-	for i in hints.size():
+	for i in mini(hints.size(), 3):
 		mid(hints[i], x, y + i * (17 if mode == Mode.GIFT else 22), 16, GOLD)
 
 
@@ -1759,6 +1808,19 @@ func result_screen():
 	var row = 0
 	for id in levels.size():
 		if not levels[id]:
+			continue
+		if act >= 0:
+			var left = 268 + 382 * (row / 5)
+			var top = 378 + row % 5 * 31
+			portrait(ALLY[id], Rect2(left, top - 21, 25, 25))
+			label(CARDS[id] + "  " + level_name(id), left + 36, top, 17, HUES[id])
+			var amount = (
+				"冻结 %d 次" % contrib[id]
+				if id == 5
+				else ("消弹 %d" if id == 2 else "伤害 %d") % contrib[id]
+			)
+			label(amount, left + 205, top, 16)
+			row += 1
 			continue
 		var y = 375 + row * 28
 		portrait(ALLY[id], Rect2(336, y - 20, 24, 24))
@@ -2013,6 +2075,10 @@ func touch_panel():
 		var row = 0
 		for i in levels.size():
 			if levels[i]:
+				if act >= 0:
+					compact_aid(i, row, 270)
+					row += 1
+					continue
 				var y = 268 + row * 38
 				portrait(ALLY[i], Rect2(998, y, 34, 34))
 				label(CARDS[i], 1051, y + 27, 20, HUES[i])
@@ -2391,7 +2457,15 @@ func reroll_box(i):
 	return Rect2(166 + i * 340, 564, 268, 72)
 
 
+const SLOT_KEYS = [
+	KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_Q, KEY_W, KEY_E, KEY_R
+]
+
+
 func ally_box(i):
+	if act >= 0:
+		var n = roster.find(i)
+		return Rect2(64 + n % 5 * 232, 179 + n / 5 * 126, 218, 111)
 	return Rect2(151 + (i % 3) * 337, 202 + (i / 3) * 155, 306, 130)
 
 
@@ -2417,7 +2491,7 @@ func intermission_hover(pos):
 	if mode == Mode.FORK and skip_pending and SKIP_CONFIRM.has_point(pos):
 		return true
 	if mode == Mode.NOMINATE:
-		for i in ALLIES.size():
+		for i in candidates():
 			if ally_box(i).has_point(pos):
 				return i not in offers and levels[i] < 2
 		return RETURN_BUTTON.has_point(pos)
@@ -2439,7 +2513,7 @@ func intermission_tap(pos):
 		if RETURN_BUTTON.has_point(pos):
 			mode = Mode.GIFT
 		else:
-			for i in ALLIES.size():
+			for i in candidates():
 				if ally_box(i).has_point(pos):
 					nominate(i)
 		return
@@ -2492,8 +2566,8 @@ func intermission_key(k, confirm):
 	if mode == Mode.NOMINATE:
 		if k == KEY_ESCAPE:
 			mode = Mode.GIFT
-		elif k >= KEY_1 and k <= KEY_6:
-			nominate(k - KEY_1)
+		elif k in SLOT_KEYS and SLOT_KEYS.find(k) < candidates().size():
+			nominate(candidates()[SLOT_KEYS.find(k)])
 		return
 	if k in [KEY_A, KEY_LEFT]:
 		card_select = (card_select + 2) % 3
@@ -2515,12 +2589,27 @@ func intermission_screen():
 	if mode == Mode.NOMINATE:
 		mid("指定一名援助", 640, 107, 40, GOLD, true)
 		mid("替换右侧第三张候选，再从三张卡中选择一张", 640, 154, 21)
-		for i in ALLIES.size():
+		for i in candidates():
 			var box = ally_box(i)
 			var p = box.position
 			var enabled = i not in offers and levels[i] < 2
 			hud.draw_rect(box, DARK)
 			trim(box, HUES[i] if enabled else RULE)
+			if act >= 0:
+				portrait(ALLY[i], Rect2(p + Vector2(10, 22), Vector2(64, 64)))
+				label(ALLIES[i], p.x + 86, p.y + 32, 19, HUES[i])
+				label(CARDS[i], p.x + 86, p.y + 61, 18)
+				var tag = "指定" if touch_ui else "指定  [ " + "123456789QWER"[roster.find(i)] + " ]"
+				label(
+					tag if enabled else ("已满级" if levels[i] == 2 else "已在候选"),
+					p.x + 86,
+					p.y + 91,
+					16,
+					GOLD if enabled else MUTED
+				)
+				if not enabled:
+					hud.draw_rect(box, Color("06112870"))
+				continue
 			portrait(ALLY[i], Rect2(p + Vector2(14, 15), Vector2(100, 100)))
 			label(ALLIES[i], p.x + 128, p.y + 44, 23, HUES[i], -1, 0, true)
 			label(CARDS[i], p.x + 128, p.y + 79, 19)

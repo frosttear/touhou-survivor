@@ -34,7 +34,7 @@ const SPELLS = [
 	["镜中楼阁", "天地方寸", "倒影斜塔", "覆水之城"],
 	["春风之扉", "夏夜流萤", "秋霜落叶", "冬尽轮回"]
 ]
-const FAVORS = [2, 3, 2, 4, 1, 0, 4, 5]
+const FAVORS = [1, 7, 10, 13, 16, 19, 22, 25]
 const ATLAS = [preload("res://assets/scenes-east.webp"), preload("res://assets/scenes-west.webp")]
 
 

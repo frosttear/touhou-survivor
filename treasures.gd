@@ -1,8 +1,12 @@
 extends RefCounted
 
-enum { WATCH, MIRROR, PETAL, COMET, BELL, FAN, DEW, LOTUS }
-const NAMES = ["月读之镜", "蓬莱的玉枝", "西行妖之枝", "龙颈之玉", "八坂之神铃", "佛御石之钵", "燕的子安贝", "火鼠的皮衣"]
-const SUBTITLES = ["月下的倒影", "永远的须臾", "幽明的境界", "五色的流星", "神明的回响", "不碎的意志", "永命之泉", "不灭的余烬"]
+enum { WATCH, MIRROR, PETAL, COMET, BELL, FAN, DEW, LOTUS, SASH, PEARL, ELIXIR }
+const NAMES = [
+	"月读之镜", "蓬莱的玉枝", "西行妖之枝", "龙颈之玉", "八坂之神铃", "佛御石之钵", "燕的子安贝", "火鼠的皮衣", "天女的羽衣", "潮盈之珠", "蓬莱之药"
+]
+const SUBTITLES = [
+	"月下的倒影", "永远的须臾", "幽明的境界", "五色的流星", "神明的回响", "不碎的意志", "永命之泉", "不灭的余烬", "云间漫步", "月海的潮声", "不死的幻梦"
+]
 const HELP = [
 	"每次擦弹反击减少技能冷却 2 秒",
 	"释放符卡时立即重置技能冷却",
@@ -11,7 +15,10 @@ const HELP = [
 	"每次使用技能让援助提前 2 秒",
 	"受击时清除全场敌弹，每幕一次",
 	"符卡每消除 1 发弹返还 1 灵力，最多 30",
-	"每击破 12 个敌人，消除身边敌弹"
+	"每击破 12 个敌人，消除身边敌弹",
+	"使用符卡时重置所有援助冷却",
+	"每次擦弹反击回复 8 点灵力",
+	"每击破 35 个敌人回复一点生命"
 ]
 var held := []
 var uses := {}
@@ -67,6 +74,9 @@ func on_skill(g):
 
 
 func on_spell(g, cleared):
+	if SASH in held:
+		g.timers.fill(0)
+		mark(g, SASH)
 	if MIRROR in held and g.skill_cd > 0:
 		g.skill_cd = 0
 		mark(g, MIRROR)
@@ -76,6 +86,9 @@ func on_spell(g, cleared):
 
 
 func on_counter(g):
+	if PEARL in held:
+		g.sp = minf(100, g.sp + 8)
+		mark(g, PEARL)
 	if WATCH in held and g.skill_cd > 0:
 		g.skill_cd = maxf(0, g.skill_cd - 2)
 		mark(g, WATCH)
@@ -97,6 +110,9 @@ func on_hit(g):
 
 
 func on_kill(g):
+	if ELIXIR in held and g.kills % 35 == 0 and g.hp < 5:
+		g.hp += 1
+		mark(g, ELIXIR)
 	if LOTUS in held:
 		lotus_kills += 1
 		if lotus_kills == 12:

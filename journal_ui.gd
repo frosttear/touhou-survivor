@@ -10,12 +10,15 @@ const BOND_BUTTON = Rect2(75, 186, 428, 58)
 const FINDINGS = Rect2(20, 616, 212, 76)
 const TAB = Rect2(899, 601, 275, 65)
 var bonds := false
+var second = false
+const MORE = Rect2(106, 601, 275, 65)
 var from_results := false
 
 
 func show_archive(g, show_bonds):
 	from_results = g.mode == g.Mode.RESULT
 	bonds = show_bonds
+	second = false
 	g.mode = g.Mode.ARCHIVE
 
 
@@ -40,13 +43,14 @@ func discoveries(g):
 		20,
 		g.WHITE
 	)
-	for i in total:
+	g.button(MORE, ("基础羁绊" if second else "异变羁绊") + ("" if g.touch_ui else "  [ P ]"), false)
+	for i in range(6, total) if second else range(6):
 		var pair = g.BONDS[i]
 		var state = g.book.state(i)
 		var locked = state == g.book.LOCKED
 		var fresh = i in g.book.highlights
 		var x = 58 + i % 3 * 394
-		var y = 126 + (i / 3) * 216
+		var y = 126 + (i % 6 / 3) * 216
 		var r = Rect2(x, y, 376, 199)
 		var ink = [g.MUTED, g.WHITE, g.SKY, g.GOLD][state]
 		g.hud.draw_rect(r, g.DARK)
@@ -66,7 +70,7 @@ func discoveries(g):
 		g.line(x + 16, y + 91, x + 360, y + 91, g.RULE)
 		g.label("联动  ·  " + pair[3], x + 18, y + 119, 18, g.WHITE)
 		if locked:
-			var hint = "携带妖梦完成一次擦弹反击" if i == g.RIFT_BLADE else "让咲夜的怀表消除至少一发敌弹"
+			var hint = ["携带妖梦完成一次擦弹反击", "让咲夜的怀表消除至少一发敌弹", "携带咲夜通过永夜异变", "携带帕秋莉通过春雪异变"][i - 4]
 			g.label("解锁线索", x + 18, y + 149, 16, g.GOLD)
 			g.label(hint, x + 18, y + 177, 18, g.GOLD)
 		else:
@@ -190,6 +194,9 @@ func tap(g, pos):
 		g.book.finish(g)
 		show_archive(g, true)
 		return true
+	if g.mode == g.Mode.ARCHIVE and bonds and MORE.has_point(pos):
+		second = not second
+		return true
 	if g.mode == g.Mode.ARCHIVE and TAB.has_point(pos):
 		bonds = not bonds
 		return true
@@ -232,6 +239,9 @@ func key(g, k):
 		g.book.finish(g)
 		show_archive(g, true)
 		return true
+	if g.mode == g.Mode.ARCHIVE and bonds and k == KEY_P:
+		second = not second
+		return true
 	if g.mode == g.Mode.ARCHIVE and k in [KEY_J, KEY_B, KEY_TAB]:
 		bonds = not bonds if k == KEY_TAB else k == KEY_B
 		return true
@@ -267,7 +277,7 @@ func key(g, k):
 func hover(g):
 	if g.mode == g.Mode.RESULT:
 		return not g.spell_lab and FINDINGS.has_point(g.mouse)
-	if g.mode == g.Mode.ARCHIVE and TAB.has_point(g.mouse):
+	if g.mode == g.Mode.ARCHIVE and (TAB.has_point(g.mouse) or (bonds and MORE.has_point(g.mouse))):
 		return true
 	if g.mode in [g.Mode.MENU, g.Mode.TRAINING]:
 		for i in 2:
@@ -382,20 +392,23 @@ func draw(g):
 				g.label(str(a[3]), 526, y, 19)
 				g.label(a[5], 657, y, 18, g.GOLD)
 				g.label("收取 %d" % a[7], 784, y, 18, g.MUTED)
-				for j in 6:
+				var slot = 0
+				for j in a[6].size():
 					if a[6][j]:
-						g.portrait(g.ALLY[j], Rect2(895 + 38 * j, y - 24, 30, 30))
+						g.portrait(g.ALLY[j], Rect2(887 + 27 * slot, y - 22, 25, 25))
+						slot += 1
 			g.line(131, 388, 1149, 388)
 			g.mid("自机与援助    /    招募后点亮", 640, 430, 18, g.SKY)
-			for i in 8:
-				var x = 178 + i * 132
+			for i in 2 + g.ALLIES.size():
+				var x = 131 + i % 15 * 72
+				var top = 445 + i / 15 * 73
 				if i < 2 or g.book.seen(i + 8):
-					g.portrait(g.ART[i] if i < 2 else g.ALLY[i - 2], Rect2(x - 41, 451, 82, 82))
-					g.mid(g.HERO[i] if i < 2 else g.ALLIES[i - 2], x, 563, 17)
+					g.portrait(g.ART[i] if i < 2 else g.ALLY[i - 2], Rect2(x - 22, top, 44, 44))
+					g.mid(g.HERO[i] if i < 2 else g.ALLIES[i - 2], x, top + 62, 13)
 				else:
-					g.trim(Rect2(x - 41, 451, 82, 82), g.RULE)
-					g.mid("?", x, 504, 30, g.MUTED)
-					g.mid("未招募", x, 563, 17, g.MUTED)
+					g.trim(Rect2(x - 22, top, 44, 44), g.RULE)
+					g.mid("?", x, top + 31, 24, g.MUTED)
+
 	if g.mode != g.Mode.ARCHIVE:
 		g.button(RETURN, "返回选角" if g.touch_ui else "返回选角   [ Esc ]", false)
 

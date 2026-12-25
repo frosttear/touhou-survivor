@@ -158,13 +158,23 @@ func finish(g):
 
 # Achievement states are monotonic. Keep IDs stable across display-name changes.
 enum { LOCKED, AVAILABLE, FOUND, MASTERED }
-const IDS = ["rift_fire", "time_slash", "doll_fire", "thaw", "rift_blade", "silver_thread"]
+const IDS = [
+	"rift_fire",
+	"time_slash",
+	"doll_fire",
+	"thaw",
+	"rift_blade",
+	"silver_thread",
+	"moon_time",
+	"ghost_flame",
+	"ghost_blade"
+]
 const BASE = 4
 var highlights := {}
 
 
 func state(i):
-	return file.get_value("bonds", IDS[i], AVAILABLE if i < BASE else LOCKED)
+	return file.get_value("bonds", IDS[i], AVAILABLE if i < BASE or i == 8 else LOCKED)
 
 
 func count_at_least(target):

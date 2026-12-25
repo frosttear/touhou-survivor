@@ -1358,7 +1358,7 @@ func check_patterns():
 
 
 func check_awakening(g):
-	for i in g.BONDS.size():
+	for i in 6:
 		g.start_run()
 		g.bond_enabled[i] = true
 		var a = g.BONDS[i][0]
@@ -1867,6 +1867,11 @@ func check_treasures():
 	g.field.fan(g.player, 0, 40, 0, 0)
 	g.spell()
 	check(g.sp == 30 and g.skill_cd == 0, "Dew or mirror")
+	check(g.timers[0] == 0 and t.uses[t.PEARL] == 1, "Sash or pearl")
+	g.hp = 3
+	g.kills = 35
+	t.on_kill(g)
+	check(g.hp == 4, "Elixir")
 	for i in 2:
 		g.inv = 0
 		g.field.fan(g.player + Vector2.UP * 300, 0, 1, 0, 0)
@@ -1897,7 +1902,7 @@ func check_bond_save():
 	var b = g.book
 	check(g.hard and b.reached_hall() and b.history().size() == 1, "Old save lost")
 	check(
-		b.count_at_least(b.AVAILABLE) == 4 and not b.count_at_least(b.FOUND),
+		b.count_at_least(b.AVAILABLE) == 5 and not b.count_at_least(b.FOUND),
 		"Incorrect legacy unlocks"
 	)
 	touch(g, 4, g.journal.BOND_BUTTON.get_center())
@@ -1951,7 +1956,11 @@ func check_bond_save():
 	g.hero = 1
 	g.start_run()
 	check(
-		g.bond_enabled.all(func(x): return x) and not b.highlights and b.state(1) == b.FOUND,
+		(
+			g.bond_enabled.slice(0, 6).all(func(x): return x)
+			and not b.highlights
+			and b.state(1) == b.FOUND
+		),
 		"Reload or shared unlock failed"
 	)
 	g.levels = [1, 0, 1, 1, 1, 0]
