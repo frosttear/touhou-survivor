@@ -74,6 +74,7 @@ const READY_SKILL = Color("6dffdc")
 const READY_SPELL = Color("ffda73")
 var ready_timers := [0.0, 0.0]
 var was_ready := [false, false]
+var skill_duration := 8.0
 var skill_flash := 0.0
 var spell_flash := 0.0
 enum Wheel { PLAYER, FIXED, FLOATING }
@@ -236,6 +237,8 @@ func activate():
 	var ready = skill_cd <= 0
 	super.activate()
 	if ready and skill_cd > 0:
+		if not trial_active:
+			skill_duration = skill_cd
 		skill_flash = 0.45
 		ready_timers[0] = 0.0
 		was_ready[0] = false
@@ -251,6 +254,7 @@ func spell():
 
 
 func start_run():
+	skill_duration = 8.0
 	ready_timers.fill(0.0)
 	was_ready.fill(false)
 	aid_time = 0
@@ -1202,12 +1206,19 @@ func desktop_panel():
 		"符卡可用" if sp >= 100 else "灵力  %d%%" % sp, 1006, 236, 17, READY_SPELL if sp >= 100 else SKY
 	)
 	label("[空格]  " + SPELL[hero], 1100, 236, 16, GOLD if sp >= 100 else MUTED, 150, RIGHT)
-	bar(1006, 247, 246, 6, sp / 100, SKY)
+	bar(1006, 247, 246, 6, action_progress(false), READY_SPELL)
 	label("[ E ]   " + ("试炼护盾" if trial_active else SKILL[hero]), 1006, 286, 17)
 	label(
 		action_status(true), 1151, 286, 18, READY_SKILL if action_ready(true) else MUTED, 100, RIGHT
 	)
-	line(1006, 307, 1254, 307)
+	bar(
+		1006,
+		297,
+		246,
+		6,
+		action_progress(true),
+		READY_SKILL if skill_cd > 0 or action_ready(true) else MUTED
+	)
 	var g = grade()
 	var c = GRADE_COLORS[g]
 	mid(RANKS[g], 1066, 380, 48, c, true)
@@ -1475,6 +1486,13 @@ func action_ready(skill):
 	return skill_cd <= 0 and (hero == 0 or trial_active or nearest(player) != null)
 
 
+func action_progress(skill):
+	if not skill:
+		return clampf(sp / 100.0, 0, 1)
+	var duration = 8.0 if trial_active else skill_duration
+	return clampf(1.0 - skill_cd / duration, 0, 1)
+
+
 func action_status(skill):
 	if action_ready(skill):
 		return "可用"
@@ -1522,14 +1540,25 @@ func action_badge(pos, skill, radius):
 	if ready:
 		canvas.draw_circle(pos, radius + 4, Color(ink, 0.22 + 0.25 * pulse))
 	canvas.draw_circle(pos, radius, ink if ready else DARK)
-	canvas.draw_arc(pos, radius, 0, TAU, 48, ink if ready else RULE, 2, true)
+	if ready:
+		canvas.draw_arc(pos, radius, 0, TAU, 64, ink, 2, true)
+	else:
+		var fraction = action_progress(skill)
+		var start = -PI / 2
+		var ring = radius - 2
+		canvas.draw_arc(pos, ring, 0, TAU, 64, Color("40506a"), 6, true)
+		if fraction > 0:
+			var end = start + TAU * fraction
+			var progress_ink = MUTED if fraction >= 1 else ink
+			canvas.draw_arc(pos, ring, start, end, 64, progress_ink, 6, true)
+			canvas.draw_circle(pos + Vector2.from_angle(end) * ring, 3.4, WHITE, true, -1, true)
 	if selected or flash > 0:
 		canvas.draw_arc(
 			pos, radius + 4, 0, TAU, 48, WHITE if selected else Color(ink, flash / 0.45), 3, true
 		)
 	var text_color = DARK if ready else MUTED
 	mid("技能" if skill else "符卡", pos.x, pos.y - 2, 21, text_color, true)
-	mid(action_status(skill), pos.x, pos.y + 20, 18, text_color)
+	mid(action_status(skill), pos.x, pos.y + 19, 18 if ready else 16, text_color)
 
 
 func touch_action(rect, title, hint, ink, ready):
@@ -1537,9 +1566,24 @@ func touch_action(rect, title, hint, ink, ready):
 	var skill = rect == TOUCH_SKILL
 	var flash = skill_flash if skill else spell_flash
 	hud.draw_rect(rect, ink if ready else Color(ink, 0.05 + flash))
+	if not ready:
+		bar(
+			rect.position.x + 8,
+			rect.end.y - 12,
+			rect.size.x - 16,
+			6,
+			action_progress(skill),
+			ink if action_progress(skill) < 1 else MUTED
+		)
 	trim(rect.grow(-4), DARK if ready else RULE)
 	mid(title + "可用" if ready else title, p.x, p.y - 2, 24, DARK if ready else MUTED, true)
-	mid(hint if ready else action_status(skill), p.x, p.y + 26, 18, DARK if ready else MUTED)
+	mid(
+		hint if ready else action_status(skill),
+		p.x,
+		p.y + 23,
+		18 if ready else 16,
+		DARK if ready else MUTED
+	)
 
 
 func touch_panel():
@@ -1552,7 +1596,7 @@ func touch_panel():
 	for i in 5:
 		hud.draw_rect(Rect2(998 + i * 54, 96, 50, 12), ROSE if i < hp else Color("3c3853"))
 	label("灵力", 998, 143, 18, SKY)
-	bar(1052, 131, 212, 10, sp / 100, SKY)
+	bar(1052, 131, 212, 10, action_progress(false), READY_SPELL)
 	label(RANKS[grade()], 998, 188, 31, GRADE_COLORS[grade()], -1, 0, true)
 	label("受击 %d" % practice_hits if practice else "击破 %d" % kills, 1072, 184, 19)
 	label("擦弹 %d" % grazes, 1179, 184, 19)

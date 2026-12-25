@@ -358,6 +358,15 @@ func arrive_at_fork(g):
 func check_clock_and_slide():
 	var g = preload("res://main.gd").new()
 	g.start_run()
+	g.skill_cd = 4
+	g.sp = 25
+	check(
+		g.action_progress(true) == 0.5 and g.action_progress(false) == 0.25, "Action ring fractions"
+	)
+	g.skill_duration = 5
+	g.skill_cd = 2.5
+	check(g.action_progress(true) == 0.5, "Short cooldown ring")
+	g.skill_duration = 8
 	g.skill_cd = 0.01
 	g.sp = 99
 	g.update_readiness(0.1)
