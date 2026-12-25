@@ -94,6 +94,7 @@ func check_touch():
 	touch(g, -1, Vector2(180, 450), false)
 	check(not g.stick.concentrated() and g.stick.finger == -1, "Signed touch stuck")
 	g.start_run()
+	g.treasures.deck = range(g.Treasures.NAMES.size())  # No spell reset during input checks.
 	var base = Vector2(170, 545)
 	var drag = InputEventScreenDrag.new()
 	drag.index = 2
@@ -357,6 +358,7 @@ func arrive_at_fork(g):
 func check_clock_and_slide():
 	var g = preload("res://main.gd").new()
 	g.start_run()
+	g.treasures.deck = range(g.Treasures.NAMES.size())
 	g.skill_cd = 4
 	g.sp = 25
 	check(
@@ -1358,6 +1360,7 @@ func check_patterns():
 func check_awakening(g):
 	for i in g.BONDS.size():
 		g.start_run()
+		g.bond_enabled[i] = true
 		var a = g.BONDS[i][0]
 		var b = g.BONDS[i][1]
 		g.levels[a] = 1
@@ -1396,6 +1399,12 @@ func check_awakening(g):
 				for j in 20:
 					g.attacks(1.0 / 60)
 				check(g.ice_damage == 88 and g.contrib[5] == 1, "Ice damage attribution")
+			4:
+				g.rift_blade()
+				check(g.link_damage[i] == 64, "Missing cross slash")
+			5:
+				g.silver_thread()
+				check(g.link_damage[i] == 36, "Missing doll beam")
 		check(g.triggers[i] > 0, "No awakening contribution")
 
 
@@ -1874,6 +1883,116 @@ func check_treasures():
 	g.free()
 
 
+func check_bond_save():
+	var g = preload("res://main.gd").new()
+	root.add_child(g)
+	var path = "user://bonds-%d.cfg" % Time.get_ticks_usec()
+	var old = ConfigFile.new()
+	old.set_value("seen", "4", true)
+	old.set_value("options", "hard", true)
+	old.set_value("history", "runs", [[0, false, true, 200, 3, "旧记录", [1, 1, 0, 0, 0, 0], 1]])
+	old.save(path)
+	g.book = preload("res://chronicle.gd").new()
+	g.book.open(g, path)
+	var b = g.book
+	check(g.hard and b.reached_hall() and b.history().size() == 1, "Old save lost")
+	check(
+		b.count_at_least(b.AVAILABLE) == 4 and not b.count_at_least(b.FOUND),
+		"Incorrect legacy unlocks"
+	)
+	touch(g, 4, g.journal.BOND_BUTTON.get_center())
+	check(g.mode == g.Mode.ARCHIVE and g.journal.bonds, "Missing touch archive")
+	key_press(g, KEY_TAB)
+	check(not g.journal.bonds, "Archive tab")
+	key_press(g, KEY_ESCAPE)
+	g.start_practice()
+	g.stack = 4
+	g.graze()
+	check(not b.highlights and b.state(4) == b.LOCKED, "Practice unlocked a bond")
+	g.start_run()
+	g.mode = g.Mode.FORK
+	g.choose_trial(g.Trial.SAFE)
+	b.advance(g, 4, b.AVAILABLE)
+	check(b.state(4) == b.LOCKED, "Trial unlocked a bond")
+	g.start_run()
+	g.levels = [1, 0, 1, 1, 1, 0]
+	check(not g.awakened(4, 3) and not g.bond_preview(0).is_empty(), "Locked badges")
+	check(
+		g.BONDS[4][2] not in g.quick_hint(0) and not str(g.bond_preview(0)).contains(g.BONDS[4][2]),
+		"Locked hint leaked"
+	)
+	g.attacks(0.01)
+	check(b.state(5) == b.LOCKED, "Empty watch unlocked thread")
+	g.director.spawn(g, g.director.ELITE, 0)
+	g.enemies[0].p = g.player + Vector2.UP * 150
+	g.stack = 4
+	g.graze()
+	g.timers[2] = 0
+	g.field.fan(g.player + Vector2.UP * 86, 0, 2, 0, 0)
+	g.attacks(0.01)
+	check(
+		b.state(1) == b.FOUND and b.state(4) == b.AVAILABLE and b.state(5) == b.AVAILABLE,
+		"Accomplishment missing"
+	)
+	check(
+		g.reactions[4] == 0 and g.reactions[5] == 0 and not g.awakened(5, 4),
+		"Unlock changed current build"
+	)
+	g.mode = g.Mode.RESULT
+	g.tap(g.journal.FINDINGS.get_center())
+	check(g.mode == g.Mode.ARCHIVE and g.journal.from_results, "Result link")
+	key_press(g, KEY_ESCAPE)
+	g.book.finish(g)
+	check(g.mode == g.Mode.RESULT and b.history().size() == 2, "Duplicate result")
+	g.book = preload("res://chronicle.gd").new()
+	g.book.open(g, path)
+	b = g.book
+	g.hard = false
+	g.hero = 1
+	g.start_run()
+	check(
+		g.bond_enabled.all(func(x): return x) and not b.highlights and b.state(1) == b.FOUND,
+		"Reload or shared unlock failed"
+	)
+	g.levels = [1, 0, 1, 1, 1, 0]
+	check(g.awakened(4, 3) and g.awakened(5, 4), "Next run preview missing")
+	g.director.spawn(g, g.director.ELITE, 0)
+	g.enemies[0].p = g.player + Vector2.UP * 150
+	g.stack = 4
+	g.graze()
+	g.field.fan(g.player + Vector2.UP * 86, 0, 1, 0, 0)
+	g.attacks(0.01)
+	check(
+		(
+			g.link_damage[4] == 32
+			and g.link_damage[5] == 18
+			and b.state(4) == b.FOUND
+			and b.state(5) == b.FOUND
+		),
+		"New bonds did not fire"
+	)
+	g.levels[0] = 2
+	g.levels[4] = 2
+	g.timers[2] = 0
+	g.graze_cd = 0
+	g.stack = 4
+	g.enemies[0].hp = 2000
+	g.graze()
+	g.field.fan(g.player + Vector2.UP * 86, 0, 1, 0, 0)
+	g.attacks(0.01)
+	check(b.state(4) == b.MASTERED and b.state(5) == b.MASTERED, "Missing mastery")
+	g.reaction(4)
+	check(b.state(4) == b.MASTERED, "Discovery downgraded mastery")
+	var disk = ConfigFile.new()
+	check(
+		disk.load(path) == OK and disk.get_value("bonds", "rift_blade") == b.MASTERED,
+		"Save delayed until settlement"
+	)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	g.sounds.silence()
+	g.free()
+
+
 func _initialize():
 	check_lake_routes()
 	check_treasures()
@@ -1881,6 +2000,7 @@ func _initialize():
 	await process_frame
 	check_stage_loading()
 	check_records()
+	check_bond_save()
 	check_local_status()
 	check_feedback()
 	check_score()

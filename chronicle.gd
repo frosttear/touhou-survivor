@@ -138,3 +138,44 @@ func finish(g):
 			runs.pop_back()
 		file.set_value("history", "runs", runs)
 	flush()
+
+
+# Achievement states are monotonic. Keep IDs stable across display-name changes.
+enum { LOCKED, AVAILABLE, FOUND, MASTERED }
+const IDS = ["rift_fire", "time_slash", "doll_fire", "thaw", "rift_blade", "silver_thread"]
+const BASE = 4
+var highlights := {}
+
+
+func state(i):
+	return file.get_value("bonds", IDS[i], AVAILABLE if i < BASE else LOCKED)
+
+
+func count_at_least(target):
+	var count = 0
+	for i in IDS.size():
+		if state(i) >= target:
+			count += 1
+	return count
+
+
+func begin_run():
+	resolved = false
+	highlights.clear()
+	var active = []
+	for i in IDS.size():
+		active.append(state(i) >= AVAILABLE)
+	return active
+
+
+func advance(g, i, target):
+	if g.practice or g.spell_lab or g.trial_active or g.mode != g.Mode.PLAY or target <= state(i):
+		return
+	if target > AVAILABLE and not g.bond_enabled[i]:
+		return
+	file.set_value("bonds", IDS[i], target)
+	highlights[i] = target
+	flush()
+	if target == AVAILABLE:
+		g.announce("下局解锁  ·  " + g.BONDS[i][2])
+		g.cue("capture")

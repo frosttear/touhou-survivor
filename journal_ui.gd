@@ -6,14 +6,113 @@ const TRAIN = Rect2(322, 614, 230, 72)
 const RETURN = Rect2(488, 601, 304, 65)
 var row := 0
 
+const BOND_BUTTON = Rect2(75, 186, 428, 58)
+const FINDINGS = Rect2(20, 616, 212, 76)
+const TAB = Rect2(899, 601, 275, 65)
+var bonds := false
+var from_results := false
+
+
+func show_archive(g, show_bonds):
+	from_results = g.mode == g.Mode.RESULT
+	bonds = show_bonds
+	g.mode = g.Mode.ARCHIVE
+
+
+func close_archive(g):
+	g.mode = g.Mode.RESULT if from_results and g.mode == g.Mode.ARCHIVE else g.Mode.MENU
+	from_results = false
+	bonds = false
+
+
+func discoveries(g):
+	var found = g.book.count_at_least(g.book.FOUND)
+	var master = g.book.count_at_least(g.book.MASTERED)
+	var total = g.BONDS.size()
+	g.mid("羁绊图鉴", 640, 64, 38, g.GOLD, true)
+	g.mid(
+		(
+			"已开放 %d / %d      ·      已触发 %d / %d      ·      已觉醒 %d / %d"
+			% [g.book.count_at_least(g.book.AVAILABLE), total, found, total, master, total]
+		),
+		640,
+		103,
+		20,
+		g.WHITE
+	)
+	for i in total:
+		var pair = g.BONDS[i]
+		var state = g.book.state(i)
+		var locked = state == g.book.LOCKED
+		var fresh = i in g.book.highlights
+		var x = 58 + i % 3 * 394
+		var y = 126 + (i / 3) * 216
+		var r = Rect2(x, y, 376, 199)
+		var ink = [g.MUTED, g.WHITE, g.SKY, g.GOLD][state]
+		g.hud.draw_rect(r, g.DARK)
+		g.hud.draw_rect(Rect2(x, y, 376, 4), g.RULE if locked else g.HUES[pair[1]])
+		g.trim(r, g.GOLD if fresh else g.RULE)
+		for side in 2:
+			var box = Rect2(x + 16 + side * 59, y + 21, 55, 55)
+			g.portrait(g.ALLY[pair[side]], box)
+			if locked:
+				g.hud.draw_rect(box, Color("06112875"))
+		g.label(pair[2], x + 144, y + 45, 24, ink, -1, 0, true)
+		var tag = ["未解锁", "待触发", "已触发", "已觉醒"][state]
+		if fresh:
+			tag = ["", "下局开放", "首次触发", "首次觉醒"][state]
+		g.label(tag, x + 267, y + 44, 17, g.GOLD if fresh else ink, 94, g.RIGHT)
+		g.label(g.ALLIES[pair[0]] + " × " + g.ALLIES[pair[1]], x + 144, y + 73, 16, g.MUTED)
+		g.line(x + 16, y + 91, x + 360, y + 91, g.RULE)
+		g.label("联动  ·  " + pair[3], x + 18, y + 119, 18, g.WHITE)
+		if locked:
+			var hint = "携带妖梦完成一次擦弹反击" if i == g.RIFT_BLADE else "让咲夜的怀表消除至少一发敌弹"
+			g.label("解锁线索", x + 18, y + 149, 16, g.GOLD)
+			g.label(hint, x + 18, y + 177, 18, g.GOLD)
+		else:
+			g.label(
+				"觉醒  ·  " + g.AWAKEN[i],
+				x + 18,
+				y + 149,
+				17,
+				g.GOLD if state == g.book.MASTERED else g.SKY
+			)
+			g.label(g.AWAKEN_HELP[i], x + 18, y + 177, 17, g.MUTED)
+	var note = "正关各招募一次即可联动，任一方共鸣后觉醒。实际触发后点亮图鉴。"
+	if g.book.failed:
+		note = "无法写入存档，本次进度仅在当前页面有效"
+	elif from_results:
+		note = "本局调查  ·  金框标记新进展，特殊羁绊从下局开放" if g.book.highlights else "本局没有新记录，试试尚未触发的组合"
+	g.mid(note, 640, 578, 18, g.ROSE if g.book.failed else g.MUTED)
+
+
+func result_link(g):
+	var r = FINDINGS
+	var n = g.book.highlights.size()
+	g.hud.draw_rect(r, Color("442137") if n else g.DARK)
+	g.trim(r, g.GOLD if n or r.has_point(g.mouse) else g.RULE)
+	g.mid("本局调查  +%d" % n if n else "羁绊图鉴", 126, 646, 22, g.GOLD, true)
+	var tip = "查看进度" if g.touch_ui else "查看进度  [ B ]"
+	for i in g.book.highlights:
+		if g.book.highlights[i] == g.book.AVAILABLE:
+			tip = "解锁  ·  " + g.BONDS[i][2] + "  ›"
+			break
+	g.mid(tip, 126, 676, 16, g.WHITE)
+
 
 func menu(g):
+	var shortcut = "" if g.touch_ui else "    [ B ]"
+	g.button(
+		BOND_BUTTON,
+		"羁绊图鉴    已触发 %d / %d" % [g.book.count_at_least(g.book.FOUND), g.BONDS.size()] + shortcut,
+		false
+	)
 	g.button(SETTINGS, "设置" if g.touch_ui else "设置   [ O ]", false)
 	g.button(ARCHIVE, "战绩图鉴" if g.touch_ui else "战绩图鉴  [ J ]", false)
 	g.button(TRAIN, "符卡练习" if g.touch_ui else "符卡练习  [ L ]", false)
 	draw_endurance(g, true)
 	if g.book.failed:
-		g.label("无法保存，本次记录仅在当前页面有效", 76, 252, 18, g.ROSE)
+		g.label("无法保存，本次记录仅在当前页面有效", 72, 604, 17, g.ROSE)
 
 
 func option(i, side):
@@ -87,6 +186,13 @@ func change(g, i, side):
 
 
 func tap(g, pos):
+	if g.mode == g.Mode.RESULT and not g.spell_lab and FINDINGS.has_point(pos):
+		g.book.finish(g)
+		show_archive(g, true)
+		return true
+	if g.mode == g.Mode.ARCHIVE and TAB.has_point(pos):
+		bonds = not bonds
+		return true
 	if g.mode in [g.Mode.MENU, g.Mode.TRAINING]:
 		for i in 2:
 			if endurance_box(i, g.mode == g.Mode.MENU).has_point(pos):
@@ -96,14 +202,16 @@ func tap(g, pos):
 		if SETTINGS.has_point(pos):
 			g.mode = g.Mode.OPTIONS
 		elif ARCHIVE.has_point(pos):
-			g.mode = g.Mode.ARCHIVE
+			show_archive(g, false)
+		elif BOND_BUTTON.has_point(pos):
+			show_archive(g, true)
 		elif TRAIN.has_point(pos):
 			g.mode = g.Mode.TRAINING
 		else:
 			return false
 	elif g.mode in [g.Mode.OPTIONS, g.Mode.ARCHIVE, g.Mode.TRAINING]:
 		if RETURN.has_point(pos):
-			g.mode = g.Mode.MENU
+			close_archive(g)
 		elif g.mode == g.Mode.OPTIONS:
 			for i in 5:
 				for side in 2:
@@ -120,21 +228,28 @@ func tap(g, pos):
 
 
 func key(g, k):
+	if g.mode == g.Mode.RESULT and not g.spell_lab and k == KEY_B:
+		g.book.finish(g)
+		show_archive(g, true)
+		return true
+	if g.mode == g.Mode.ARCHIVE and k in [KEY_J, KEY_B, KEY_TAB]:
+		bonds = not bonds if k == KEY_TAB else k == KEY_B
+		return true
 	if g.mode in [g.Mode.MENU, g.Mode.TRAINING] and k in [KEY_4, KEY_5]:
 		select(g, k - KEY_1)
 		return true
 	if g.mode == g.Mode.MENU:
 		if k == KEY_O:
 			g.mode = g.Mode.OPTIONS
-		elif k == KEY_J:
-			g.mode = g.Mode.ARCHIVE
+		elif k in [KEY_J, KEY_B]:
+			show_archive(g, k == KEY_B)
 		elif k == KEY_L:
 			g.mode = g.Mode.TRAINING
 		else:
 			return false
 	elif g.mode in [g.Mode.OPTIONS, g.Mode.ARCHIVE, g.Mode.TRAINING]:
 		if k == KEY_ESCAPE:
-			g.mode = g.Mode.MENU
+			close_archive(g)
 		elif g.mode == g.Mode.TRAINING and k in [KEY_1, KEY_2, KEY_3]:
 			select(g, k - KEY_1)
 		elif g.mode == g.Mode.OPTIONS:
@@ -150,12 +265,21 @@ func key(g, k):
 
 
 func hover(g):
+	if g.mode == g.Mode.RESULT:
+		return not g.spell_lab and FINDINGS.has_point(g.mouse)
+	if g.mode == g.Mode.ARCHIVE and TAB.has_point(g.mouse):
+		return true
 	if g.mode in [g.Mode.MENU, g.Mode.TRAINING]:
 		for i in 2:
 			if endurance_box(i, g.mode == g.Mode.MENU).has_point(g.mouse):
 				return true
 	if g.mode == g.Mode.MENU:
-		return SETTINGS.has_point(g.mouse) or TRAIN.has_point(g.mouse) or ARCHIVE.has_point(g.mouse)
+		return (
+			BOND_BUTTON.has_point(g.mouse)
+			or SETTINGS.has_point(g.mouse)
+			or TRAIN.has_point(g.mouse)
+			or ARCHIVE.has_point(g.mouse)
+		)
 	if g.mode == g.Mode.OPTIONS:
 		for i in 5:
 			for side in 2:
@@ -170,6 +294,14 @@ func hover(g):
 
 func draw(g):
 	g.hud.draw_rect(g.FULL, Color("060f27db"))
+	if g.mode == g.Mode.ARCHIVE:
+		var title = "战绩图鉴" if bonds else "羁绊图鉴"
+		g.button(TAB, title if g.touch_ui else title + "   [ Tab ]", false)
+		var back = "返回结算" if from_results else "返回选角"
+		g.button(RETURN, back if g.touch_ui else back + "   [ Esc ]", false)
+		if bonds:
+			discoveries(g)
+			return
 	var context = g.HERO[g.hero] + ("   /   困难" if g.hard else "   /   普通")
 	match g.mode:
 		g.Mode.OPTIONS:
@@ -264,10 +396,12 @@ func draw(g):
 					g.trim(Rect2(x - 41, 451, 82, 82), g.RULE)
 					g.mid("?", x, 504, 30, g.MUTED)
 					g.mid("未招募", x, 563, 17, g.MUTED)
-	g.button(RETURN, "返回选角" if g.touch_ui else "返回选角   [ Esc ]", false)
+	if g.mode != g.Mode.ARCHIVE:
+		g.button(RETURN, "返回选角" if g.touch_ui else "返回选角   [ Esc ]", false)
 
 
 func result(g):
+	result_link(g)
 	for x in [126, 1154]:
 		var r = Rect2(x - 106, 105, 212, 502)
 		g.hud.draw_rect(r, g.DARK)

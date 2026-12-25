@@ -132,20 +132,26 @@ var timers := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var bullet_speed := 1.0
 var freeze := 0.0
 var doll_fire_cd := 0.0
-const AWAKEN = ["火圈连爆", "环形剑阵", "交叉火力", "冰弹反射"]
-const AWAKEN_HELP = ["火圈依次引爆周围敌人", "反击剑阵与短暂无敌", "双翼人偶交叉贯穿", "解冻时反射最多八发"]
-var triggers := [0, 0, 0, 0]
+var book = preload("res://chronicle.gd").new()
+var bond_enabled := [true, true, true, true, false, false]
+const RIFT_BLADE = 4
+const SILVER_THREAD = 5
+const AWAKEN = ["火圈连爆", "环形剑阵", "交叉火力", "冰弹反射", "隙间十字斩", "双线交织"]
+const AWAKEN_HELP = ["火圈依次引爆周围敌人", "反击剑阵与短暂无敌", "双翼人偶交叉贯穿", "解冻时反射最多八发", "再追加纵向贯穿斩", "两侧人偶同时贯穿"]
+var triggers := [0, 0, 0, 0, 0, 0]
 var blades := []
 var ice_damage := 0
-var link_damage := [0, 0, 0, 0]
-var link_until := [0.0, 0.0, 0.0, 0.0]
+var link_damage := [0, 0, 0, 0, 0, 0]
+var link_until := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var thaw_count := 0
-var reactions := [0, 0, 0, 0]
+var reactions := [0, 0, 0, 0, 0, 0]
 const BONDS = [
 	[0, 1, "隙间引燃", "激光追加火圈"],
 	[2, 3, "时停斩", "怀表消弹时斩击"],
 	[1, 4, "人偶布阵", "人偶命中留火圈"],
-	[2, 5, "碎冰结界", "解冻消除近身弹"]
+	[2, 5, "碎冰结界", "解冻消除近身弹"],
+	[0, 3, "隙间返刃", "擦弹反击横斩远敌"],
+	[2, 4, "银线人偶", "怀表消弹人偶贯穿"]
 ]
 var enemies := []
 var shots := []
@@ -163,6 +169,7 @@ var flash := 0.0
 
 
 func start_run():
+	bond_enabled = book.begin_run()
 	hit_stop = 0
 	finish_text = ""
 	mode = Mode.PLAY
@@ -499,7 +506,7 @@ func graze():
 		treasures.on_counter(self)
 		if awakened(1):
 			inv = maxf(inv, 0.38)
-			triggers[1] += 1
+			trigger_awakening(1)
 			blades.append({p = player, r = 0.0, hits = []})
 		counter_flash = 0.8
 		stack = 0
@@ -508,6 +515,9 @@ func graze():
 		if e:
 			beam(player, e, 40, Color("ffbedf") if hero == 0 else Color("ffda75"))
 		if levels[3]:
+			book.advance(self, RIFT_BLADE, book.AVAILABLE)
+			if bond_enabled[RIFT_BLADE] and levels[0]:
+				rift_blade()
 			for enemy in enemies:
 				effect(enemy.p - Vector2(50, -38), enemy.p + Vector2(50, -38), HUES[3], 11)
 				damage(enemy, 65 * levels[3], 3)
@@ -851,13 +861,57 @@ func ignite(pos, link = -1):
 	)
 
 
+func rift_blade():
+	var far = null
+	for e in enemies:
+		if (
+			e.hp > 0
+			and (not far or player.distance_squared_to(e.p) > player.distance_squared_to(far.p))
+		):
+			far = e
+	if not far:
+		return
+	var p = far.p
+	var cross = awakened(RIFT_BLADE)
+	for axis in [Vector2.RIGHT, Vector2.DOWN] if cross else [Vector2.RIGHT]:
+		var a = p + (AREA.position - p) * axis
+		var b = p + (AREA.end - p) * axis
+		effect(a, b, HUES[0], 14, 0.22)
+		for e in enemies:
+			if e.hp > 0 and absf((e.p - p).cross(axis)) <= e.r + 10:
+				linked_hit(e, 32, 3, RIFT_BLADE)
+	reaction(RIFT_BLADE)
+	if cross:
+		trigger_awakening(RIFT_BLADE)
+
+
+func silver_thread():
+	var target = nearest(player)
+	if not target:
+		return
+	var dual = awakened(SILVER_THREAD)
+	for i in 2 if dual else 1:
+		beam(doll(i), target, 18, HUES[4], 4, 10, SILVER_THREAD)
+	reaction(SILVER_THREAD)
+	if dual:
+		trigger_awakening(SILVER_THREAD)
+
+
+func trigger_awakening(id):
+	triggers[id] += 1
+	book.advance(self, id, book.MASTERED)
+
+
 func reaction(id):
+	book.advance(self, id, book.FOUND)
 	reactions[id] += 1
 	combos += 1
 	rate(4, BONDS[id][2])
 
 
 func awakened(i, upgrade = -1):
+	if not bond_enabled[i]:
+		return false
 	var a = BONDS[i][0]
 	var b = BONDS[i][1]
 	var left = levels[a] + int(upgrade == a)
@@ -884,7 +938,7 @@ func bond_preview(id):
 	var hints = []
 	for i in BONDS.size():
 		var bond = BONDS[i]
-		if id != bond[0] and id != bond[1]:
+		if not bond_enabled[i] or (id != bond[0] and id != bond[1]):
 			continue
 		var partner = bond[1] if id == bond[0] else bond[0]
 		if awakened(i, id):
@@ -893,7 +947,7 @@ func bond_preview(id):
 			hints.append(bond[2] + " · " + bond[3])
 	if hints.is_empty():
 		for i in BONDS.size():
-			if id in BONDS[i]:
+			if bond_enabled[i] and id in BONDS[i]:
 				var other = BONDS[i][1] if id == BONDS[i][0] else BONDS[i][0]
 				hints.append("搭配" + CARDS[other] + " · " + AWAKEN[i])
 	return hints
@@ -918,7 +972,7 @@ func detonate(pool):
 	var pos = target.p
 	pool.last = pos
 	if pool.bursts == 0:
-		triggers[0] += 1
+		trigger_awakening(0)
 	pool.bursts += 1
 	effect(origin, pos, HUES[1], 6)
 	effect(pos, pos, HUES[1], 84)
@@ -939,7 +993,7 @@ func reflect_ice():
 			if n == 8:
 				break
 	if n:
-		triggers[3] += 1
+		trigger_awakening(3)
 
 
 func attacks(dt):
@@ -972,7 +1026,7 @@ func attacks(dt):
 			for i in levels[4]:
 				shoot(doll(i), target, 2)
 			if awakened(2):
-				triggers[2] += 1
+				trigger_awakening(2)
 				for side in [-1, 1]:
 					var start = player + player.direction_to(target.p).orthogonal() * side * 94
 					beam(start, target, 7, HUES[4], 4, 7, 2)
@@ -997,6 +1051,10 @@ func attacks(dt):
 		var count = erase(radius, true, true)
 		if count and levels[3]:
 			time_slash(target)
+		if count:
+			book.advance(self, SILVER_THREAD, book.AVAILABLE)
+			if bond_enabled[SILVER_THREAD] and levels[4]:
+				silver_thread()
 		contrib[2] += count
 		stats.record_cancel(self, count, false)
 		effect(player, player, HUES[2], radius, 0.5)

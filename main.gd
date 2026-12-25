@@ -1,7 +1,6 @@
 extends "res://expedition.gd"
 
 var journal = preload("res://journal_ui.gd").new()
-var book = preload("res://chronicle.gd").new()
 
 const Soundtrack = preload("res://soundtrack.gd")
 const MagicFx = preload("res://magic_fx.gd")
@@ -224,7 +223,7 @@ func quick_hint(id):
 		return skill_hint()
 	for i in BONDS.size():
 		var bond = BONDS[i]
-		if id not in bond:
+		if not bond_enabled[i] or id not in bond:
 			continue
 		if awakened(i, id) and not awakened(i):
 			return "觉醒 · " + AWAKEN[i]
@@ -315,7 +314,6 @@ func start_run():
 	offer_preview = 0
 	skill_flash = 0
 	spell_flash = 0
-	book.resolved = false
 	if sounds:
 		sounds.silence()
 	clear_controls()
@@ -1183,8 +1181,8 @@ func menu():
 	music_button(MENU_MUSIC)
 	button(DIFFICULTY, ("困难" if hard else "普通") + ("   切换" if touch_ui else "   [ N ]"), false)
 	if hard:
-		draw_rect(Rect2(75, 180, 320, 40), DARK)
-		label("交错增援  ·  符卡追加对射", 76, 208, 18, GOLD)
+		label("交错增援", 513, 137, 15, GOLD)
+		label("符卡追加对射", 513, 160, 15, GOLD)
 	yin(Vector2(92, 438), 18, GOLD)
 	label("第 一 幕    /    M I S T Y   L A K E", 128, 445, 17, GOLD)
 	line(404, 438, 500, 438, GOLD)
@@ -1714,7 +1712,7 @@ func result_screen():
 			details.append(AWAKEN[i] + " " + link_value(i))
 		elif reactions[i] > 0:
 			details.append(BONDS[i][2] + " " + link_value(i))
-	mid("  ".join(details), 640, 550, 14, GOLD)
+	mid("  ".join(details), 640, 550, 12 if details.size() > 4 else 14, GOLD)
 	var items = []
 	for item in treasures.held:
 		items.append(Treasures.NAMES[item] + " ×%d" % treasures.uses[item])
