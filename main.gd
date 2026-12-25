@@ -1911,7 +1911,7 @@ func draw_trial_ice():
 func trial_panel():
 	var left = maxf(0, TRIAL_SECONDS - trial_time)
 	var danger = left <= 3
-	var objective = "受击不超过 1 次" if trial == Trial.SAFE else "无伤 · 擦过 8 颗不同的弹"
+	var objective = TRIAL_OBJECTIVES[trial]
 	portrait(ART[2], Rect2(1000, 18, 64, 64))
 	label("琪露诺", 1078, 56, 24, SKY)
 	hud.draw_rect(TOUCH_PAUSE, Color("233550"))
@@ -1933,11 +1933,12 @@ func trial_panel():
 	mid("低速集中" if slow else "高速移动", 1131, 648, 24, SKY if slow else WHITE, true)
 	mid("按住右半屏低速" if touch_ui else "按住 Shift 低速", 1131, 679, 18, WHITE)
 	if trial_intro > 0:
-		hud.draw_rect(Rect2(120, 246, 744, 183), Color(DARK, 0.93))
-		trim(Rect2(125, 251, 734, 173), SKY)
-		mid("琪露诺  /  耐久符卡", 492, 294, 23, SKY)
-		mid("「绝对零度的十二秒」", 492, 351, 40, WHITE, true)
-		mid("仅可移动与擦弹   ·   " + objective, 492, 401, 22, GOLD)
+		hud.draw_rect(Rect2(120, 231, 744, 220), Color(DARK, 0.93))
+		trim(Rect2(125, 236, 734, 210), SKY)
+		mid("琪露诺  /  耐久练习" if spell_lab else "琪露诺  /  耐久符卡", 492, 279, 23, SKY)
+		mid("「绝对零度的十二秒」", 492, 335, 40, WHITE, true)
+		mid("坚持 12 秒  ·  " + objective, 492, 379, 23, GOLD)
+		mid(TRIAL_RULE, 492, 421, 19, WHITE)
 	elif trial_break > 0:
 		mid("冰晶碎裂" if left <= 0 else "挑战结束", 492, 335, 42, WHITE, true)
 	elif player.y > 100:
@@ -2072,7 +2073,7 @@ func intermission_screen():
 	var sub = "雾之湖已通关  ·  援助已保留，试炼失败只失去额外奖励"
 	if 2 in survived_spells:
 		sub = "撑过交错霜华  ·  雾之湖已通关，援助已保留"
-	var foot = "仅可移动与擦弹  ·  射击、援助、羁绊、技能与符卡封印  ·  不消耗生命和残机"
+	var foot = TRIAL_RULE
 	if mode == Mode.GIFT:
 		heading = "选择过关援助"
 		sub = trial_summary()
@@ -2120,7 +2121,7 @@ func intermission_screen():
 			var id = pact_choices[i] if pact_screen else i
 			var title = PACT_NAMES[id] if pact_screen else TRIAL_NAMES[i]
 			var tag = ["稳妥  /  12 秒", "冒险  /  12 秒", "跳过试炼"][i]
-			var cost = ["受击不超过 1 次", "无伤并擦过 8 颗敌弹", "保留普通援助"][i]
+			var cost = TRIAL_OBJECTIVES[i] if i < 2 else "保留普通援助"
 			var gain = ["可重抽一张候选", "可指定一名援助进入候选", "直接前往选卡"][i]
 			if pact_screen:
 				tag = "自由出发" if id == Pact.NONE else "异变契约"
@@ -2156,7 +2157,11 @@ func intermission_screen():
 			label(str(i + 1), box.position.x + 16, 225, 18, c)
 	if mode == Mode.GIFT and reward_available and trial == Trial.BOLD:
 		button(NOMINATE_BUTTON, "指定援助")
-	mid(foot, 640, 676 if mode == Mode.GIFT else 620, 19, MUTED)
+	if mode == Mode.FORK:
+		mid("特殊规则  /  " + TRIAL_RULE, 640, 598, 21, SKY)
+		mid("失败只失去额外奖励，生命、残机和正关构筑全部保留", 640, 642, 19, WHITE)
+	else:
+		mid(foot, 640, 676 if mode == Mode.GIFT else 620, 19, MUTED)
 
 
 func practice_panel():

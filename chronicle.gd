@@ -79,10 +79,14 @@ func record(g, phase):
 	)
 
 
+func practice_id(g):
+	return 5 + g.trial if g.spell_lab and g.trial != g.Trial.SKIP else g.phase
+
+
 func attempt(g):
-	var r = record(g, g.phase)
+	var r = record(g, practice_id(g))
 	r.tries += 1
-	file.set_value("practice", key(g, g.phase), r)
+	file.set_value("practice", key(g, practice_id(g)), r)
 	flush()
 
 
@@ -99,13 +103,13 @@ func finish(g):
 		return
 	resolved = true
 	if g.spell_lab:
-		var r = record(g, g.phase)
+		var r = record(g, practice_id(g))
 		if g.won:
 			r.clears += 1
 			r.captures += g.captures
 			if g.captures and (r.best <= 0 or g.phase_time < r.best):
 				r.best = g.phase_time
-		file.set_value("practice", key(g, g.phase), r)
+		file.set_value("practice", key(g, practice_id(g)), r)
 	else:
 		var score = g.stats.score(g)
 		file.set_value("best", key(g, 0), maxi(best(g), score))

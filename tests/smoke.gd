@@ -1331,6 +1331,41 @@ func check_records():
 	key_press(g, KEY_L)
 	key_press(g, KEY_1)
 	check(g.mode == g.Mode.TRAINING, "Practice unlock bypass")
+	touch(g, 7, g.journal.endurance_box(1, false).get_center())
+	check(
+		g.spell_lab and g.trial_active and g.trial == g.Trial.BOLD, "Endurance locked on fresh save"
+	)
+	g.trial_time = 12
+	g.trial_grazes = 8
+	g.finish_trial()
+	check(
+		g.mode == g.Mode.RESULT and g.won and not g.reward_available, "Practice entered gift flow"
+	)
+	g.book.finish(g)
+	key_press(g, KEY_R)
+	check(
+		g.trial_active and g.trial == g.Trial.BOLD and g.trial_time == 0 and g.trial_intro > 0,
+		"Trial retry"
+	)
+	g.finish_trial()
+	key_press(g, KEY_ESCAPE)
+	touch(g, 7, g.journal.endurance_box(0, true).get_center())
+	check(g.trial_active and g.trial == g.Trial.SAFE, "Menu trial shortcut")
+	g.finish_trial()
+	g.book.finish(g)
+	check(
+		(
+			g.book.record(g, 5).tries == 1
+			and g.book.record(g, 6).tries == 2
+			and g.book.record(g, 6).clears == 1
+			and not g.book.history()
+			and not g.book.seen(2)
+		),
+		"Practice records mixed"
+	)
+	key_press(g, KEY_ESCAPE)
+	key_press(g, KEY_5)
+	check(g.trial_active and g.trial == g.Trial.BOLD, "Keyboard trial shortcut")
 	g.start_run()
 	g.levels[4] = 1
 	g.book.track(g)

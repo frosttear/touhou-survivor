@@ -11,6 +11,7 @@ func menu(g):
 	g.button(SETTINGS, "设置" if g.touch_ui else "设置   [ O ]", false)
 	g.button(ARCHIVE, "战绩图鉴" if g.touch_ui else "战绩图鉴  [ J ]", false)
 	g.button(TRAIN, "符卡练习" if g.touch_ui else "符卡练习  [ L ]", false)
+	draw_endurance(g, true)
 	if g.book.failed:
 		g.label("无法保存，本次记录仅在当前页面有效", 76, 252, 18, g.ROSE)
 
@@ -20,10 +21,44 @@ func option(i, side):
 
 
 func training(i):
-	return Rect2(147 + i * 338, 200, 310, 321)
+	return Rect2(147 + i * 338, 116, 310, 235)
+
+
+func endurance_box(i, menu_screen):
+	if menu_screen:
+		return Rect2(75 + 247 * i, 317, 230, 80)
+	return Rect2(147 + 500 * i, 478, 486, 98)
+
+
+func draw_endurance(g, menu_screen):
+	if menu_screen:
+		g.canvas.draw_rect(Rect2(74, 259, 479, 53), g.DARK)
+		g.mid("耐久练习  ·  绝对零度的十二秒", 314, 282, 21, g.SKY, true)
+		g.mid("仅可移动与擦弹  ·  不发放奖励", 314, 305, 17, g.WHITE)
+	else:
+		g.mid("耐久练习  /  琪露诺「绝对零度的十二秒」", 640, 406, 26, g.SKY, true)
+		g.mid(g.TRIAL_RULE + "  ·  不发放奖励", 640, 447, 19, g.WHITE)
+	for i in 2:
+		var r = endurance_box(i, menu_screen)
+		var x = r.get_center().x
+		var y = r.position.y
+		var ink = g.SKY if i == 0 else g.GOLD
+		g.canvas.draw_rect(r, g.DARK)
+		g.trim(r.grow(-3), ink if not r.has_point(g.mouse) else g.WHITE)
+		var title = g.TRIAL_NAMES[i] + ("" if g.touch_ui else "  [ %d ]" % (4 + i))
+		g.mid(title, x, y + 32, 23, ink, true)
+		g.mid(g.TRIAL_OBJECTIVES[i], x, y + 60, 18, g.WHITE)
+		if not menu_screen:
+			var record = g.book.record(g, 5 + i)
+			g.mid("尝试 %d   /   通过 %d" % [record.tries, record.clears], x, y + 84, 16, g.MUTED)
 
 
 func select(g, i):
+	if i >= 3:
+		g.book.selected = i
+		g.practice_trial(i - 3)
+		g.book.attempt(g)
+		return
 	var id = g.book.pages[i]
 	if not g.book.seen(id):
 		return
@@ -52,6 +87,11 @@ func change(g, i, side):
 
 
 func tap(g, pos):
+	if g.mode in [g.Mode.MENU, g.Mode.TRAINING]:
+		for i in 2:
+			if endurance_box(i, g.mode == g.Mode.MENU).has_point(pos):
+				select(g, i + 3)
+				return true
 	if g.mode == g.Mode.MENU:
 		if SETTINGS.has_point(pos):
 			g.mode = g.Mode.OPTIONS
@@ -80,6 +120,9 @@ func tap(g, pos):
 
 
 func key(g, k):
+	if g.mode in [g.Mode.MENU, g.Mode.TRAINING] and k in [KEY_4, KEY_5]:
+		select(g, k - KEY_1)
+		return true
 	if g.mode == g.Mode.MENU:
 		if k == KEY_O:
 			g.mode = g.Mode.OPTIONS
@@ -107,6 +150,10 @@ func key(g, k):
 
 
 func hover(g):
+	if g.mode in [g.Mode.MENU, g.Mode.TRAINING]:
+		for i in 2:
+			if endurance_box(i, g.mode == g.Mode.MENU).has_point(g.mouse):
+				return true
 	if g.mode == g.Mode.MENU:
 		return SETTINGS.has_point(g.mouse) or TRAIN.has_point(g.mouse) or ARCHIVE.has_point(g.mouse)
 	if g.mode == g.Mode.OPTIONS:
@@ -158,8 +205,8 @@ func draw(g):
 				g.MUTED
 			)
 		g.Mode.TRAINING:
-			g.mid("符卡练习", 640, 95, 40, g.GOLD, true)
-			g.mid(context + "   /   一次受击结束，满灵力起步，无援助", 640, 151, 21)
+			g.mid("符卡练习", 640, 55, 36, g.GOLD, true)
+			g.mid(context + "   /   正关符卡满灵力起步，无援助，受击即结束", 640, 94, 21)
 			for i in 3:
 				var p = g.book.pages[i]
 				var r = training(i)
@@ -167,25 +214,26 @@ func draw(g):
 				var seen = g.book.seen(p)
 				g.hud.draw_rect(r, g.DARK)
 				g.trim(r, g.GOLD if seen and r.has_point(g.mouse) else g.RULE)
-				g.mid("第 %d 张    /    %d 秒" % [i + 1, g.SPELL_LIMITS[p]], x, 253, 19, g.SKY)
+				g.mid("第 %d 张    /    %d 秒" % [i + 1, g.SPELL_LIMITS[p]], x, 151, 19, g.SKY)
 				if not seen:
-					g.mid("未遇见", x, 333, 28, g.MUTED, true)
-					g.mid("正关中遇见后开放", x, 398, 19, g.MUTED)
+					g.mid("未遇见", x, 208, 28, g.MUTED, true)
+					g.mid("正关中遇见后开放", x, 266, 19, g.MUTED)
 					continue
 				var record = g.book.record(g, p)
-				g.mid(g.BOSS_SPELLS[p], x, 310, 25, g.WHITE, true)
+				g.mid(g.BOSS_SPELLS[p], x, 195, 25, g.WHITE, true)
 				g.mid(
 					"尝试 %d   通过 %d   收取 %d" % [record.tries, record.clears, record.captures],
 					x,
-					361,
+					232,
 					17
 				)
-				g.mid("最快收取 %.2f 秒" % record.best if record.best else "尚未完美收取", x, 400, 18, g.MUTED)
+				g.mid("最快收取 %.2f 秒" % record.best if record.best else "尚未完美收取", x, 265, 18, g.MUTED)
 				g.button(
-					r.grow(-24).intersection(Rect2(0, 437, 1280, 60)),
+					Rect2(x - 130, 282, 260, 56),
 					"练习  [ %d ]" % (i + 1) if not g.touch_ui else "开始练习"
 				)
-			g.mid("无伤且不使用大招击破可收取，撑过时限也算通过", 640, 565, 19, g.GOLD)
+			g.mid("正关符卡无伤且不用大招击破可收取，撑过时限也算通过", 640, 374, 16, g.MUTED)
+			draw_endurance(g, false)
 		g.Mode.ARCHIVE:
 			g.mid("战绩与图鉴", 640, 76, 37, g.GOLD, true)
 			g.mid(context + "    /    最高分  %d" % g.book.best(g), 640, 119, 20)
@@ -265,6 +313,31 @@ func practice_result(g):
 	var r = Rect2(251, 62, 778, 595)
 	g.hud.draw_rect(r, g.DARK)
 	g.trim(r)
+	if g.trial != g.Trial.SKIP:
+		var record = g.book.record(g, g.book.practice_id(g))
+		g.mid("耐久练习  ·  " + g.TRIAL_NAMES[g.trial], 640, 147, 30, g.GOLD, true)
+		g.mid("「绝对零度的十二秒」", 640, 207, 36, g.WHITE, true)
+		g.mid(
+			"通过  ·  " + g.trial_grade() if g.won else "未达成",
+			640,
+			284,
+			39,
+			g.SKY if g.won else g.ROSE,
+			true
+		)
+		g.mid(
+			"%.1f 秒    /    受击 %d 次    /    擦弹 %d 次" % [g.trial_time, g.trial_hits, g.trial_grazes],
+			640,
+			340,
+			22
+		)
+		g.mid("目标  ·  坚持 12 秒，" + g.TRIAL_OBJECTIVES[g.trial], 640, 389, 20, g.GOLD)
+		g.mid(
+			"尝试 %d    通过 %d    /    练习不发放奖励" % [record.tries, record.clears], 640, 455, 20, g.MUTED
+		)
+		g.mid("点击重试再练一次" if g.touch_ui else "按 R 重试", 640, 516, 18, g.MUTED)
+		g.nav("重试符卡")
+		return
 	g.mid(g.BOSS_SPELLS[g.phase], 640, 156, 38, g.GOLD, true)
 	g.mid(g.finish_text if g.won else "练习受击", 640, 245, 41, g.SKY if g.won else g.ROSE, true)
 	g.mid(

@@ -6,6 +6,8 @@ var finale: Finale
 const TRIAL_SECONDS := 12.0
 const HALL_SECONDS := 28.0
 const CORE_HP := 2600
+const TRIAL_OBJECTIVES = ["受击不超过 1 次", "无伤擦过 8 颗不同的弹"]
+const TRIAL_RULE = "仅可移动、低速和擦弹  ·  射击、援助、羁绊、技能与符卡封印"
 const TRIAL_NAMES = ["穿过薄冰", "冰隙穿行", "直接出发"]
 const PACT_NAMES = ["红雾弥漫", "永夜回响", "春雪异变", "不签契约"]
 const PACT_COST = ["小怪倒下时散射 3 发红弹", "敌弹周期性停顿后加速", "小怪倒下时留下减速雪地", "沿用原有的战场规则"]
@@ -68,6 +70,14 @@ func start_run():
 	snow.clear()
 	night_stop = false
 	saved.clear()
+
+
+func practice_trial(path):
+	start_run()
+	spell_lab = true
+	phase = 3
+	mode = Mode.FORK
+	choose_trial(path)
 
 
 func practice_spell(id):
@@ -240,12 +250,16 @@ func finish_trial():
 		trial_time >= TRIAL_SECONDS
 		and (trial_hits <= 1 if trial == Trial.SAFE else trial_hits == 0 and trial_grazes >= 8)
 	)
-	reward_available = trial_success
+	reward_available = trial_success and not spell_lab
 	clear_arena()
 	for key in saved:
 		set(key, saved[key])
 	saved.clear()
-	mode = Mode.GIFT
+	if spell_lab:
+		won = trial_success
+		mode = Mode.RESULT
+	else:
+		mode = Mode.GIFT
 
 
 func activate():
