@@ -15,7 +15,8 @@ var current := -1
 var phrase := -1
 var mix := 1.0
 var gain := 0.0
-var last_position := 0.0
+var web_entry := 0.0
+var web_started_ms := 0
 
 
 func _ready():
@@ -38,7 +39,8 @@ func transition(section, position):
 	active.stream = SPELL if section in ENTRY else LAKE
 	active.volume_linear = 0.0
 	active.play(position)
-	last_position = 0.0
+	web_entry = position
+	web_started_ms = Time.get_ticks_msec()
 	mix = 0.0 if outgoing.playing else 1.0
 
 
@@ -50,7 +52,7 @@ func follow_battle(g):
 		transition(section, offset(section, g.phase_time if section in ENTRY else 0.0))
 	elif section in ENTRY and cycle != phrase:
 		# Resume on the nearest matching beat, preserving whole phrases heard while paused.
-		var actual = active.get_playback_position()
+		var actual = web_position() if OS.has_feature("web") else active.get_playback_position()
 		var half = Patterns.CYCLE / 2
 		var drift = wrapf(actual - g.phase_time, -half, half)
 		if actual > 0 and absf(drift) > 0.12:
@@ -58,19 +60,23 @@ func follow_battle(g):
 	phrase = cycle
 
 
-func check_web_loop():
-	# Web samples that start mid-track can loop back to that entry point.
-	# Watch audio time here because the battle clock can be stopped.
-	var position = active.get_playback_position()
-	if position < last_position - 0.2 and position > 0.2:
-		active.play(0.0)
-		position = 0.0
-	last_position = position
+# The Web sample position worklet resets its counter during the first second.
+# Track elapsed real time so the music clock keeps moving when gameplay pauses.
+func web_position():
+	return web_entry + (Time.get_ticks_msec() - web_started_ms) / 1000.0
 
 
 func update(g, dt):
-	if OS.has_feature("web") and active.playing:
-		check_web_loop()
+	# Web samples loop back to their initial seek offset. Start the full loop once.
+	if (
+		OS.has_feature("web")
+		and web_entry > 0
+		and active.playing
+		and web_position() >= active.stream.get_length()
+	):
+		active.play(0.0)
+		web_entry = 0.0
+		web_started_ms = Time.get_ticks_msec()
 	var leaving = g.mode in [g.Mode.MENU, g.Mode.GUIDE, g.Mode.RESULT]
 	if leaving:
 		current = -1
