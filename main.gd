@@ -214,23 +214,56 @@ func link_value(i):
 func show_links():
 	var row = 0
 	for i in BONDS.size():
-		if time >= link_until[i]:
+		if time >= link_until[i] or not bond_stage(i):
 			continue
 		var y = 143 + row * 36
-		if player.x < 349 and absf(player.y - y) < 78:
+		if player.x < 394 and absf(player.y - y) < 78:
 			continue
-		var bond = BONDS[i]
-		hud.draw_rect(Rect2(32, y - 23, 310, 33), Color(DARK, 0.85))
-		for j in 2:
-			portrait(ALLY[bond[j]], Rect2(36 + j * 29, y - 20, 26, 26))
+		hud.draw_rect(Rect2(32, y - 23, 348, 33), Color(DARK, 0.85))
+		var title = AWAKEN[i] if triggers[i] else BONDS[i][2]
+		label(marks(i) + "  " + title, 42, y, 17, GOLD if triggers[i] else SKY)
 		label(
-			(AWAKEN[i] if awakened(i) else bond[2]) + " · 累计" + link_value(i),
-			100,
+			"累计 " + link_value(i) if link_damage[i] or i in [3, 6] else "已触发",
+			195,
 			y,
 			15,
-			HUES[bond[1]]
+			WHITE,
+			174,
+			RIGHT
 		)
 		row += 1
+
+
+func pause_bonds():
+	var rows = []
+	for i in BONDS.size():
+		var pair = BONDS[i]
+		if bond_enabled[i] and (levels[pair[0]] or levels[pair[1]]):
+			if bond_stage(i):
+				rows.push_front(i)
+			else:
+				rows.append(i)
+	for n in rows.size():
+		var i = rows[n]
+		var b = BONDS[i]
+		var x = 44 if n < 5 else 892
+		var y = 164 + (n % 5) * 79
+		var active = bond_stage(i) != Link.MISSING
+		var ink = GOLD if awakened(i) else (SKY if active else MUTED)
+		var state = "觉醒" if awakened(i) else "成型"
+		var info = link_effect(i)
+		if not active:
+			var missing = b[0] if not levels[b[0]] else b[1]
+			state = "待搭配"
+			info = "缺「" + MARKS[missing] + "」" + CARDS[missing] + " · " + b[3]
+		elif not stage_uses(i):
+			state += " · 待触发"
+		else:
+			state += " · %d 次" % stage_uses(i)
+		hud.draw_rect(Rect2(x, y - 26, 344, 69), DARK)
+		label(marks(i) + "  " + (AWAKEN[i] if awakened(i) else b[2]), x + 11, y, 19, ink)
+		label(state, x + 196, y, 16, ink, 136, RIGHT)
+		label(info, x + 11, y + 30, 16, WHITE)
 
 
 func aid_help(id):
@@ -243,18 +276,32 @@ func skill_hint():
 	return "结界消弹触发时停斩" if hero == 0 else "星光炮扫过火圈引爆"
 
 
+func aid_tag(id):
+	var links = bond_changes(id)
+	if links:
+		return "觉醒" if awakened(links[0], id) else "成型"
+	return "强化" if levels[id] else "新"
+
+
+func tier_badge(id):
+	var links = bond_changes(id)
+	return "%d阶" % (levels[id] + 1) + (" " + aid_tag(id) if links else "")
+
+
 func quick_hint(id):
-	if not levels[id] and skill_bond(id) >= 0:
-		return skill_hint()
-	for i in BONDS.size():
-		var bond = BONDS[i]
-		if not bond_enabled[i] or id not in bond:
-			continue
-		if awakened(i, id) and not awakened(i):
-			return "觉醒 · " + AWAKEN[i]
-		if levels[id] == 0 and levels[bond[1] if id == bond[0] else bond[0]]:
-			return bond[2] + " · " + bond[3]
+	var links = bond_changes(id)
+	if links:
+		var i = links[0]
+		return marks(i) + " · " + (AWAKEN[i] if awakened(i, id) else BONDS[i][2])
 	return aid_help(id)
+
+
+func slide_hint(id):
+	var links = bond_changes(id)
+	if not links:
+		return aid_help(id)
+	var i = links[0]
+	return marks(i) + " · " + link_effect(i, id)
 
 
 func clear_controls(keep_thumb := false):
@@ -286,7 +333,7 @@ func pick(index):
 	super.pick(index)
 	if upgrades > before:
 		aid_feedback = id
-		aid_time = 1.4
+		aid_time = 2.55 if changed_links else 1.4
 
 
 func activate():
@@ -893,7 +940,7 @@ func portrait(tex, r):
 		for n in 4:
 			var edge = pos + Vector2.from_angle(n * PI / 2 + PI / 4) * radius
 			canvas.draw_circle(edge, maxf(radius * 0.065, 1), ink)
-		mid(CARDS[tex][0], pos.x, pos.y + radius * 0.39, int(radius * 1.12), ink, true)
+		mid(MARKS[tex], pos.x, pos.y + radius * 0.46, int(radius * 1.32), ink, true)
 		return
 	canvas.draw_texture_rect(tex, r, false)
 	canvas.draw_rect(r, Color("f4ddb488"), false, 1)
@@ -973,17 +1020,43 @@ func draw_meter(side, slots, value, ink, pulse, breathing):
 	if breathing:
 		opacity += 0.14 + 0.12 * sin(clock * 3.4)
 	opacity = lerpf(opacity, 0.82, smoothstep(0.0, 0.52, pulse))
-	var gap = 0.9 / METER_RADIUS
+	var health = side < 0 and not trial_active
+	var gap = (3.6 if health else 0.9) / METER_RADIUS
+	if health:
+		opacity = lerpf(0.70, 0.97, smoothstep(0.0, 0.52, pulse))
+	var width = 6.5 if health else 4.0
 	for i in slots:
 		var a = meter_angle(side, float(i) / slots) - side * gap
 		var b = meter_angle(side, float(i + 1) / slots) + side * gap
-		draw_arc(player, METER_RADIUS, a, b, 16, Color(DARK, 0.32), 6, true)
-		draw_arc(player, METER_RADIUS, a, b, 16, Color(WHITE, 0.13), 3.5, true)
+		draw_arc(
+			player,
+			METER_RADIUS,
+			a,
+			b,
+			16,
+			Color(DARK, 0.83 if health else 0.32),
+			9.0 if health else 6.0,
+			true
+		)
+		draw_arc(
+			player,
+			METER_RADIUS,
+			a,
+			b,
+			16,
+			Color(WHITE, 0.18 if health else 0.13),
+			width - 0.5,
+			true
+		)
 		var fill = clampf(value - i, 0, 1)
 		if fill > 0:
-			draw_arc(player, METER_RADIUS, a, lerpf(a, b, fill), 16, Color(ink, opacity), 4, true)
+			draw_arc(
+				player, METER_RADIUS, a, lerpf(a, b, fill), 16, Color(ink, opacity), width, true
+			)
 		elif side < 0 and i == lost_segment and pulse > 0.48:
-			draw_arc(player, METER_RADIUS, a, b, 16, Color(WHITE, (pulse - 0.48) / 0.24), 4, true)
+			draw_arc(
+				player, METER_RADIUS, a, b, 16, Color(WHITE, (pulse - 0.48) / 0.24), width, true
+			)
 
 
 func meter_notice(side, text, pulse, ink):
@@ -1164,10 +1237,10 @@ func _draw():
 			if (
 				keyboard
 				or (touch_ui and wheel_mode == Wheel.PLAYER)
-				or (not touch_ui and aid_time > 0.55)
+				or (aid_time > 0.55 and (not touch_ui or changed_links))
 			):
 				draw_player_choices(keyboard)
-			if not keyboard and (touch_ui or aid_time <= 0.55):
+			if not keyboard and (aid_time <= 0.55 or (touch_ui and not changed_links)):
 				draw_ready_notice()
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * (0.6 if full_effects else 0.23)))
@@ -1331,6 +1404,8 @@ func render_hud():
 				pause_offers()
 				if not trial_active:
 					treasure_list()
+					if not practice and not spell_lab:
+						pause_bonds()
 				if investigating:
 					mid(evidence_text(), 640, 542, 17, GOLD)
 				music_button(PAUSE_MUSIC)
@@ -1381,7 +1456,7 @@ func pause_offers():
 	hud.draw_rect(r, Color("29496c") if r.has_point(mouse) else Color("172e50"))
 	trim(r.grow(-4), GOLD)
 	for i in 3:
-		portrait(ALLY[offers[i]], Rect2(r.position + Vector2(20 + i * 55, 19), Vector2(52, 52)))
+		portrait(offers[i], Rect2(r.position + Vector2(20 + i * 55, 19), Vector2(52, 52)))
 	var title = "选择援助  × %d" % pending()
 	label(title if touch_ui else title + "    [ F ]", 610, 367, 25, GOLD, 241, CENTER, true)
 	label("›", 850, 367, 28, GOLD)
@@ -1480,9 +1555,9 @@ func quick_offers():
 		var c = HUES[id]
 		hud.draw_rect(r, Color(c, 0.27 if r.has_point(mouse) else 0.09))
 		line(r.position.x, y, r.position.x, r.end.y, c, 2)
-		portrait(ALLY[id], Rect2(1006, y + 6, 42, 42))
+		portrait(id, Rect2(1006, y + 6, 42, 42))
 		label("[%d]  %s" % ([i + 1, CARDS[id]]), 1058, y + 21, 17, c)
-		label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1217, y + 21, 14, GOLD)
+		label(aid_tag(id), 1217, y + 21, 14, GOLD)
 		label(quick_hint(id), 1058, y + 44, 14, WHITE)
 
 
@@ -1589,7 +1664,7 @@ func desktop_panel():
 				compact_aid(i, n, 515)
 				n += 1
 				continue
-			portrait(ALLY[i], Rect2(1006, 512 + n * 28, 25, 25))
+			portrait(i, Rect2(1006, 512 + n * 28, 25, 25))
 			label(CARDS[i], 1047, 531 + n * 28, 16, HUES[i])
 			label(level_name(i), 1212, 531 + n * 28, 15, MUTED)
 			n += 1
@@ -1708,14 +1783,14 @@ func stage_status():
 func compact_aid(id, n, top):
 	var x = 1000 + 133 * (n % 2)
 	var y = top + n / 2 * 31
-	portrait(ALLY[id], Rect2(x, y, 24, 24))
+	portrait(id, Rect2(x, y, 24, 24))
 	label(CARDS[id] + " " + str(levels[id]), x + 27, y + 18, 15, HUES[id])
 
 
 func draw_bonds(id, x, y):
 	var hints = bond_preview(id)
 	if skill_bond(id) >= 0:
-		hints.append(skill_hint())
+		hints.insert(mini(2, hints.size()), skill_hint())
 	if hints.is_empty():
 		mid(HELP[id][2], x, y, 16, MUTED)
 	for i in mini(hints.size(), 3):
@@ -1733,7 +1808,7 @@ func choice_screen():
 		var c = HUES[id]
 		hud.draw_rect(r, Color("233353") if card_select == i else DARK)
 		trim(r, GOLD if card_select == i else RULE)
-		portrait(ALLY[id], Rect2(x - 85, 195, 170, 170))
+		portrait(id, Rect2(x - 85, 195, 170, 170))
 		mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 398, 17, c)
 		mid(CARDS[id], x, 441, 29, WHITE, true)
 		mid(aid_help(id), x, 486, 17, WHITE)
@@ -1816,7 +1891,7 @@ func result_screen():
 		if act >= 0:
 			var left = 268 + 382 * (row / 5)
 			var top = 378 + row % 5 * 31
-			portrait(ALLY[id], Rect2(left, top - 21, 25, 25))
+			portrait(id, Rect2(left, top - 21, 25, 25))
 			label(CARDS[id] + "  " + level_name(id), left + 36, top, 17, HUES[id])
 			var amount = (
 				"冻结 %d 次" % contrib[id]
@@ -1827,7 +1902,7 @@ func result_screen():
 			row += 1
 			continue
 		var y = 375 + row * 28
-		portrait(ALLY[id], Rect2(336, y - 20, 24, 24))
+		portrait(id, Rect2(336, y - 20, 24, 24))
 		label(CARDS[id] + "   Lv. %d" % levels[id], 380, y, 17, HUES[id])
 		label(
 			(
@@ -1862,7 +1937,7 @@ func result_screen():
 		)
 	var details = []
 	for i in reactions.size():
-		if awakened(i):
+		if triggers[i]:
 			details.append(AWAKEN[i] + " " + link_value(i))
 		elif reactions[i] > 0:
 			details.append(BONDS[i][2] + " " + link_value(i))
@@ -2084,7 +2159,7 @@ func touch_panel():
 					row += 1
 					continue
 				var y = 268 + row * 38
-				portrait(ALLY[i], Rect2(998, y, 34, 34))
+				portrait(i, Rect2(998, y, 34, 34))
 				label(CARDS[i], 1051, y + 27, 20, HUES[i])
 				label(level_name(i), 1208, y + 27, 18, MUTED)
 				row += 1
@@ -2126,12 +2201,10 @@ func draw_fixed_offers():
 		var p = box.position
 		var x = box.get_center().x
 		hud.draw_rect(box, Color(color, 0.23 if active else 0.08))
-		portrait(ALLY[id], Rect2(x - 25, p.y + 5, 50, 50))
+		portrait(id, Rect2(x - 25, p.y + 5, 50, 50))
 		mid(CARDS[id], x, p.y + 75, 18, color)
-		var tier = "%d阶" % (levels[id] + 1)
-		if new_bonds(id):
-			tier += "觉醒"
-		mid(tier, x, p.y + 96, 17, GOLD if new_bonds(id) else WHITE)
+		var tier = tier_badge(id)
+		mid(tier, x, p.y + 96, 17, GOLD if bond_changes(id) else WHITE)
 		if active:
 			trim(box, GOLD)
 
@@ -2160,9 +2233,9 @@ func draw_vertical_offers():
 		var id = offers[i]
 		var c = HUES[id]
 		hud.draw_rect(r, Color(c, 0.12))
-		portrait(ALLY[id], Rect2(1005, y + 7, 50, 50))
+		portrait(id, Rect2(1005, y + 7, 50, 50))
 		label(CARDS[id], 1065, y + 26, 21, c)
-		label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1216, y + 25, 17, GOLD)
+		label(aid_tag(id), 1216, y + 25, 17, GOLD)
 		label(quick_hint(id), 1065, y + 52, 15, WHITE)
 
 
@@ -2189,10 +2262,12 @@ func draw_speed_panel():
 	if aid_time > 0 and not slow:
 		hud.draw_rect(TOUCH_SLOW, Color("16263f"))
 		trim(TOUCH_SLOW.grow(-3), GOLD)
-		portrait(ALLY[aid_feedback], Rect2(1010, 620, 62, 62))
+		portrait(aid_feedback, Rect2(1010, 620, 62, 62))
 		label(CARDS[aid_feedback], 1084, 647, 23, GOLD)
 		label("已选 · " + ["1阶 初鸣", "2阶 共鸣"][levels[aid_feedback] - 1], 1084, 678, 20, WHITE)
-		hud.draw_rect(TOUCH_SLOW, Color(GOLD, maxf(0, aid_time - 1.12)))
+		hud.draw_rect(
+			TOUCH_SLOW, Color(GOLD, clampf(aid_time - (2.27 if changed_links else 1.12), 0, 0.28))
+		)
 	if not fixed_wheel:
 		if slide_box.has_area():
 			trim(slide_box, GOLD)
@@ -2223,10 +2298,27 @@ func keyboard_wheel(held):
 func draw_player_choices(keyboard = false):
 	var p = player_choice_anchor()
 	var side = choice_side()
-	var showing = keyboard or (stick.concentrated() and action_offset.length() >= DRAG_THRESHOLD)
+	var showing = (
+		keyboard
+		or (
+			wheel_mode == Wheel.PLAYER
+			and stick.concentrated()
+			and action_offset.length() >= DRAG_THRESHOLD
+		)
+	)
 	var available = not offers.is_empty() and not trial_active
 	if not showing:
 		var text = ""
+		if aid_time > 0.55 and changed_links:
+			var i = changed_links[0]
+			var pos = Vector2(clampf(player.x, 202, 782), player.y + side * 115)
+			var title = "觉醒 · " + AWAKEN[i] if awakened(i) else "成型 · " + BONDS[i][2]
+			if changed_links.size() > 1:
+				title += "  +%d" % (changed_links.size() - 1)
+			draw_rect(Rect2(pos - Vector2(180, 30), Vector2(360, 60)), Color(DARK, 0.82))
+			mid(marks(i) + "   " + title, pos.x, pos.y - 5, 21, GOLD if awakened(i) else SKY, true)
+			mid(link_effect(i), pos.x, pos.y + 20, 18, WHITE)
+			return
 		if aid_time > 0.55:
 			text = CARDS[aid_feedback] + " · %d阶" % levels[aid_feedback]
 		elif available and assist_flash > 0.35:
@@ -2250,9 +2342,19 @@ func draw_player_choices(keyboard = false):
 			var pos = p + Vector2((i - 2) * 96, side * (159 if i == 2 else 133))
 			var selected = slide_slot == slot and slide_id == id
 			var r = Rect2(pos - Vector2(32, 32), Vector2(64, 64))
+			var links = bond_changes(id)
 			var ink = GOLD if selected else WHITE
-			portrait(ALLY[id], r)
+			if links:
+				ink = GOLD if awakened(links[0], id) else SKY
+			portrait(id, r)
 			draw_rect(r.grow(2), ink, false, 4 if selected else 1)
+			if links:
+				var pair = BONDS[links[0]]
+				var other = pair[0] if pair[1] == id else pair[1]
+				var chip = pos + Vector2(29, -21)
+				draw_circle(chip, 16, DARK)
+				draw_arc(chip, 15, 0, TAU, 28, ink, 2, true)
+				mid(MARKS[other], chip.x, chip.y + 7, 20, HUES[other], true)
 			if keyboard:
 				var key = pos + Vector2(-25, -25)
 				draw_circle(key, 15, DARK)
@@ -2260,18 +2362,16 @@ func draw_player_choices(keyboard = false):
 				mid(str(i), key.x, key.y + 7, 20, GOLD, true)
 				draw_rect(Rect2(pos + Vector2(-44, -64), Vector2(88, 23)), Color(DARK, 0.9))
 				mid(CARDS[id], pos.x, pos.y - 46, 17, HUES[id])
-			var badge = "%d阶" % (levels[id] + 1)
-			if new_bonds(id):
-				badge += "觉醒"
+			var badge = tier_badge(id)
 			draw_rect(Rect2(pos + Vector2(-44, 34), Vector2(88, 26)), Color(DARK, 0.86))
-			mid(badge, pos.x, pos.y + 54, 20, ink)
+			mid(badge, pos.x, pos.y + 54, 18 if links else 20, ink)
 	if keyboard:
 		return
 	var headline = ""
 	var detail = ""
 	if available and slide_id >= 0 and offers[slide_slot] == slide_id:
 		headline = CARDS[slide_id] + " · " + aid_preview(slide_id)
-		detail = quick_hint(slide_id)
+		detail = slide_hint(slide_id)
 	elif slide_box == TOUCH_SKILL:
 		headline = SKILL[hero]
 		if skill_bond() >= 0:
@@ -2294,8 +2394,8 @@ func draw_player_choices(keyboard = false):
 
 func aid_preview(id):
 	var change = "新获 1阶 初鸣" if levels[id] == 0 else "1阶 → 2阶 共鸣"
-	if new_bonds(id):
-		change += " · 觉醒"
+	if bond_changes(id):
+		change += " · " + aid_tag(id)
 	return change
 
 
@@ -2330,11 +2430,9 @@ func draw_action_stick():
 			var id = offers[i - 1]
 			target = p + Vector2.UP.rotated(angle) * 133
 			var r = Rect2(target - Vector2(25, 25), Vector2(50, 50))
-			portrait(ALLY[id], r)
+			portrait(id, r)
 			hud.draw_rect(r.grow(2), color, false, 4 if selected else 1.5)
-			var badge = "%d阶" % (levels[id] + 1)
-			if new_bonds(id):
-				badge += "觉醒"
+			var badge = tier_badge(id)
 			hud.draw_rect(Rect2(target.x - 38, target.y + 26, 76, 25), Color(DARK, 0.96))
 			mid(badge, target.x, target.y + 46, 18, GOLD if selected or levels[id] else WHITE)
 		else:
@@ -2603,7 +2701,7 @@ func intermission_screen():
 			hud.draw_rect(box, DARK)
 			trim(box, HUES[i] if enabled else RULE)
 			if act >= 0:
-				portrait(ALLY[i], Rect2(p + Vector2(10, 22), Vector2(64, 64)))
+				portrait(i, Rect2(p + Vector2(10, 22), Vector2(64, 64)))
 				label(ALLIES[i], p.x + 86, p.y + 32, 19, HUES[i])
 				label(CARDS[i], p.x + 86, p.y + 61, 18)
 				var tag = "指定" if touch_ui else "指定  [ " + "123456789QWER"[roster.find(i)] + " ]"
@@ -2617,7 +2715,7 @@ func intermission_screen():
 				if not enabled:
 					hud.draw_rect(box, Color("06112870"))
 				continue
-			portrait(ALLY[i], Rect2(p + Vector2(14, 15), Vector2(100, 100)))
+			portrait(i, Rect2(p + Vector2(14, 15), Vector2(100, 100)))
 			label(ALLIES[i], p.x + 128, p.y + 44, 23, HUES[i], -1, 0, true)
 			label(CARDS[i], p.x + 128, p.y + 79, 19)
 			var hint = (
@@ -2683,7 +2781,7 @@ func intermission_screen():
 		diamond(x, 193, 7, c)
 		if mode == Mode.GIFT:
 			var id = offers[i]
-			portrait(ALLY[id], Rect2(x - 48, 209, 96, 96))
+			portrait(id, Rect2(x - 48, 209, 96, 96))
 			mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 329, 17, c)
 			mid(CARDS[id], x, 361, 24, WHITE, true)
 			mid(aid_help(id), x, 388, 16)

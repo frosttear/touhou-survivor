@@ -27,6 +27,8 @@ const LAUNCH_DELAY := 0.06
 const AREA := Rect2(20, 20, 944, 680)
 const BOSS_AT := 65.0
 const MAX_BOSS := 1820.0
+# Stable, unique marks for assistance, in the same order as CARDS.
+const MARKS = "扇火时斩偶冰枪蝶爪狐月箭波花渡镜日轮心塔莲拳槌逆雷门竹舞"
 const CARDS = [
 	"境界之扇",
 	"红莲阵",
@@ -258,6 +260,7 @@ const AWAKEN_HELP = [
 	"蝶爆半径扩大一倍",
 	"反击再追加全场剑气"
 ]
+var changed_links = []
 var triggers := [0, 0, 0, 0, 0, 0, 0, 0, 0]
 var blades := []
 var ice_damage := 0
@@ -341,6 +344,7 @@ func start_run():
 	link_damage.fill(0)
 	link_until.fill(0)
 	thaw_count = 0
+	changed_links = []
 	triggers.fill(0)
 	ice_damage = 0
 	levels.fill(0)
@@ -429,7 +433,7 @@ func pick(index):
 	if offers.is_empty() or mode not in [Mode.PLAY, Mode.CHOICE]:
 		return
 	var id = offers[index]
-	var gained = new_bonds(id)
+	changed_links = bond_changes(id)
 	levels[id] += 1
 	if not practice and not spell_lab:
 		book.discover(10 + id)
@@ -439,9 +443,15 @@ func pick(index):
 	draft()
 	if mode == Mode.CHOICE and offers.is_empty():
 		mode = choice_origin
-	if gained:
+	if changed_links:
 		cue("capture", 1.2)
-		announce("觉醒  ·  " + "  /  ".join(gained))
+		var i = changed_links[0]
+		announce(
+			(
+				("觉醒  ·  " + AWAKEN[i] if awakened(i) else "成型  ·  " + BONDS[i][2])
+				+ ("  +%d" % (changed_links.size() - 1) if changed_links.size() > 1 else "")
+			)
+		)
 	else:
 		cue("rank", 1.15)
 		announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
@@ -1035,32 +1045,71 @@ func silver_thread():
 
 func trigger_awakening(id):
 	triggers[id] += 1
+	link_until[id] = time + 1.6
 	book.advance(self, id, book.MASTERED)
 
 
 func reaction(id):
 	book.advance(self, id, book.FOUND)
 	reactions[id] += 1
+	link_until[id] = time + 1.6
 	combos += 1
 	rate(4, BONDS[id][2])
 
 
-func awakened(i, upgrade = -1):
+# Run-local state. The journal records a discovery only on an actual trigger.
+enum Link { MISSING, FORMED, AWAKE }
+
+
+func bond_stage(i, upgrade = -1):
 	if not bond_enabled[i]:
-		return false
+		return Link.MISSING
 	var a = BONDS[i][0]
 	var b = BONDS[i][1]
-	var left = levels[a] + int(upgrade == a)
-	var right = levels[b] + int(upgrade == b)
-	return left > 0 and right > 0 and left + right >= 3
+	var left = levels[a] + int(a == upgrade)
+	var right = levels[b] + int(b == upgrade)
+	if not left or not right:
+		return Link.MISSING
+	return Link.AWAKE if left + right >= 3 else Link.FORMED
+
+
+func awakened(i, upgrade = -1):
+	return bond_stage(i, upgrade) == Link.AWAKE
+
+
+func bond_changes(id):
+	var wake = []
+	var form = []
+	for i in BONDS.size():
+		if id not in BONDS[i] or not bond_enabled[i]:
+			continue
+		var after = bond_stage(i, id)
+		if after > bond_stage(i):
+			if after == Link.AWAKE:
+				wake.append(i)
+			else:
+				form.append(i)
+	return wake + form
 
 
 func new_bonds(id):
 	var names = []
-	for i in BONDS.size():
-		if awakened(i, id) and not awakened(i):
+	for i in bond_changes(id):
+		if awakened(i, id):
 			names.append(AWAKEN[i])
 	return names
+
+
+func stage_uses(i):
+	return triggers[i] if awakened(i) else reactions[i]
+
+
+func marks(i):
+	return MARKS[BONDS[i][0]] + "＋" + MARKS[BONDS[i][1]]
+
+
+func link_effect(i, upgrade = -1):
+	return AWAKEN_HELP[i] if awakened(i, upgrade) else BONDS[i][3]
 
 
 func level_name(id):
@@ -1072,20 +1121,15 @@ func level_name(id):
 
 func bond_preview(id):
 	var hints = []
+	for i in bond_changes(id):
+		var stage = "觉醒" if awakened(i, id) else "成型"
+		hints.append(marks(i) + " " + stage + " · " + link_effect(i, id))
 	for i in BONDS.size():
-		var bond = BONDS[i]
-		if not bond_enabled[i] or (id != bond[0] and id != bond[1]):
+		if not bond_enabled[i] or id not in BONDS[i]:
 			continue
-		var partner = bond[1] if id == bond[0] else bond[0]
-		if awakened(i, id):
-			hints.append(("已觉醒" if awakened(i) else "觉醒") + " · " + AWAKEN_HELP[i])
-		elif levels[partner]:
-			hints.append(bond[2] + " · " + bond[3])
-	if hints.is_empty():
-		for i in BONDS.size():
-			if bond_enabled[i] and id in BONDS[i]:
-				var other = BONDS[i][1] if id == BONDS[i][0] else BONDS[i][0]
-				hints.append("搭配" + CARDS[other] + " · " + AWAKEN[i])
+		var other = BONDS[i][1] if id == BONDS[i][0] else BONDS[i][0]
+		if not levels[other]:
+			hints.append("缺「" + MARKS[other] + "」" + CARDS[other] + " · " + BONDS[i][2])
 	return hints
 
 

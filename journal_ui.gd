@@ -58,7 +58,7 @@ func discoveries(g):
 		g.trim(r, g.GOLD if fresh else g.RULE)
 		for side in 2:
 			var box = Rect2(x + 16 + side * 59, y + 21, 55, 55)
-			g.portrait(g.ALLY[pair[side]], box)
+			g.portrait(pair[side], box)
 			if locked:
 				g.hud.draw_rect(box, Color("06112875"))
 		g.label(pair[2], x + 144, y + 45, 24, ink, -1, 0, true)
@@ -414,7 +414,7 @@ func draw(g):
 				var slot = 0
 				for j in a[6].size():
 					if a[6][j]:
-						g.portrait(g.ALLY[j], Rect2(887 + 27 * slot, y - 22, 25, 25))
+						g.portrait(j, Rect2(887 + 27 * slot, y - 22, 25, 25))
 						slot += 1
 			g.line(131, 388, 1149, 388)
 			g.mid("自机与援助    /    招募后点亮", 640, 430, 18, g.SKY)

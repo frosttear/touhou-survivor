@@ -2005,6 +2005,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_bond_markers()
 	preload("res://tests/campaign.gd").run(self)
 	check_lake_routes()
 	check_treasures()
@@ -2097,3 +2098,43 @@ func _initialize():
 			g.field.free()
 			g.free()
 	quit(failures)
+
+
+func check_bond_markers():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	check(g.MARKS.length() == g.CARDS.size(), "Missing mark")
+	for id in g.CARDS.size():
+		check(g.MARKS.count(g.MARKS[id]) == 1, "Ambiguous mark")
+	g.levels[2] = 1
+	g.offers = [3, 1, 4]
+	check(g.aid_tag(3) == "成型" and g.quick_hint(3) == "时＋斩 · 时停斩", "Formation preview")
+	check(g.bond_stage(1) == g.Link.MISSING and not g.bond_changes(4), "Locked link")
+	g.pick(0)
+	check(
+		(
+			g.changed_links == [1]
+			and g.bond_stage(1) == g.Link.FORMED
+			and g.book.state(1) == g.book.AVAILABLE
+		),
+		"Formation confused with trigger"
+	)
+	g.reaction(1)
+	check(g.link_until[1] > g.time and g.book.state(1) == g.book.FOUND, "Activation not shown")
+	g.offers = [2, 1, 4]
+	check(g.aid_tag(2) == "觉醒" and g.AWAKEN_HELP[1] in g.slide_hint(2), "Awakening preview")
+	g.pick(0)
+	check(
+		g.awakened(1) and g.changed_links == [1] and not g.bond_changes(3),
+		"Repeat awakening preview"
+	)
+	check(g.stage_uses(1) == 0 and g.reactions[1] == 1, "Base effect counted as awakening")
+	g.trigger_awakening(1)
+	check(g.stage_uses(1) == 1, "Awakening count missing")
+	g.start_run()
+	g.levels[0] = 1
+	g.levels[4] = 2
+	check(not g.changed_links and g.bond_changes(1) == [2, 0], "Multiple links")
+	g.hud.free()
+	g.field.free()
+	g.free()
