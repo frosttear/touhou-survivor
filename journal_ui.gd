@@ -43,7 +43,7 @@ func discoveries(g):
 		20,
 		g.WHITE
 	)
-	g.button(MORE, ("基础羁绊" if second else "异变羁绊") + ("" if g.touch_ui else "  [ P ]"), false)
+	g.button(MORE, ("基础羁绊" if second else "异变与挑战") + ("" if g.touch_ui else "  [ P ]"), false)
 	for i in range(6, total) if second else range(6):
 		var pair = g.BONDS[i]
 		var state = g.book.state(i)
@@ -82,6 +82,8 @@ func discoveries(g):
 				g.GOLD if state == g.book.MASTERED else g.SKY
 			)
 			g.label(g.AWAKEN_HELP[i], x + 18, y + 177, 17, g.MUTED)
+	if second:
+		collection(g)
 	var note = "正关各招募一次即可联动，任一方共鸣后觉醒。实际触发后点亮图鉴。"
 	if g.book.failed:
 		note = "无法写入存档，本次进度仅在当前页面有效"
@@ -378,7 +380,18 @@ func draw(g):
 			draw_endurance(g, false)
 		g.Mode.ARCHIVE:
 			g.mid("战绩与图鉴", 640, 76, 37, g.GOLD, true)
-			g.mid(context + "    /    最高分  %d" % g.book.best(g), 640, 119, 20)
+			g.mid(
+				(
+					context
+					+ (
+						"    /    三幕最高  %d    /    短篇最高  %d"
+						% [g.book.best(g, true), g.book.best(g, false)]
+					)
+				),
+				640,
+				119,
+				20
+			)
 			var runs = g.book.history()
 			if not runs:
 				g.mid("完成一局后，这里会保留最近六局的战绩", 640, 252, 22, g.MUTED)
@@ -387,7 +400,13 @@ func draw(g):
 				var y = 165 + i * 39
 				g.label(g.HERO[a[0]], 145, y, 18)
 				g.label("困难" if a[1] else "普通", 276, y, 18, g.MUTED)
-				g.label("通关" if a[2] else "止步", 356, y, 18, g.SKY if a[2] else g.ROSE)
+				g.label(
+					a[8] if a.size() > 8 and a[8] in ["真结局", "EX 止步"] else ("通关" if a[2] else "止步"),
+					356,
+					y,
+					17,
+					g.SKY if a[2] else g.ROSE
+				)
 				g.label(g.RANKS[a[4]], 441, y, 20, g.GOLD)
 				g.label(str(a[3]), 526, y, 19)
 				g.label(a[5], 657, y, 18, g.GOLD)
@@ -503,3 +522,35 @@ func practice_result(g):
 	g.mid("最快收取 %.2f 秒" % record.best if record.best else "尚未完美收取", 640, 439, 19, g.MUTED)
 	g.mid("按 R 快速重试" if not g.touch_ui else "点击重试可直接进入宣告", 640, 520, 18, g.MUTED)
 	g.nav("重试符卡")
+
+
+func collection(g):
+	var total = 0
+	var clears = 0
+	for id in 8:
+		var done = bool(g.book.stamps() & (1 << id))
+		var n = g.book.earned(id)
+		clears += int(done)
+		total += n
+		var x = 125 + id * 147
+		var ink = g.Incidents.INK[id] if done else g.MUTED
+		var rect = Rect2(x - 65, 393, 130, 105)
+		g.hud.draw_rect(rect, g.DARK)
+		g.trim(rect, ink if done else g.RULE)
+		g.mid(g.Incidents.NAMES[id], x, 430, 22, ink, true)
+		g.mid("已破" if done else "未破", x, 454, 14, ink)
+		for j in 4:
+			g.diamond(
+				x - 27 + j * 18, 478, 6, g.GOLD if g.book.captures_for(id) & (1 << j) else g.RULE
+			)
+	g.mid(
+		(
+			"长期挑战     /     异变通关  %d / 8       符卡收取  %d / 32       EX 收取  %d / 6       真结局  × %d"
+			% [clears, total, g.book.earned(8), g.book.ex_wins()]
+		),
+		640,
+		370,
+		20,
+		g.GOLD
+	)
+	g.mid("同一异变在第三幕开放全部四张符卡。金色标记表示曾完美收取。", 640, 535, 17, g.SKY)

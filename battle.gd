@@ -154,11 +154,13 @@ const SPELL = ["梦想封印", "极限火花"]
 const LIMITS = [5, 17, 40, 80, 125]
 var enhanced := false
 var act := -1
+var in_ex = false
 var incident := 0
 var stage_origin := 0.0
 enum Mode {
 	ROUTE,
 	GATE,
+	ENDING,
 	MENU,
 	PLAY,
 	CHOICE,
@@ -430,7 +432,7 @@ func pick(index):
 	var gained = new_bonds(id)
 	levels[id] += 1
 	if not practice and not spell_lab:
-		book.discover(10+id)
+		book.discover(10 + id)
 	upgrades += 1
 	timers[id] = 0
 	offers.clear()

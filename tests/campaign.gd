@@ -63,15 +63,26 @@ static func run(t):
 			t.check(g.mode == g.Mode.GIFT and g.offers.size() == 3, "Missing gift")
 			g.pick_gift(0)
 		t.check(
-			g.won and g.mode == g.Mode.RESULT and g.captures == 6 and g.survived_spells.size() == 3,
+			g.won and g.mode == g.Mode.ENDING and g.captures == 6 and g.survived_spells.size() == 3,
 			"Incomplete run"
 		)
+		g._physics_process(1)
+		t.key_press(g, KEY_ENTER)
+		t.check(g.mode == g.Mode.RESULT, "No ending exit")
 		t.check(g.upgrades == 3 and g.treasures.held.size() == 4, "Carryover failed")
 	g.book = preload("res://chronicle.gd").new()
 	t.check(g.book.file.load(slot) == OK, "Missing route flag")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
+	t.check(g.book.stamps() == 255 and g.book.earned(0) == 3, "Bad collection after reload")
+	g.book.path = slot
 	proof_run(t, g)
+	var archive = preload("res://chronicle.gd").new()
+	t.check(
+		archive.file.load(slot) == OK and archive.ex_wins() == 1 and archive.earned(8) == 5,
+		"EX records lost on reload"
+	)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
 	builds(t, g)
+	simulate(t, g)
 	g.start_run()
 	t.check(g.act == -1 and not g.itinerary and g.stage_origin == 0, "Campaign polluted classic")
 	g.hud.free()
@@ -130,7 +141,42 @@ static func proof_run(t, g):
 	t.check(g.mode == g.Mode.GATE, "EX input leaked")
 	g._physics_process(1)
 	t.key_press(g, KEY_2)
-	t.check(g.in_ex, "EX confirmation missing")
+	t.check(g.in_ex and g.mimics and not g.won and g.pact == g.Pact.NONE, "EX confirmation missing")
+	for i in 6:
+		if i < 3:
+			t.check(g.incident == g.itinerary[i], "EX route order")
+		if i == 4:
+			t.check(g.CARDS[g.mimics[0]] in g.spell_label, "Mimic mismatch")
+		play_card(t, g, i == 1)
+	t.check(
+		g.mode == g.Mode.ENDING and g.won and g.book.ex_wins() == 1 and g.book.earned(8) == 5,
+		"EX end"
+	)
+	t.check(g.book.history()[0][8] == "真结局" and g.stats.title(g) != "无瑕收取", "Lost true ending")
+	g.tap(g.RouteUI.CONTINUE.get_center())
+	t.check(g.mode == g.Mode.ENDING, "Ending input leak")
+	g._physics_process(1)
+	g.tap(g.RouteUI.CONTINUE.get_center())
+	g.book.finish(g)
+	t.check(g.mode == g.Mode.RESULT and g.book.history()[1][8] != "真结局", "Double finish")
+	g.plan()
+	g.evidence = [0, 1, 2]
+	g.end_investigation()
+	g.page_guard = 0
+	t.key_press(g, KEY_1)
+	t.check(g.mode == g.Mode.ENDING and not g.in_ex and g.book.ex_wins() == 1, "Decline EX")
+	g.plan()
+	g.evidence = [0, 1, 2]
+	g.end_investigation()
+	g.enter_ex()
+	g.mode = g.Mode.PLAY
+	g.hp = 1
+	g.life = 0
+	g.inv = 0
+	g.hurt()
+	t.check(not g.won and g.mode == g.Mode.RESULT and g.book.ex_wins() == 1, "Failed EX")
+	g.book.finish(g)
+	t.check(g.book.history()[0][8] == "EX 止步", "Wrong loss label")
 	g.plan()
 	g.end_investigation()
 	t.check(g.mode != g.Mode.GATE, "Empty EX access")
@@ -214,3 +260,56 @@ static func builds(t, g):
 		t.check(
 			g.link_damage[i] > 0 and g.book.state(i) == g.book.MASTERED, "Broken link " + str(i)
 		)
+
+
+# Accelerate menus only. Run actual attacks and projectile integration. The
+# invulnerable pilot checks flow and field limits, not player difficulty.
+static func simulate(t, g):
+	seed(7310)
+	g.book = preload("res://chronicle.gd").new()
+	g.book.unlock_investigation()
+	g.plan()
+	g.hard = true
+	g.treasures.deck = range(g.Treasures.NAMES.size())
+	g.itinerary = [1, 4, 6]
+	g.preview()
+	var peak = 0
+	var ex_start = 0.0
+	for frame in 60 * 980:
+		match g.mode:
+			g.Mode.ROUTE:
+				g.enhanced = g.Proof.SOURCE not in g.evidence
+				g.depart(2)
+			g.Mode.PLAY:
+				if g.offers and not g.trial_active:
+					g.pick(0)
+				g.inv = 10
+				if g.trial_active:
+					g.step(1.0 / 60, Vector2.ZERO, false)
+					continue
+				var axis = sin(g.time * 2.4)
+				for e in g.enemies:
+					if e.get("warden", false):
+						axis = clampf((e.p.x - g.player.x) / 10, -1, 1)
+				g.step(1.0 / 60, Vector2(axis, 0), true)
+				peak = maxi(peak, g.field.bullets.size())
+			g.Mode.RETREAT, g.Mode.FINALE, g.Mode.DECLARE:
+				g.tick_intro(3)
+			g.Mode.DIALOGUE:
+				g.advance_dialogue(true)
+			g.Mode.FORK:
+				g.choose_trial(g.Trial.SKIP if g.Proof.ECHO in g.evidence else g.Trial.SAFE)
+			g.Mode.GIFT:
+				g.inspecting = g.can_inspect()
+				g.pick_gift(0)
+			g.Mode.GATE:
+				ex_start = g.time
+				g.enter_ex()
+			_:
+				break
+	t.check(
+		g.mode == g.Mode.ENDING and g.in_ex and g.won,
+		"Timed run stalled at " + str([g.mode, g.act, g.card, g.evidence])
+	)
+	t.check(peak < g.Field.LIMIT, "Field overflow")
+	print("Route seconds, EX seconds, max projectiles ", [ex_start, g.time - ex_start, peak])

@@ -2,6 +2,7 @@ extends RefCounted
 
 const WARDEN = Rect2(927, 30, 308, 66)
 const FAKE = Rect2(961, 40, 262, 63)
+const CONTINUE = Rect2(461, 573, 358, 74)
 const ACCEPT = Rect2(655, 524, 310, 70)
 const DECLINE = Rect2(315, 524, 310, 70)
 const CLASSIC = Rect2(646, 544, 208, 64)
@@ -13,10 +14,12 @@ static func path(i):
 
 
 static func active(g):
-	return g.mode in [g.Mode.ROUTE, g.Mode.GATE]
+	return g.mode in [g.Mode.ROUTE, g.Mode.GATE, g.Mode.ENDING]
 
 
 static func hover(g):
+	if g.mode == g.Mode.ENDING:
+		return CONTINUE.has_point(g.mouse)
 	if g.can_inspect() and FAKE.has_point(g.mouse):
 		return true
 	if g.mode == g.Mode.GATE:
@@ -45,11 +48,15 @@ static func tap(g, pos):
 		return false
 	if g.page_guard > 0:
 		return true
+	if g.mode == g.Mode.ENDING:
+		if CONTINUE.has_point(pos):
+			g.mode = g.Mode.RESULT
+		return true
 	if g.mode == g.Mode.GATE:
 		if ACCEPT.has_point(pos):
 			g.enter_ex()
 		elif DECLINE.has_point(pos):
-			g.ordinary_end()
+			g.show_ending()
 		return true
 	if g.investigating and WARDEN.has_point(pos) and g.Proof.SOURCE not in g.evidence:
 		g.enhanced = not g.enhanced
@@ -66,6 +73,10 @@ static func tap(g, pos):
 
 
 static func key(g, k):
+	if g.mode == g.Mode.ENDING:
+		if k in [KEY_ENTER, KEY_KP_ENTER]:
+			tap(g, CONTINUE.get_center())
+		return true
 	if g.mode == g.Mode.GATE:
 		if k in [KEY_1, KEY_2]:
 			return tap(g, (ACCEPT if k == KEY_2 else DECLINE).get_center())
@@ -91,6 +102,9 @@ static func key(g, k):
 
 static func draw(g):
 	g.hud.draw_rect(g.FULL, Color("061025d9"))
+	if g.mode == g.Mode.ENDING:
+		ending(g)
+		return
 	if g.mode == g.Mode.GATE:
 		g.mid("无名异变", 640, 159, 50, g.GOLD, true)
 		g.mid("三处传闻，竟是同一个声音。", 640, 227, 24)
@@ -98,7 +112,7 @@ static func draw(g):
 			var x = 342 + i * 298
 			g.diamond(x, 326, 31, g.Incidents.INK[g.itinerary[i]])
 			g.mid(g.PROOFS[i], x, 404, 26, g.WHITE, true)
-		g.mid("继续追查将进入 EX，现有构筑带入最终战", 640, 477, 20, g.SKY)
+		g.mid("EX 六张符卡  ·  保留构筑，恢复两格生命，解除契约", 640, 477, 20, g.SKY)
 		g.button(DECLINE, "普通结局" if g.touch_ui else "[ 1 ] 普通结局", false)
 		g.button(ACCEPT, "进入 EX" if g.touch_ui else "[ 2 ] 进入 EX")
 		return
@@ -177,3 +191,25 @@ static func draw(g):
 		)
 		g.mid(g.PACT_GAIN[pact], x, 569, 18, g.SKY)
 		g.mid(g.PACT_COST[pact], x, 602, 17, g.MUTED)
+
+
+static func ending(g):
+	var title = "初声传入人间之里" if g.in_ex else "三封送错的信"
+	var lines = ["天亮时，三封写着「此事与我无关」的回信摆在神社门口。", "纸张、笔迹各不相同。奇怪的是，三封信都多了同一句话。", "「这回，你记住我的名字了吗？」"]
+	if g.in_ex:
+		lines = ["神社的钟还没响，山里先传来一声清亮的长鸣。", "「今天的异变叫什么？」村里的孩子追着巫女问。", "「山谷初声。」这一次，山那头没有跟着重复。"]
+	g.mid("真结局    /    EX" if g.in_ex else "普通结局    /    三幕调查", 640, 77, 22, g.SKY)
+	g.mid(title, 640, 149, 48, g.GOLD, true)
+	for i in 3:
+		var id = g.itinerary[i]
+		var rect = Rect2(174 + i * 316, 192, 300, 113)
+		g.Incidents.scene(g.hud, id, rect)
+		g.trim(rect, g.Incidents.INK[id])
+		g.mid(lines[i], 640, 368 + i * 49, 24, g.WHITE, true)
+	var hint = (
+		"真结局  × %d    ·    EX 累计收取  %d / 6" % [g.book.ex_wins(), g.book.earned(8)]
+		if g.in_ex
+		else ("下次集齐三证，追寻山里的声音" if g.investigating else "调查已开放    ·    下局可收集三种证据")
+	)
+	g.mid(hint, 640, 530, 20, g.SKY)
+	g.button(CONTINUE, "查看战绩" if g.touch_ui else "查看战绩    [ Enter ]")

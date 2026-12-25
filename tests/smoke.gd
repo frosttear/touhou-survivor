@@ -1869,9 +1869,11 @@ func check_treasures():
 	check(g.sp == 30 and g.skill_cd == 0, "Dew or mirror")
 	check(g.timers[0] == 0 and t.uses[t.PEARL] == 1, "Sash or pearl")
 	g.hp = 3
-	g.kills = 35
-	t.on_kill(g)
-	check(g.hp == 4, "Elixir")
+	for i in 35:
+		t.on_kill(g)
+	check(g.hp == 4 and t.uses[t.LOTUS] == 2, "Elixir")
+	t.lotus_kills = 0
+	t.uses[t.LOTUS] = 0
 	for i in 2:
 		g.inv = 0
 		g.field.fan(g.player + Vector2.UP * 300, 0, 1, 0, 0)

@@ -203,6 +203,8 @@ func draw_watch():
 
 
 func link_value(i):
+	if i == 6 and not link_damage[i]:
+		return "冷却 -%.1f秒" % (1.5 * reactions[i])
 	var value = "%d伤害" % link_damage[i]
 	if i == 3:
 		value = "消%d弹" % thaw_count + (" · " + value if link_damage[i] else "")
@@ -1431,7 +1433,9 @@ func progress(x, y, w):
 		w,
 		RIGHT
 	)
-	bar(x, y + 12, w, 4, 1 if done else float(kills - prev) / (limits[upgrades] - prev), GOLD)
+	bar(
+		x, y + 12, w, 4, 1 if done else float(kills - prev) / maxi(1, limits[upgrades] - prev), GOLD
+	)
 
 
 func rank_badge():
@@ -1511,7 +1515,7 @@ func status():
 func desktop_panel():
 	label(
 		(
-			("第%d幕" % (act + 1))
+			("EX" if in_ex else "第%d幕" % (act + 1))
 			if act >= 0
 			else "练习" if practice else ("试炼" if trial_active else ("回廊" if lake_clear else "雾之湖"))
 		),
@@ -1749,7 +1753,7 @@ func result_screen():
 	trim(Rect2(258, 54, 764, 612))
 	mid(
 		(
-			("三幕调查完成" if won else route_name() + "止步")
+			(("山谷初声  ·  真结局" if in_ex else "三幕调查完成") if won else route_name() + "止步")
 			if act >= 0
 			else "雾之湖调查完成" if won else ("回廊止步" if lake_clear else "未能突破")
 		),
@@ -1785,7 +1789,7 @@ func result_screen():
 				RANKS[peak],
 				str(kills),
 				str(grazes),
-				str(captures) + (" / 9" if act >= 0 else " / 3"),
+				str(captures) + (" / 15" if in_ex else " / 9" if act >= 0 else " / 3"),
 				str(survived_spells.size())
 			][i],
 			x,
@@ -2342,6 +2346,9 @@ func draw_action_stick():
 
 
 func crystal(p, t, blink):
+	if in_ex:
+		Mountain.mask(self, p, t, blink)
+		return
 	var ice = WHITE if blink else SKY
 	canvas.draw_circle(p, 35, Color("2848a9"))
 	for i in 6:

@@ -18,7 +18,8 @@ var roster = []
 var investigating = false
 var inspecting = false
 var evidence = []
-var in_ex = false
+const Mountain = preload("res://mountain.gd")
+var mimics = []
 var itinerary = []
 var card = 0
 var card_count = 0
@@ -39,6 +40,7 @@ func start_run():
 	investigating = false
 	inspecting = false
 	in_ex = false
+	mimics = []
 	evidence = []
 	act = -1
 	stage_origin = 0.0
@@ -84,6 +86,7 @@ func depart(index):
 	super_depart(index)
 	stage_origin = time
 	hall_time = 0
+	phase_time = 0
 	phase = 0
 	card = 0
 	card_count = 2 + act
@@ -179,7 +182,11 @@ func attacks(dt):
 			1:
 				if id == 7 and bond_enabled[7] and levels[1]:
 					for pool in pools:
-						if pool.p.distance_to(target.p) <= pool.r + target.r:
+						if (
+							not pool.spent
+							and pool.t > 0
+							and pool.p.distance_to(target.p) <= pool.r + target.r
+						):
 							reaction(7)
 							if awakened(7):
 								trigger_awakening(7)
@@ -243,6 +250,10 @@ func begin_card():
 	phase_time = 0
 	perfect = true
 	beat = 0
+	if in_ex:
+		Mountain.prepare(self)
+		spawn_echo()
+		return
 	duration = 26 + act * 5
 	max_health = 1700 + act * 900 + card * 220
 	spell_label = Incidents.SIGNS[incident] + "符「" + Incidents.SPELLS[incident][card] + "」"
@@ -255,7 +266,9 @@ func spawn_echo():
 	intro_elapsed = 0
 	line_index = 0
 	lines.clear()
-	if card == 0:
+	if in_ex:
+		lines = Mountain.dialogue(self)
+	elif card == 0:
 		lines = [
 			[hero, Incidents.TRACE[incident]], [3, "……" + Incidents.STYLE[incident] + "……再演一遍。"]
 		]
@@ -272,6 +285,11 @@ func spell_remaining() -> float:
 
 func spell_wave():
 	boss.blink -= 1.0 / 60
+	if in_ex:
+		Mountain.wave(self)
+		if player.distance_to(boss.p) < boss.r + hit_radius():
+			hurt(true)
+		return
 	var period = 1.34 - act * 0.12 - card * 0.08 - (0.1 if hard else 0.0)
 	if phase_time >= 0.6 + beat * period:
 		var p = boss.p
@@ -309,6 +327,7 @@ func complete_phase():
 		super.complete_phase()
 		return
 	finale = null
+	book.chapter(self)
 	if perfect:
 		captures += 1
 		rate(15, "完美收取")
@@ -316,6 +335,9 @@ func complete_phase():
 	card += 1
 	if card < card_count:
 		begin_card()
+		return
+	if in_ex:
+		show_ending()
 		return
 	limits = limits.filter(func(n): return n <= kills)
 	limits.append(kills)
@@ -349,6 +371,8 @@ func pick_gift(index):
 
 
 func route_name():
+	if in_ex:
+		return "EX  ·  无名山彦"
 	return "第%d幕  ·  %s异变" % [act + 1, Incidents.NAMES[incident]]
 
 
@@ -394,16 +418,33 @@ func end_investigation():
 		mode = Mode.GATE
 		page_guard = 0.65
 	else:
-		ordinary_end()
+		show_ending()
 
 
-func ordinary_end():
+func show_ending():
 	won = true
-	mode = Mode.RESULT
+	mode = Mode.ENDING
+	page_guard = 0.8
+	book.finish(self)
 
 
 func enter_ex():
 	if mode != Mode.GATE or not investigating or evidence.size() != 3:
 		return
 	in_ex = true
-	ordinary_end()
+	mimics = roster.filter(func(id): return levels[id] > 0)
+	mimics.sort_custom(func(a, b): return contrib[a] > contrib[b])
+	mimics = mimics.slice(0, 3)
+	pact = Pact.NONE
+	bullet_speed = 1
+	night_stop = false
+	treasures.ward_used = false
+	player = Vector2(492, 490)
+	inv = 2
+	barrier_left = 0
+	hp = mini(5, hp + 2)
+	trial = Trial.SKIP
+	stage_origin = time
+	card = 0
+	card_count = 6
+	begin_card()

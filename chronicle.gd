@@ -114,8 +114,11 @@ func attempt(g):
 	flush()
 
 
-func best(g):
-	return file.get_value("best", key(g, 0), 0)
+func best(g, route = null):
+	if route == null:
+		route = g.act >= 0
+	var id = ("route_" if route else "") + "%d_%d_0" % [int(g.hard), g.hero]
+	return file.get_value("best", id, 0)
 
 
 func history():
@@ -123,7 +126,7 @@ func history():
 
 
 func finish(g):
-	if resolved or g.practice or g.mode != g.Mode.RESULT:
+	if resolved or g.practice or g.mode not in [g.Mode.RESULT, g.Mode.ENDING]:
 		return
 	resolved = true
 	if g.spell_lab:
@@ -147,7 +150,8 @@ func finish(g):
 				g.peak,
 				g.stats.title(g),
 				g.levels.duplicate(),
-				g.captures
+				g.captures,
+				("真结局" if g.won else "EX 止步") if g.in_ex else ("三幕" if g.act >= 0 else "短篇")
 			]
 		)
 		if runs.size() > 6:
@@ -205,3 +209,39 @@ func advance(g, i, target):
 	if target == AVAILABLE:
 		g.announce("下局解锁  ·  " + g.BONDS[i][2])
 		g.cue("capture")
+
+
+# One stamp per incident and one bit per distinct spell. Repeat clears never
+# inflate the collection. Incomplete runs retain already earned stamps.
+func stamps():
+	return file.get_value("investigation", "clears", 0)
+
+
+func captures_for(id):
+	return file.get_value("investigation", "cards_" + str(id), 0)
+
+
+func earned(id):
+	var mask = captures_for(id)
+	var total = 0
+	for i in 6 if id == 8 else 4:
+		total += int(bool(mask & (1 << i)))
+	return total
+
+
+func ex_wins():
+	return file.get_value("investigation", "ex_wins", 0)
+
+
+func chapter(g):
+	if g.practice or g.spell_lab or g.trial_active or g.act < 0:
+		return
+	var id = 8 if g.in_ex else g.incident
+	if g.perfect:
+		file.set_value("investigation", "cards_" + str(id), captures_for(id) | (1 << g.card))
+	if g.card + 1 == g.card_count:
+		if g.in_ex:
+			file.set_value("investigation", "ex_wins", ex_wins() + 1)
+		else:
+			file.set_value("investigation", "clears", stamps() | (1 << id))
+	flush()

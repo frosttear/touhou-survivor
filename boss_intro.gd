@@ -108,7 +108,7 @@ static func dialogue(v):
 	v.trim(box, accent)
 	var name = [v.HERO[0], v.HERO[1], "琪露诺", "冰晶的回声"][speaking]
 	if speaking == 3 and v.act >= 0:
-		name = "异变的回声"
+		name = "无名山彦" if v.in_ex else "异变的回声"
 	h.draw_rect(Rect2(116, 445, 238, 56), v.DARK)
 	v.trim(Rect2(116, 445, 238, 56), accent)
 	v.mid(name, 235, 483, 27, accent, true)
