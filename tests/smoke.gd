@@ -501,12 +501,49 @@ func check_trials():
 		touch(g, 0, g.offer_box(path).get_center())
 		g.read_offers()
 		g.pick(0)
+		key_press(g, KEY_SPACE)
+		key_press(g, KEY_E)
+		g.step(1.0, Vector2.RIGHT, true)
+		check(
+			g.trial_intro > 0 and g.trial_time == 0 and g.field.bullets.is_empty(),
+			"Trial declaration skipped"
+		)
+		g.step(1.3, Vector2.ZERO, false)
+		g.skill_cd = 0
 		g.activate()
 		g.spell()
+		touch(g, 5, Vector2(815, 430))
+		var drag = InputEventScreenDrag.new()
+		drag.index = 5
+		drag.position = Vector2(750, 430)
+		g._input(drag)
+		g._physics_process(0.03)
+		check(
+			g.focus and g.trial_time > 0 and not g.slide_box.has_area(),
+			"Trial stick should only focus"
+		)
+		touch(g, 5, drag.position, false)
+		var mark = g.trial_time
+		g.pause_game()
+		g._physics_process(1.0)
+		check(g.trial_time == mark, "Trial timer advanced while paused")
+		key_press(g, KEY_P)
+		check(
+			(
+				g.sp == 100
+				and g.skill_cd == 0
+				and g.barrier_left == 0
+				and g.inv == 0
+				and not g.slide_box.has_area()
+			),
+			"Trial defense leak"
+		)
 		for hit in 2 - path:
 			g.inv = 0
 			g.field.fan(g.player, 0, 1, 0, 0)
 			g.step(1.0 / 60, Vector2.ZERO, false)
+		check(g.trial_break > 0 and g.field.bullets.is_empty(), "No frozen ending")
+		g.step(0.9, Vector2.ZERO, false)
 		check(g.mode == g.Mode.GIFT and not g.reward_available and g.lake_clear, "Trial failure")
 		check(
 			g.hp == 1 and g.life == 0 and g.sp == 100 and g.skill_cd == 6, "Trial spent resources"
@@ -529,20 +566,44 @@ func check_trials():
 		g.hurt()
 		check(g.mode == g.Mode.RESULT and g.lake_clear and not g.won, "Hall death lost lake clear")
 
-		# Complete the real pattern with a repeating slow movement.
+		# Both difficulties can be cleared by movement alone.
 		arrive_at_fork(g)
 		g.choose_trial(path)
-		for frame in 730:
+		g.levels[2] = 2
+		g.timers[2] = 0.04
+		g.levels[3] = 2
+		var watched = g.timers.duplicate()
+		var frozen = false
+		var reversed = false
+		var rings = false
+		for frame in 930:
 			if not g.trial_active:
 				break
-			if frame == 268:
-				g.activate()
-			g.step(
-				1.0 / 60,
-				Vector2.from_angle([44, 22][path] * 0.042) * sin(g.trial_time * 0.56),
-				true
-			)
+			if g.trial_time > 4.1 and not frozen:
+				var b = g.field.bullets[0]
+				var pos = b.pos
+				g.step(1.0 / 60, Vector2.from_angle(21 * 0.042) * sin(g.trial_time * 0.56), true)
+				check(b.pos == pos, "Moving frozen ice")
+				frozen = true
+			if g.reversed_ice:
+				reversed = true
+			if g.trial_time > 10 and g.trial_break == 0 and g.field.bullets.size() > 0:
+				rings = true
+			var t = g.trial_time
+			var move = Vector2.from_angle(21 * 0.042) * sin(t * 0.56)
+			if t >= 8:
+				# Follow one rotating gap on a 140 px orbit at focus speed.
+				var target = (
+					g.RING_CENTER + Vector2.from_angle(4 * TAU / 6 + (t - 8 + 0.1) * 0.46) * 140
+				)
+				move = (target - g.player) / 12.5
+			g.step(1.0 / 60, move, true)
+		check(frozen and reversed and rings and g.trial_time == 12.0, "Missing endurance phase")
+		check(
+			g.timers == watched and g.shots.is_empty() and g.counters == 0, "Trial assist activated"
+		)
 		check(g.trial_success and g.reward_available and g.trial_grazes >= 8, "Unreachable bonus")
+		g.levels.fill(0)
 		first = g.offers.duplicate()
 		if path == g.Trial.SAFE:
 			g.intermission_key(KEY_RIGHT, false)
@@ -1032,6 +1093,7 @@ func check_magic():
 	)
 	arrive_at_fork(g)
 	g.choose_trial(g.Trial.SAFE)
+	g.step(g.TRIAL_INTRO, Vector2.ZERO, false)
 	g.field.fan(g.player + Vector2.RIGHT * 30, 0, 1, 0, 0)
 	g.step(0.01, Vector2.ZERO, false)
 	check(g.magic.graze_count == 1 and g.trial_grazes == 1 and g.grazes == 0, "Trial spark")

@@ -102,6 +102,8 @@ func reset_slide():
 
 
 func aim_slide(pos):
+	if trial_active:
+		return
 	action_offset = pos - action_origin
 	var box = Rect2()
 	var id = -1
@@ -151,7 +153,7 @@ func draw_petals():
 
 
 func draw_watch():
-	var left = maxf(0, trial_watch if trial_active else timers[2])
+	var left = maxf(0, timers[2])
 	var fraction = clampf(left / watch_period(), 0, 1)
 	var ink = GOLD if left < 0.85 else SKY
 	var r = WATCH_INNER
@@ -423,7 +425,7 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 			if BACK.has_point(mouse):
 				mode = Mode.MENU
 		Mode.PLAY:
-			if (TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse):
+			if (TOUCH_PAUSE if touch_ui or trial_active else PAUSE).has_point(mouse):
 				pause_game()
 			elif practice and practice_switch().has_point(mouse):
 				switch_counter()
@@ -487,7 +489,7 @@ func _input(event):
 		var finger_id = touch_id(event.index)
 		touch_ui = true
 		if not event.pressed or event.canceled:
-			if finger_id == stick.slow_finger:
+			if finger_id == stick.slow_finger and not trial_active:
 				if action_dragged and not event.canceled and mode == Mode.PLAY:
 					if event.position.distance_to(action_origin) >= 52:
 						confirm_slide()
@@ -629,7 +631,10 @@ func _physics_process(dt):
 	var slow = Input.is_key_pressed(KEY_SHIFT) or stick.concentrated()
 	if stick.finger != -1:
 		axis = stick.axis()
+	var in_trial = trial_active
 	step(dt, axis, slow)
+	if in_trial and not trial_active:
+		hit_stop = 0
 	update_readiness(dt)
 	if intermission() or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
 		clear_controls()
@@ -806,6 +811,7 @@ func _draw():
 		if trial_active:
 			enemy_shadow()
 			draw_petals()
+			draw_trial_ice()
 			draw_arc(trial_pos, 58 + 6 * sin(trial_time * 6), 0, TAU, 60, SKY, 2, true)
 			actor(2, trial_pos, 105, false)
 		elif boss and boss.hp > 0 and mode != Mode.RETREAT:
@@ -879,7 +885,7 @@ func _draw():
 			draw_circle(p, 10, DARK)
 			diamond(p.x, p.y, 9, GOLD)
 			draw_circle(p, 4, WHITE)
-		if levels[2]:
+		if levels[2] and not trial_active:
 			draw_watch()
 		if barrier_left > 0:
 			draw_barrier()
@@ -893,9 +899,9 @@ func _draw():
 				diamond(player.x + side * 36, player.y, 4, SKY)
 		MagicFx.draw_graze(self)
 		# The field child draws hostile bullets over these controls.
-		if touch_ui and mode == Mode.PLAY and wheel_mode == Wheel.PLAYER:
+		if not trial_active and touch_ui and mode == Mode.PLAY and wheel_mode == Wheel.PLAYER:
 			draw_player_choices()
-		if mode == Mode.PLAY:
+		if mode == Mode.PLAY and not trial_active:
 			draw_ready_notice()
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * (0.6 if full_effects else 0.23)))
@@ -1023,9 +1029,13 @@ func render_hud():
 				mid("暂时休息", 640, 193, 52, GOLD, true)
 				mid(
 					(
-						"左手移动，右手推杆选技能，按住低速"
-						if touch_ui
-						else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
+						"耐久符卡 · 仅可移动、低速集中与擦弹"
+						if trial_active
+						else (
+							"左手移动，右手推杆选技能，按住低速"
+							if touch_ui
+							else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
+						)
 					),
 					640,
 					264,
@@ -1037,7 +1047,10 @@ func render_hud():
 
 
 func pause_offers():
-	if practice or trial_active or resume_mode != Mode.PLAY:
+	if trial_active:
+		mid("生命与构筑已保留，继续后恢复挑战。", 640, 365, 19, MUTED)
+		return
+	if practice or resume_mode != Mode.PLAY:
 		mid("擦弹可回复灵力，攒满后释放符卡清屏。", 640, 365, 19, MUTED)
 		return
 	if not can_read_offers():
@@ -1158,16 +1171,17 @@ func status():
 	var sidebar_x = stick.SIDEBAR_X
 	hud.draw_rect(Rect2(sidebar_x, 0, FULL.size.x - sidebar_x, FULL.size.y), DARK)
 	line(sidebar_x + 1, 0, sidebar_x + 1, FULL.size.y, GOLD)
+	if trial_active:
+		trial_panel()
+		enemy_marker()
+		return
 	if touch_ui:
 		touch_panel()
 	else:
 		desktop_panel()
 	if mode != Mode.RETREAT:
 		stage_status()
-		if trial_active:
-			enemy_marker()
-		else:
-			show_links()
+		show_links()
 		if boss and boss.hp > 0:
 			enemy_marker()
 			spell_clock()
@@ -1207,7 +1221,7 @@ func desktop_panel():
 	)
 	label("[空格]  " + SPELL[hero], 1100, 236, 16, GOLD if sp >= 100 else MUTED, 150, RIGHT)
 	bar(1006, 247, 246, 6, action_progress(false), READY_SPELL)
-	label("[ E ]   " + ("试炼护盾" if trial_active else SKILL[hero]), 1006, 286, 17)
+	label("[ E ]   " + SKILL[hero], 1006, 286, 17)
 	label(
 		action_status(true), 1151, 286, 18, READY_SKILL if action_ready(true) else MUTED, 100, RIGHT
 	)
@@ -1233,8 +1247,6 @@ func desktop_panel():
 		diamond(1143 + i * 16, 457, 4, SKY if i < stack else RULE)
 	if practice:
 		practice_panel()
-	elif trial_active:
-		trial_panel(485)
 	elif spell_lab:
 		mid("符卡练习", 1131, 533, 26, GOLD, true)
 		mid("一次受击结束", 1131, 579, 20)
@@ -1282,20 +1294,6 @@ func stage_status():
 				mid(banner, 492, 54, 20, GOLD)
 			else:
 				mid("擦弹练习    /    每 0.1 秒最多叠 1 层    /    受击清层，生命不限", 492, 54, 20, SKY)
-		return
-	if trial_active:
-		if player.y > 100:
-			mid(
-				(
-					"琪露诺  /  %s    %.1f 秒    擦弹 %d    受击 %d"
-					% [TRIAL_NAMES[trial], TRIAL_SECONDS - trial_time, trial_grazes, trial_hits]
-				),
-				492,
-				58,
-				21,
-				SKY,
-				true
-			)
 		return
 	if phase == 3:
 		if player.y > 100:
@@ -1481,9 +1479,11 @@ func draw_stick():
 
 
 func action_ready(skill):
+	if trial_active:
+		return false
 	if not skill:
 		return sp >= 100
-	return skill_cd <= 0 and (hero == 0 or trial_active or nearest(player) != null)
+	return skill_cd <= 0 and (hero == 0 or nearest(player) != null)
 
 
 func action_progress(skill):
@@ -1608,8 +1608,6 @@ func touch_panel():
 			)
 	if practice:
 		practice_panel()
-	elif trial_active:
-		trial_panel(252)
 	elif spell_lab:
 		mid("符卡练习", 1131, 321, 26, GOLD, true)
 		mid("一次受击结束", 1131, 370, 20)
@@ -1702,9 +1700,7 @@ func draw_vertical_offers():
 
 
 func draw_action_buttons():
-	touch_action(
-		TOUCH_SKILL, "技能", "试炼护盾" if trial_active else SKILL[hero], READY_SKILL, action_ready(true)
-	)
+	touch_action(TOUCH_SKILL, "技能", SKILL[hero], READY_SKILL, action_ready(true))
 	touch_action(TOUCH_SPELL, "符卡", SPELL[hero], READY_SPELL, action_ready(false))
 
 
@@ -1791,7 +1787,7 @@ func draw_player_choices():
 		headline = CARDS[slide_id] + " · " + aid_preview(slide_id)
 		detail = quick_hint(slide_id)
 	elif slide_box == TOUCH_SKILL:
-		headline = "试炼护盾" if trial_active else SKILL[hero]
+		headline = SKILL[hero]
 	elif slide_box == TOUCH_SPELL:
 		headline = SPELL[hero]
 	if headline:
@@ -1886,15 +1882,80 @@ func intermission():
 func trial_summary():
 	if trial == Trial.SKIP:
 		return "跳过试炼"
-	return TRIAL_NAMES[trial] + (" · 达成" if trial_success else " · 未达成")
+	return TRIAL_NAMES[trial] + " · " + ("评级 " if trial_success else "") + trial_grade()
 
 
-func trial_panel(y):
-	mid(TRIAL_NAMES[trial], 1131, y + 10, 25, SKY, true)
-	mid("剩余  %.1f 秒" % (TRIAL_SECONDS - trial_time), 1131, y + 50, 21)
-	mid("受击  %d / %d" % [trial_hits, 1 if trial == Trial.SAFE else 0], 1131, y + 86, 20, GOLD)
-	mid("擦弹  %d" % trial_grazes + (" / 8" if trial == Trial.BOLD else ""), 1131, y + 122, 20)
-	mid("技能护身，符卡清屏", 1131, y + 164, 17, MUTED)
+func draw_trial_ice():
+	if trial_break > 0:
+		var t = 1 - trial_break / TRIAL_BREAK
+		for i in trial_ice.size():
+			var pos = trial_ice[i]
+			for j in 3:
+				var dir = Vector2.from_angle(i * 2.4 + j * TAU / 3 + t)
+				var point = pos + dir * (15 + i % 47) * t + Vector2.DOWN * 65 * t * t
+				if AREA.has_point(point):
+					draw_line(
+						point, point + dir * 9 * (1 - t), Color(SKY if j else WHITE, 1 - t), 3, true
+					)
+		draw_arc(RING_CENTER, 50 + 450 * t, 0, TAU, 80, Color(SKY, 1 - t), 4, true)
+	elif trial_time >= 4 and trial_time < 4.65:
+		for bullet in field.bullets:
+			draw_arc(bullet.pos, 10, 0, TAU, 12, Color(WHITE, 0.5), 1.5, true)
+	elif trial_time >= 8:
+		for i in 6:
+			var angle = i * TAU / 6 + (trial_time - 8) * 0.46
+			var d = Vector2.from_angle(angle)
+			draw_line(RING_CENTER + 32 * d, RING_CENTER + 327 * d, Color(SKY, 0.13), 5, true)
+
+
+func trial_panel():
+	var left = maxf(0, TRIAL_SECONDS - trial_time)
+	var danger = left <= 3
+	var objective = "受击不超过 1 次" if trial == Trial.SAFE else "无伤 · 擦过 8 颗不同的弹"
+	portrait(ART[2], Rect2(1000, 18, 64, 64))
+	label("琪露诺", 1078, 56, 24, SKY)
+	hud.draw_rect(TOUCH_PAUSE, Color("233550"))
+	for i in 2:
+		line(1217 + i * 16, 35, 1217 + i * 16, 61, WHITE, 5)
+	mid("耐久符卡", 1131, 130, 25, SKY, true)
+	mid("绝对零度的十二秒", 1131, 169, 25, WHITE, true)
+	mid("%.1f 秒" % (ceilf(left * 10) / 10), 1131, 240, 40, ROSE if danger else GOLD, true)
+	bar(1004, 258, 254, 7, left / TRIAL_SECONDS, ROSE if danger else SKY)
+	mid(trial_stage(), 1131, 311, 22, SKY)
+	mid(TRIAL_NAMES[trial], 1131, 377, 26, GOLD, true)
+	mid(objective, 1131, 413, 18, WHITE)
+	mid("受击 %d   /   擦弹 %d" % [trial_hits, trial_grazes], 1131, 458, 22, WHITE)
+	mid("射击、援助与羁绊封印", 1131, 527, 19, MUTED)
+	mid("技能与符卡封印", 1131, 556, 19, MUTED)
+	var slow = stick.concentrated() or focus
+	hud.draw_rect(TOUCH_SLOW, Color("115773") if slow else Color("203450"))
+	trim(TOUCH_SLOW.grow(-3), SKY if slow else RULE)
+	mid("低速集中" if slow else "高速移动", 1131, 648, 24, SKY if slow else WHITE, true)
+	mid("按住右半屏低速" if touch_ui else "按住 Shift 低速", 1131, 679, 18, WHITE)
+	if trial_intro > 0:
+		hud.draw_rect(Rect2(120, 246, 744, 183), Color(DARK, 0.93))
+		trim(Rect2(125, 251, 734, 173), SKY)
+		mid("琪露诺  /  耐久符卡", 492, 294, 23, SKY)
+		mid("「绝对零度的十二秒」", 492, 351, 40, WHITE, true)
+		mid("仅可移动与擦弹   ·   " + objective, 492, 401, 22, GOLD)
+	elif trial_break > 0:
+		mid("冰晶碎裂" if left <= 0 else "挑战结束", 492, 335, 42, WHITE, true)
+	elif player.y > 100:
+		var hint = trial_stage()
+		if trial_time >= 3.25 and trial_time < 4:
+			hint = "即将冻结"
+		if trial_time >= 4 and trial_time < 4.65:
+			hint = "冻结 · 即将反向"
+		if trial_time >= 7.2 and trial_time < 8:
+			hint = "冰环将至 · 寻找金色缺口"
+		mid(
+			"耐久「绝对零度的十二秒」  /  %s    %.1f 秒" % [hint, ceilf(left * 10) / 10],
+			492,
+			56,
+			22,
+			ROSE if danger else SKY,
+			true
+		)
 
 
 const NOMINATE_BUTTON = Rect2(476, 570, 328, 70)
@@ -2007,11 +2068,11 @@ func intermission_screen():
 				hud.draw_rect(box, Color("06112870"))
 		button(RETURN_BUTTON, "返回候选", false)
 		return
-	var heading = "琪露诺的加赛"
+	var heading = "琪露诺的耐久符卡"
 	var sub = "雾之湖已通关  ·  援助已保留，试炼失败只失去额外奖励"
 	if 2 in survived_spells:
 		sub = "撑过交错霜华  ·  雾之湖已通关，援助已保留"
-	var foot = "仅限一次    /    不消耗生命、残机和灵力"
+	var foot = "仅可移动与擦弹  ·  射击、援助、羁绊、技能与符卡封印  ·  不消耗生命和残机"
 	if mode == Mode.GIFT:
 		heading = "选择过关援助"
 		sub = trial_summary()

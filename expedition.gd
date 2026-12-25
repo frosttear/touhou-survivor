@@ -23,7 +23,14 @@ var trial_success := false
 var trial_petals := []
 var trial_pos := Vector2(492, 156)
 var trial_wave := 0
-var trial_watch := 0.0
+const TRIAL_INTRO = 2.2
+const TRIAL_BREAK = 0.85
+const RING_CENTER = Vector2(492, 360)
+var trial_intro := 0.0
+var trial_break := 0.0
+var trial_rings := []
+var trial_ice := PackedVector2Array()
+var reversed_ice := false
 var reward_available := false
 var reward_used := false
 var gift_id := -1
@@ -43,6 +50,8 @@ func start_run():
 	lake_clear = false
 	trial_active = false
 	trial_petals.clear()
+	trial_rings.clear()
+	trial_ice.clear()
 	trial = Trial.SKIP
 	trial_time = 0
 	trial_hits = 0
@@ -186,7 +195,7 @@ func choose_trial(index):
 	if index == Trial.SKIP:
 		mode = Mode.GIFT
 		return
-	# Only temporary defense and mobility values change during the exhibition.
+	# Keep the expedition untouched while the exhibition runs.
 	for key in [
 		"player",
 		"inv",
@@ -205,11 +214,18 @@ func choose_trial(index):
 	trial_active = true
 	trial_wave = 0
 	trial_pos = Vector2(492, 156)
-	trial_watch = timers[2]
+	trial_intro = TRIAL_INTRO
+	trial_break = 0
+	trial_time = 0
+	trial_grazes = 0
+	trial_hits = 0
+	trial_rings.clear()
+	trial_ice.clear()
+	reversed_ice = false
+	cue("declare")
 	player = Vector2(492, 492)
 	inv = 0
 	barrier_left = 0
-	skill_cd = 0
 	mode = Mode.PLAY
 
 
@@ -218,6 +234,8 @@ func finish_trial():
 		return
 	trial_active = false
 	trial_petals.clear()
+	trial_rings.clear()
+	trial_ice.clear()
 	trial_success = (
 		trial_time >= TRIAL_SECONDS
 		and (trial_hits <= 1 if trial == Trial.SAFE else trial_hits == 0 and trial_grazes >= 8)
@@ -231,34 +249,97 @@ func finish_trial():
 
 
 func activate():
-	if skill_cd > 0:
+	if trial_active or skill_cd > 0:
 		return
-	if not trial_active:
-		super.activate()
-		if pact == Pact.NIGHT and skill_cd > 0:
-			skill_cd = 5
-			pact_uses += 1
-		return
-	skill_cd = 8
-	cue("shield")
-	if hero == 0:
-		barrier_left = BARRIER_TIME
-	inv = maxf(inv, BARRIER_TIME if hero == 0 else 0.85)
-	erase(135 if hero == 0 else 90, false)
-	effect(player, player, GOLD_EFFECT, 135)
-
-
-const GOLD_EFFECT = Color("ffde91")
+	super.activate()
+	if pact == Pact.NIGHT and skill_cd > 0:
+		skill_cd = 5
+		pact_uses += 1
 
 
 func spell():
 	if not trial_active:
 		super.spell()
-	elif sp >= 100:
-		sp = 0
-		inv = maxf(inv, magic.SPELL_TIME)
-		erase(1800, false)
-		magic.start_spell(self)
+
+
+func trial_grade():
+	if not trial_success:
+		return "未达成"
+	if trial_hits > 0:
+		return "B"
+	return "S" if trial_grazes >= 8 else "A"
+
+
+func trial_stage():
+	if trial_time < 4:
+		return "六瓣冰花"
+	if trial_time < 4.65:
+		return "冻结"
+	if trial_time < 8:
+		return "逆流"
+	return "冰环收束"
+
+
+func reverse_shards():
+	reversed_ice = true
+	trial_petals.clear()
+	for b in field.bullets:
+		b.velocity = -b.direction * b.velocity.length() * 1.15
+		b.origin = b.pos - b.velocity * 0.28
+		b.spin = 0
+		b.age = 0
+		b.ink = Field.LILAC
+		b.sprite = 4
+
+
+func close_rings():
+	# Keep the gaps aligned between rings, including the leading gold edges.
+	var elapsed = trial_time - 8.0
+	if not trial_rings:
+		field.clear()
+		var stride = 16 if trial == Trial.BOLD else 14
+		for wave in 5:
+			for i in 6 * stride:
+				if i % stride < 4:
+					continue
+				var edge = i % stride == 4 or i % stride == stride - 1
+				var ink = Field.GOLD if edge else (Field.ICE if wave % 2 == 0 else Field.LILAC)
+				field.shard(RING_CENTER, Vector2.RIGHT, ink)
+				var b = field.bullets.back()
+				trial_rings.append(
+					{
+						bullet = b,
+						radius = 600.0 + 125.0 * wave,
+						angle = TAU * (i - 1.5) / (6 * stride)
+					}
+				)
+	field.bullets.clear()
+	for shard in trial_rings:
+		var b = shard.bullet
+		if not b.alive:
+			continue
+		var radius = shard.radius - elapsed * 192.0
+		if radius < 0:
+			continue
+		var d = Vector2.from_angle(shard.angle + elapsed * 0.46)
+		b.pos = RING_CENTER + d * radius
+		b.direction = -d
+		if AREA.has_point(b.pos):
+			field.bullets.append(b)
+	field.queue_redraw()
+
+
+func break_ice():
+	trial_break = TRIAL_BREAK
+	focus = false
+	trial_rings.clear()
+	trial_ice.clear()
+	for b in field.bullets:
+		if b.alive:
+			trial_ice.append(b.pos)
+	field.clear()
+	trial_petals.clear()
+	cue("capture" if trial_time >= TRIAL_SECONDS else "breaks")
 
 
 func trial_bloom():
@@ -286,27 +367,37 @@ func trial_bloom():
 
 
 func trial_step(dt, direction, slow):
-	trial_time += dt
+	if trial_intro > 0:
+		trial_intro = maxf(0, trial_intro - dt)
+		return
+	if trial_break > 0:
+		trial_break = maxf(0, trial_break - dt)
+		if trial_break <= 0:
+			finish_trial()
+		return
+	trial_time = minf(TRIAL_SECONDS, trial_time + dt)
+	if trial_time >= TRIAL_SECONDS:
+		break_ice()
+		return
 	magic.step(self, dt)
 	move_player(dt, direction, slow)
-	inv -= dt
-	barrier_left = maxf(0, barrier_left - dt)
-	skill_cd -= dt
+	inv = maxf(0, inv - dt)
 	flash -= dt
 	for fx in effects:
 		fx.t -= dt
 	effects = effects.filter(func(f): return f.t > 0)
-	trial_pos.x = 492 + 128 * sin(trial_time * 0.68)
-	if trial_time >= 0.5 + trial_wave * 1.85:
-		trial_bloom()
-		trial_wave += 1
-	trial_watch -= dt
-	if levels[2] and trial_watch <= 0:
-		trial_watch = watch_period()
-		var r = watch_radius()
-		sp = minf(100, sp + 2 * erase(r, false, true))
-		effect(player, player, HUES[2], r)
-	field.advance(dt, AREA)
+	trial_pos.x = 492 + 98 * sin(minf(trial_time, 4) * PI / 4)
+	if trial_time < 4:
+		if trial_time >= 0.12 + trial_wave * 1.15:
+			trial_bloom()
+			trial_wave += 1
+		field.advance(dt, AREA)
+	elif trial_time >= 8:
+		close_rings()
+	elif trial_time >= 4.65:
+		if not reversed_ice:
+			reverse_shards()
+		field.advance(dt, AREA)
 	for b in field.bullets:
 		if not b.alive:
 			continue
@@ -318,16 +409,13 @@ func trial_step(dt, direction, slow):
 				impact()
 				trial_hits += 1
 				if trial_hits > (1 if trial == Trial.SAFE else 0):
-					finish_trial()
+					break_ice()
 					return
 		elif d < 36 and not b.grazed and inv <= 0:
 			b.grazed = true
 			trial_grazes += 1
 			cue("graze", 1.0 + 0.08 * (trial_grazes % 6))
-			sp = minf(100, sp + 4)
 			magic.near_miss(player, b.pos)
-	if trial_time >= TRIAL_SECONDS:
-		finish_trial()
 
 
 func pick(index):
