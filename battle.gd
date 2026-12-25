@@ -52,6 +52,7 @@ const RETREAT_TIME := 0.75
 var barrier_left := 0.0
 var departing := []
 const DECLARE_TIME := 1.65
+const SPELL_LIMITS = {1: 30, 2: 30, 4: 40}
 const BOSS_SPELLS = {1: "冰符「月下冰轮」", 2: "冻符「交错霜华」", 4: "晶符「雪华折光」"}
 var lines := []
 var line_index := 0
@@ -118,6 +119,7 @@ var ring_cd := 0.0
 var fan_cd := 0.0
 var perfect := true
 var captures := 0
+var survived_spells: Array[int] = []
 var won := false
 var flash := 0.0
 
@@ -173,6 +175,8 @@ func start_run():
 	field.clear()
 	boss = null
 	phase = 0
+	phase_time = 0
+	survived_spells.clear()
 	captures = 0
 	won = false
 	flash = 0
@@ -530,7 +534,6 @@ func waves(dt):
 		if e.hp <= 0:
 			continue
 		if e.big:
-			phase_time += dt
 			e.p = Vector2(492 + sin(phase_time * 0.85) * 270, 155 + sin(phase_time * 1.8) * 42)
 			ring_cd -= dt
 			fan_cd -= dt
@@ -719,6 +722,10 @@ func move_player(dt, direction, slow):
 	)
 
 
+func spell_remaining() -> float:
+	return maxf(0.0, SPELL_LIMITS[phase] - phase_time)
+
+
 func step(dt, direction, slow):
 	if mode != Mode.PLAY:
 		return
@@ -737,6 +744,17 @@ func step(dt, direction, slow):
 	for fx in effects:
 		fx.t -= dt
 	effects = effects.filter(func(f): return f.t > 0)
+	if boss:
+		# Resolve active skills cast before the deadline, then expire before collisions.
+		if boss.hp <= 0:
+			next_phase()
+			return
+		phase_time += dt
+		if spell_remaining() < 1e-8:
+			survived_spells.append(phase)
+			perfect = false
+			next_phase()
+			return
 	waves(dt)
 	if mode != Mode.PLAY:
 		return

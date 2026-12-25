@@ -86,6 +86,7 @@ func next_phase():
 		draft()
 		mode = Mode.FORK
 	elif phase == 4:
+		clear_arena()
 		won = true
 		mode = Mode.RESULT
 
@@ -327,7 +328,6 @@ func waves(dt):
 		fan_cd = 2.4
 		begin_intro()
 		return
-	phase_time += dt
 	boss.blink -= dt
 	boss.p = Vector2(492 + sin(phase_time * 0.69) * 230, 170 + sin(phase_time * 1.55) * 56)
 	var fierce = boss.hp < CORE_HP / 2

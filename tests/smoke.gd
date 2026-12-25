@@ -505,7 +505,66 @@ func check_practice():
 	g.free()
 
 
+func check_spell_clock():
+	var g = Game.new()
+	g.start_run()
+	g.next_phase()
+	g.tick_intro(4)
+	check(g.spell_remaining() == 30, "Dialogue consumed spell time")
+	g.advance_dialogue(true)
+	for stage in [1, 2, 4]:
+		var seconds = 40 if stage == 4 else 30
+		check(g.phase == stage and g.mode == g.Mode.DECLARE, "Wrong spell declaration")
+		g.tick_intro(g.DECLARE_TIME)
+		check(g.spell_remaining() == seconds, "Spell clock not reset")
+		# Keep the boss and player alive to exercise the entire survival path.
+		g.boss.hp = 100000
+		g.inv = 60
+		for frame in seconds * 60 - 1:
+			g.step(1.0 / 60, Vector2.ZERO, false)
+		check(g.mode == g.Mode.PLAY and g.phase == stage and g.spell_remaining() > 0, "Early clear")
+		var remaining = g.spell_remaining()
+		for paused in [g.Mode.PAUSE, g.Mode.CHOICE]:
+			g.mode = paused
+			g.step(2.0, Vector2.ZERO, false)
+			check(g.spell_remaining() == remaining, "Paused clock advanced")
+		g.mode = g.Mode.PLAY
+		g.inv = 0
+		g.life = 0
+		g.hp = 1
+		g.field.fan(g.player, 0, 1, 0, 0)
+		g.step(1.0 / 60, Vector2.ZERO, false)
+		check(
+			g.hp == 1 and g.field.bullets.is_empty() and stage in g.survived_spells,
+			"Deadline hit player"
+		)
+		check(g.captures == 0 and g.kills == 0, "Survival counted as capture or kill")
+		if stage == 2:
+			check(g.mode == g.Mode.FORK and g.lake_clear and g.pending() == 1, "No clear reward")
+			g.choose_trial(g.Trial.SKIP)
+			g.pick_gift(0)
+			g.enter_hall(2)
+			g.hall_time = g.HALL_SECONDS
+			g.step(1.0 / 60, Vector2.ZERO, false)
+			if g.mode == g.Mode.RETREAT:
+				g.tick_intro(g.RETREAT_TIME)
+			g.advance_dialogue(true)
+	check(g.won and g.mode == g.Mode.RESULT and g.survived_spells.size() == 3, "Core timeout loss")
+	g.start_run()
+	check(g.survived_spells.is_empty(), "Survival count leaked")
+	g.next_phase()
+	g.advance_dialogue(true)
+	g.tick_intro(g.DECLARE_TIME)
+	g.phase_time = 29.99
+	g.damage(g.boss, 10000)
+	g.step(1.0 / 60, Vector2.ZERO, false)
+	check(g.captures == 1 and g.survived_spells.is_empty(), "Pre-deadline capture lost")
+	g.field.free()
+	g.free()
+
+
 func _initialize():
+	check_spell_clock()
 	check_encounters()
 	check_practice()
 	check_modes()

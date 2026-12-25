@@ -708,6 +708,7 @@ func status():
 		stage_status()
 		if boss and boss.hp > 0:
 			enemy_marker()
+			spell_clock()
 	if inv > 0:
 		invincibility_status()
 
@@ -782,6 +783,17 @@ func desktop_panel():
 		15,
 		SKY if focus else MUTED
 	)
+
+
+func spell_clock():
+	var left = spell_remaining()
+	var ink = ROSE if left <= 5 else GOLD
+	var seconds = "%.1f" % (ceilf(left * 10) / 10) if left <= 5 else str(ceili(left))
+	# Keep the timer visible when the player moves under the health bar.
+	var x = 195 if player.y < 100 and absf(player.x - 794) < 88 else 794
+	hud.draw_rect(Rect2(x - 47, 20, 94, 45), DARK)
+	mid(seconds + " 秒", x, 51, 24, ink, true)
+	bar(x - 43, 61, 86, 3, left / SPELL_LIMITS[phase], ink)
 
 
 func stage_status():
@@ -881,7 +893,11 @@ func result_screen():
 	)
 	mid(
 		(
-			("雾之湖已通关   /   " if lake_clear else "雾之湖   /   ")
+			(
+				"撑过冰晶核心   /   "
+				if 4 in survived_spells
+				else ("雾之湖已通关   /   " if lake_clear else "雾之湖   /   ")
+			)
 			+ "%s   /   %02d:%02d" % [HERO[hero], int(time) / 60, int(time) % 60]
 		),
 		640,
@@ -889,11 +905,17 @@ func result_screen():
 		19,
 		MUTED
 	)
-	for i in 4:
-		var x = 385 + 170 * i
-		mid(["最高评价", "击破", "擦弹", "完美收取"][i], x, 244, 17, MUTED)
+	for i in 5:
+		var x = 368 + 136 * i
+		mid(["最高评价", "击破", "擦弹", "完美收取", "撑过时限"][i], x, 244, 17, MUTED)
 		mid(
-			[RANKS[peak], str(kills), str(grazes), str(captures) + " / 2"][i],
+			[
+				RANKS[peak],
+				str(kills),
+				str(grazes),
+				str(captures) + " / 2",
+				str(survived_spells.size())
+			][i],
 			x,
 			276,
 			34,
@@ -1200,6 +1222,8 @@ func intermission_screen():
 		return
 	var heading = "琪露诺的加赛"
 	var sub = "雾之湖已通关  ·  援助已保留，试炼失败只失去额外奖励"
+	if 2 in survived_spells:
+		sub = "撑过交错霜华  ·  雾之湖已通关，援助已保留"
 	var foot = "仅限一次    /    不消耗生命、残机和灵力"
 	if mode == Mode.GIFT:
 		heading = "选择过关援助"
@@ -1218,7 +1242,7 @@ func intermission_screen():
 			+ (" 已强化" if levels[gift_id] == 2 else " 已加入")
 			+ "    /    出发时恢复 2 格生命    /    选择一份契约或直接出发"
 		)
-		foot = "坚持 28 秒，击破冰晶核心    ·    契约持续到本局结束"
+		foot = "道中 28 秒    ·    击破核心或撑过 %d 秒    ·    契约持续到本局结束" % SPELL_LIMITS[4]
 	mid(heading, 640, 100, 44, WHITE, true)
 	mid(sub, 640, 149, 21, GOLD)
 	for i in 3:

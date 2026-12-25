@@ -140,3 +140,7 @@ static func declaration(v):
 	)
 	v.line(614, 539, 1164, 539, v.RULE, 3)
 	v.line(614, 539, 614 + 550 * (1 - t / v.DECLARE_TIME), 539, ink, 3)
+	var instruction = "击破或撑过 %d 秒" % v.SPELL_LIMITS[v.phase]
+	if v.phase == 2 and 1 in v.survived_spells:
+		instruction = "已撑过月下冰轮    /    " + instruction
+	v.mid(instruction, 889, 589, 21, v.WHITE)
