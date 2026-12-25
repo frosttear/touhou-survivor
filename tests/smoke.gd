@@ -1561,6 +1561,7 @@ func check_records():
 	)
 	g.start_run()
 	g.time = 1
+	g.attack_cd = 3  # Isolate the synthetic kill chain from actual stage kills.
 	g.inv = 0
 	g.field.fan(g.player + Vector2(12, 0), 0, 1, 0, 50)
 	for i in 40:
@@ -1777,7 +1778,99 @@ func check_weapons():
 	g.free()
 
 
+func check_lake_routes():
+	var g = Game.new()
+	var original = []
+	for pass_id in 2:
+		g.start_run()
+		g.player = Vector2(32, 28) if pass_id else Vector2(940, 80)
+		var rows = []
+		for t in [0.0, 12.0, 26.0, 40.0, 46.0, 48.0, 64.9]:
+			g.director.dispatch(g, t, false)
+		for e in g.enemies:
+			rows.append([e.role, e.born, e.p, g.director.lake_position(e, 2.6)])
+		if pass_id:
+			check(rows == original, "Spawn schedule or route changed with player position")
+		else:
+			original = rows
+		var sniper = g.enemies.filter(func(e): return e.role == g.director.SNIPER)[0]
+		g.time = sniper.born + 1.04
+		g.director.move(g, sniper, 0.01)
+		var locked = sniper.aim
+		g.player = Vector2(492, 680)
+		g.time += 0.3
+		g.director.move(g, sniper, 0.01)
+		check(
+			(
+				g.field.bullets.size() == 3
+				and locked.is_equal_approx(g.field.bullets[0].velocity.normalized())
+			),
+			"Sniper changed locked heading"
+		)
+		var elite = g.enemies.filter(func(e): return e.role == g.director.ELITE)[0]
+		g.time = 49.7
+		g.director.move(g, elite, 0.01)
+		check(g.field.bullets.size() == 51, "Lost lotus petals")
+		g.director.move(g, sniper, 0.01)
+		check(sniper.hp == 0 and not g.kills, "Escaping enemy granted rewards")
+	g.field.free()
+	g.free()
+
+
+func check_treasures():
+	var g = Game.new()
+	g.start_run()
+	g.step(0.016, Vector2.ZERO, false)
+	var t = g.treasures
+	check(t.held.size() == 1 and t.held[0] not in t.deck, "Opening treasure missing")
+	g.director.spawn(g, g.director.ELITE, 0)
+	g.damage(g.enemies.back(), 500)
+	check(t.held.size() == 2 and t.held[0] != t.held[1], "Elite treasure duplicated")
+	g.kills = 5
+	g.draft()
+	g.mode = g.Mode.FORK
+	g.choose_trial(g.Trial.SKIP)
+	var selected = t.deck[2]
+	g.pick_gift(2)
+	check(t.held.back() == selected and selected not in t.deck, "Gift not bound to slot")
+	g.start_run()
+	t = g.treasures
+	check(not t.held and not t.uses, "Treasures leaked to retry")
+	for i in t.NAMES.size():
+		t.take(g)
+	g.levels[0] = 1
+	g.timers[0] = 3
+	g.activate()
+	check(g.shots.size() == 7 and g.timers[0] == 1, "Comet or bell")
+	g.director.spawn(g, g.director.ELITE, 0)
+	var e = g.enemies.back()
+	e.p = g.player + Vector2.UP * 95
+	g.stack = 4
+	g.graze()
+	check(e.hp == 420 - 36 - 40 and g.skill_cd == 6, "Watch or petal")
+	g.sp = 100
+	g.field.fan(g.player, 0, 40, 0, 0)
+	g.spell()
+	check(g.sp == 30 and g.skill_cd == 0, "Dew or mirror")
+	for i in 2:
+		g.inv = 0
+		g.field.fan(g.player + Vector2.UP * 300, 0, 1, 0, 0)
+		g.hurt()
+		check(g.field.bullets.back().alive == (i == 1), "Fan once per act")
+	g.field.fan(g.player, 0, 1, 0, 0)
+	for i in 12:
+		g.director.spawn(g, g.director.SCOUT, 0)
+		g.damage(g.enemies.back(), 100)
+	check(not g.field.bullets.back().alive and t.uses[t.LOTUS] == 1, "Lotus pulse")
+	g.practice_trial(g.Trial.BOLD)
+	check(g.treasures.held.is_empty(), "Practice treasure")
+	g.field.free()
+	g.free()
+
+
 func _initialize():
+	check_lake_routes()
+	check_treasures()
 	check_weapons()
 	await process_frame
 	check_stage_loading()
@@ -1813,6 +1906,7 @@ func _initialize():
 			var g = Game.new()
 			g.hero = hero
 			g.start_run()
+			g.treasures.deck = range(g.Treasures.NAMES.size())
 			for frame in 60 * 160:
 				if g.mode == g.Mode.RESULT:
 					break

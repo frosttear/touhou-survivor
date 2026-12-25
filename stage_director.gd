@@ -14,48 +14,171 @@ var section := -1
 var wave := 0
 var next := 0.0
 
+# Lake routes use absolute stage time. Only marked shots sample the player.
+const STARTS = [0, 12, 26, 40, 46, 48]
+const BEATS = [1.5, 1.75, 2.0, 3.0, 2.0, 1.5]
+
 
 func dispatch(g, t, hall):
-	var part = (
-		6
-		if hall
-		else (
-			0
-			if t < 12
-			else (1 if t < 26 else (2 if t < 40 else (3 if t < 46 else (4 if t < 48 else 5))))
+	if hall:
+		hall_wave(g, t)
+		return
+	if section < 0:
+		section = 0
+		wave = 0
+		next = 0.0
+	while next <= t and next < g.BOSS_AT:
+		if section < 5 and next >= STARTS[section + 1]:
+			section += 1
+			wave = 0
+		lake_wave(g)
+		wave += 1
+		next = STARTS[section] + wave * BEATS[section]
+
+
+func lake_wave(g):
+	var side = 1 if wave % 2 == 0 else -1
+	var center = Vector2(492, 0)
+	match section:
+		0:
+			# Alternate the approach and leave a gap between the two wings.
+			if wave in [3, 6]:
+				place(g, SNIPER, Vector2(492 - side * 310, 133), -side)
+			for j in range(-2, 3):
+				var slot = (
+					center + Vector2(side * (185 - 44 * (wave % 4)) + 62 * j, 295 - 48 * abs(j))
+				)
+				place(g, FAN if j == 0 else SCOUT, slot, side)
+		1:
+			# Mirrored wings cross the lake after firing.
+			for sign_x in [-1, 1]:
+				for j in 3:
+					var slot = center + Vector2(sign_x * (94 + 75 * j), 154 + 58 * j)
+					place(g, FAN if j == 1 else SCOUT, slot, sign_x)
+		2:
+			# Three vertical lanes reward lining up a piercing shot.
+			for j in [-1, 0, 1]:
+				var x = 492 + j * 235 + side * 58
+				place(
+					g, SNIPER if j == side else (RING if j == 0 else SCOUT), Vector2(x, 145), side
+				)
+				place(g, SCOUT, Vector2(x, 235), side)
+				place(g, SCOUT, Vector2(x, 325), side)
+		3:
+			for j in range(-2, 3):
+				place(g, SCOUT, Vector2(492 + j * 96, 230 + 28 * abs(j)), side)
+		4:
+			g.cue("alert")
+			g.announce("精英接近  ·  留意莲花弹")
+			return
+		5:
+			if wave == 0:
+				place(g, ELITE, Vector2(492, 168), 1)
+			for j in [-2, -1, 1, 2]:
+				place(
+					g, FAN if j == side else SCOUT, Vector2(492 + 153 * j, 310 - abs(j) * 57), side
+				)
+	if section in [1, 5]:
+		place(g, SNIPER, Vector2(492 + side * 340, 119), side)
+	if g.hard and section in [1, 2, 5]:
+		place(g, SNIPER if wave % 2 else RING, Vector2(492 - side * 375, 161), -side)
+
+
+func place(g, role, slot, side):
+	add_enemy(g, role, lake_position({slot = slot, role = role, route = section, side = side}, 0.0))
+	var e = g.enemies.back()
+	e.route = section
+	e.side = side
+	e.slot = slot
+	e.born = next
+	e.cd = 1.65
+	if role == SCOUT:
+		e.hp = 14
+
+
+func lake_position(e, age):
+	var slot = e.slot
+	if age < 1.0:
+		var offset = 0 if e.role == ELITE or e.route == 2 else e.side * 80
+		return slot + Vector2(offset, -14 - slot.y) * (1.0 - age) ** 2
+	if e.role == ELITE:
+		return slot + Vector2(72 * sin((age - 1) * 0.55), 0)
+	var u = clampf((age - 1.85) / 3.1, 0, 1)
+	if e.route == 1:
+		return (
+			slot.lerp(Vector2(492 - 526 * e.side, slot.y + 80), u) + Vector2(0, sin(u * PI) * 148)
 		)
-	)
-	if section != part:
-		section = part
+	if e.route == 2:
+		return slot + Vector2(128 * e.side * sin(u * PI), -390 * u * u)
+	return slot + Vector2(-e.side * 160 * sin(u * PI), 125 * sin(u * PI) - 400 * u * u)
+
+
+func lake_move(g, e):
+	var age = g.time - e.born
+	e.p = lake_position(e, age)
+	if age >= 4.95 and e.role != ELITE:
+		e.hp = 0
+		return
+	if e.role == SCOUT or (e.role != ELITE and e.rounds):
+		return
+	e.cd = (1.28 if e.role == SNIPER else 1.65) + 1.8 * e.rounds - age
+	if e.cd > 0.62:
+		return
+	if e.aim == Vector2.ZERO:
+		e.aim = e.slot.direction_to(g.player) if e.role == SNIPER else Vector2.DOWN
+	if e.cd > 0:
+		return
+	match e.role:
+		FAN:
+			var a = PI / 2 + e.side * (0.42 if e.route == 1 else 0.0)
+			for i in range(-4, 5):
+				g.field.shard(
+					e.p,
+					Vector2.from_angle(a + i * 0.172) * (148 - abs(i) * 8),
+					g.Field.ICE if e.side > 0 else g.Field.LILAC
+				)
+		SNIPER:
+			for speed in [174, 214, 254]:
+				g.field.fan(e.p, e.aim.angle(), 1, 0, speed, true)
+		RING:
+			for i in 16:
+				g.field.shard(
+					e.p, Vector2.from_angle(i * TAU / 16) * 118, g.Field.LILAC, e.side * 0.38
+				)
+		ELITE:
+			# Six scalloped petals alternate with a half-petal phase shift.
+			for i in 48:
+				var a = i * TAU / 48
+				var v = Vector2.from_angle(a + e.rounds * PI / 6) * (117 + 27 * cos(6 * a))
+				g.field.shard(
+					e.p,
+					v,
+					g.Field.ROSE if i % 8 < 4 else g.Field.LILAC,
+					0.15 if e.rounds % 2 else -0.15
+				)
+	e.aim = Vector2.ZERO
+	e.rounds += 1
+
+
+func hall_wave(g, t):
+	if section != 6:
+		section = 6
 		next = t
 		wave = 0
-		if part == 4:
-			g.cue("alert")
-			g.announce("精英接近  ·  留意环形弹")
-		if part == 5:
-			spawn(g, ELITE, -PI / 2)
-	if t < next or section == 4:
+	if t < next:
 		return
-	var count = [2, 3, 4, 3, 0, 5, 4][section]
-	var period = [1.32, 1.25, 1.22, 2.8, 1.0, 1.24, 1.34][section]
-	var angle = (
-		-PI / 2 + (wave % 2 * 2 - 1) * (0.56 + (wave % 3) * 0.4) if section <= 1 else wave * 2.4
-	)
-	var leader = [FAN, DASH, SNIPER, SCOUT, SCOUT, RING, SNIPER][section]
-	if section == 0 and wave % 3 != 2:
-		leader = SCOUT
-	if section >= 2 and section != 3 and wave % 3 == 1:
-		leader = FAN
-	for j in count:
-		var role = leader if j == 0 else SCOUT
-		if section >= 2 and section != 3 and j == 3 and (g.hard or wave % 3 != 0):
+	var angle = wave * 2.4
+	for j in 4:
+		var role = SCOUT
+		if j == 0:
+			role = FAN if wave % 3 == 1 else SNIPER
+		if j == 3 and (g.hard or wave % 3 != 0):
 			role = DASH if wave % 3 == 1 else FAN
-		var opposite = PI if j >= 3 and section >= 2 else 0.0
-		spawn(g, role, angle + opposite + (j - 1) * 0.16)
-	if g.hard and section in [1, 2, 5, 6]:
+		spawn(g, role, angle + (PI if j == 3 else 0.0) + (j - 1) * 0.16)
+	if g.hard:
 		spawn(g, SNIPER if wave % 2 else RING, angle + PI / 2)
 	wave += 1
-	next += period * (0.92 if g.hard and section >= 1 else 1.0)
+	next += 1.34 * (0.92 if g.hard else 1.0)
 
 
 func spawn(g, role, angle):
@@ -63,6 +186,10 @@ func spawn(g, role, angle):
 	var pos = center + Vector2(cos(angle) * 449, sin(angle) * 315)
 	if pos.distance_to(g.player) < 215:
 		pos = 2 * center - pos
+	add_enemy(g, role, pos)
+
+
+func add_enemy(g, role, pos):
 	g.enemies.append(
 		{
 			p = pos,
@@ -81,6 +208,9 @@ func spawn(g, role, angle):
 
 
 func move(g, e, dt):
+	if "route" in e:
+		lake_move(g, e)
+		return
 	var role = e.role
 	if role == SCOUT:
 		e.p = e.p.move_toward(g.player, dt * 85)
@@ -129,6 +259,8 @@ func warning(g, e, p):
 		return
 	if e.role in [DASH, SNIPER]:
 		var length = 355 if e.role == DASH else 1200
+		if "route" in e:
+			p = e.slot
 		var end = p + e.aim * length
 		g.draw_dashed_line(p, end, Color(c, 0.62), 2, 10)
 		if e.role == DASH:

@@ -1144,12 +1144,27 @@ func actor(id, p, w, blink):
 	)
 
 
+const LAKE_FAIRY = preload("res://assets/lake_fairy.png")
+
+
 func mob(e, p):
 	if not magic.beams.is_empty():
 		draw_circle(p, 23, Color("091631bb"), true, -1, true)
 	var c = director.COLORS[e.get("role", director.FAN)]
 	if "role" in e and mode != Mode.RETREAT:
 		director.warning(self, e, p)
+	if "route" in e:
+		var w = 78 if e.role == director.ELITE else (53 if e.fairy else 39)
+		var tilt = clampf(e.get("motion", Vector2.ZERO).x / 1100.0, -0.21, 0.21)
+		var tint = Color(1.6, 1.6, 1.6) if e.blink > 0 else Color.WHITE
+		if e.fairy:
+			draw_circle(p, w * 0.45, Color(c, 0.18), true, -1, true)
+		draw_set_transform(p, tilt)
+		draw_texture_rect(LAKE_FAIRY, Rect2(-w * 0.5, -w * 0.5, w, w), false, tint)
+		draw_set_transform(Vector2.ZERO)
+		if e.fairy:
+			diamond(p.x, p.y - w * 0.52, 5, c)
+		return
 	for j in [-1, 1]:
 		var v = Vector2(j * 17, sin(time * 13 + p.x * 0.01) * 6 - 5)
 		draw_circle(p + v, 8, Color(c, 0.6))
@@ -1258,8 +1273,23 @@ func render_hud():
 					21
 				)
 				pause_offers()
+				if not trial_active:
+					treasure_list()
 				music_button(PAUSE_MUSIC)
 				nav("继续战斗")
+
+
+func treasure_list():
+	for i in treasures.held.size():
+		var id = treasures.held[i]
+		var x = 640 + (i - (treasures.held.size() - 1) * 0.5) * 402
+		var r = Rect2(x - 195, 36, 390, 84)
+		hud.draw_rect(r, DARK)
+		trim(r, Color(GOLD, 0.48))
+		mid(
+			"珍宝  ·  " + Treasures.NAMES[id] + "    × %d" % treasures.uses[id], x, 69, 21, GOLD, true
+		)
+		mid(Treasures.HELP[id], x, 100, 17, WHITE)
 
 
 func pause_offers():
@@ -1536,9 +1566,19 @@ func stage_status():
 	if phase == 0 and 46 <= time and time < 48:
 		var warning_y = 103 if player.y > 137 else 623
 		hud.draw_rect(Rect2(283, warning_y - 30, 418, 42), DARK)
-		mid("精英接近  ·  击破恢复两点生命", 492, warning_y, 21, GOLD, true)
+		mid("精英接近  ·  击破获珍宝，恢复两点生命", 492, warning_y, 21, GOLD, true)
 	elif player.y > 130 and (freeze > 0 or night_stop):
 		mid("冰晶冻结" if freeze > 0 else "永夜停顿 · 即将加速", 492, 97, 20, SKY, true)
+	elif (
+		time < treasures.until
+		and player.y > 137
+		and (banner_t <= 0 or time < 2 or "精英击破" in banner)
+	):
+		var text = "珍宝  ·  " + treasures.message
+		var half = SANS.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x / 2 + 22
+		hud.draw_rect(Rect2(492 - half, 73, half * 2, 40), Color("101932df"))
+		diamond(504 - half, 93, 4, GOLD)
+		mid(text, 492, 100, 18, GOLD)
 	elif banner_t > 0 and player.y > 137:
 		hud.draw_rect(Rect2(293, 74, 398, 43), Color("07132cce"))
 		mid(banner, 492, 103, 20, GOLD, true)
@@ -1676,6 +1716,11 @@ func result_screen():
 		elif reactions[i] > 0:
 			details.append(BONDS[i][2] + " " + link_value(i))
 	mid("  ".join(details), 640, 550, 14, GOLD)
+	var items = []
+	for item in treasures.held:
+		items.append(Treasures.NAMES[item] + " ×%d" % treasures.uses[item])
+	if items:
+		mid("珍宝触发    " + "    /    ".join(items), 640, 78, 16, GOLD)
 	journal.result(self)
 	nav("再来一局")
 
@@ -2408,7 +2453,7 @@ func intermission_screen():
 		sub = "撑过交错霜华  ·  雾之湖已通关，援助已保留"
 	var foot = TRIAL_RULE
 	if mode == Mode.GIFT:
-		heading = "选择过关援助"
+		heading = "选择援助与随附珍宝"
 		sub = trial_summary()
 		if trial != Trial.SKIP:
 			sub += "    受击 %d 次    擦弹 %d 次" % [trial_hits, trial_grazes]
@@ -2442,11 +2487,15 @@ func intermission_screen():
 		diamond(x, 193, 7, c)
 		if mode == Mode.GIFT:
 			var id = offers[i]
-			portrait(ALLY[id], Rect2(x - 73, 216, 146, 146))
-			mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 394, 18, c)
-			mid(CARDS[id], x, 433, 28, WHITE, true)
-			mid(aid_help(id), x, 475, 18)
-			draw_bonds(id, x, 502)
+			portrait(ALLY[id], Rect2(x - 48, 209, 96, 96))
+			mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 329, 17, c)
+			mid(CARDS[id], x, 361, 24, WHITE, true)
+			mid(aid_help(id), x, 388, 16)
+			draw_bonds(id, x, 412)
+			var item = treasures.deck[i]
+			hud.draw_rect(Rect2(x - 154, 471, 308, 68), Color(GOLD, 0.1))
+			mid("珍宝  ·  " + Treasures.NAMES[item], x, 498, 20, GOLD, true)
+			mid(Treasures.HELP[item], x, 525, 15)
 			if reward_available and trial == Trial.SAFE:
 				button(reroll_box(i), "重抽此卡", false)
 		else:

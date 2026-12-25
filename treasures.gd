@@ -1,0 +1,105 @@
+extends RefCounted
+
+enum { WATCH, MIRROR, PETAL, COMET, BELL, FAN, DEW, LOTUS }
+const NAMES = ["裂纹怀表", "月影镜", "幽樱瓣", "流星砂", "神乐铃", "回风扇", "朝露瓶", "眠莲灯"]
+const HELP = [
+	"每次擦弹反击减少技能冷却 2 秒",
+	"释放符卡时立即重置技能冷却",
+	"擦弹反击向附近敌人追加一圈剑气",
+	"使用技能后向前方散射七枚星弹",
+	"每次使用技能让援助提前 2 秒",
+	"受击时清除全场敌弹，每幕一次",
+	"符卡每消除 1 发弹返还 1 灵力，最多 30",
+	"每击破 12 个敌人，消除身边敌弹"
+]
+var held := []
+var uses := {}
+var deck := []
+var message := ""
+var until := 0.0
+var ward_used := false
+var lotus_kills := 0
+
+
+func _init():
+	deck = range(NAMES.size())
+	# Keep treasure draws independent of ally drafts.
+	var rng = RandomNumberGenerator.new()
+	rng.randomize()
+	for i in range(deck.size() - 1, 0, -1):
+		var j = rng.randi_range(0, i)
+		var swap = deck[i]
+		deck[i] = deck[j]
+		deck[j] = swap
+
+
+func take(g, index = 0):
+	var id = deck.pop_at(index)
+	held.append(id)
+	uses[id] = 0
+	message = NAMES[id] + "  ·  " + HELP[id]
+	until = g.time + 4
+	g.cue("capture", 1.15)
+
+
+func mark(g, id):
+	uses[id] += 1
+	if g.time >= until:
+		message = NAMES[id] + "  × %d" % uses[id]
+		until = g.time + 1.25
+
+
+func on_skill(g):
+	if COMET in held:
+		for i in range(-3, 4):
+			var angle = -PI / 2 + i * 0.18
+			g.shoot(g.player, {p = g.player + Vector2.from_angle(angle) * 400}, 1, 0, 11)
+		mark(g, COMET)
+	if BELL in held:
+		var changed = false
+		for i in g.timers.size():
+			if g.levels[i] and g.timers[i] > 0:
+				g.timers[i] -= 2
+				changed = true
+		if changed:
+			mark(g, BELL)
+
+
+func on_spell(g, cleared):
+	if MIRROR in held and g.skill_cd > 0:
+		g.skill_cd = 0
+		mark(g, MIRROR)
+	if DEW in held and cleared:
+		g.sp = mini(30, cleared)
+		mark(g, DEW)
+
+
+func on_counter(g):
+	if WATCH in held and g.skill_cd > 0:
+		g.skill_cd = maxf(0, g.skill_cd - 2)
+		mark(g, WATCH)
+	if PETAL in held:
+		g.effect(g.player, g.player, Color("ffa4db"), 240, 0.38)
+		for e in g.enemies:
+			if e.hp > 0 and e.p.distance_to(g.player) < 240 + e.r:
+				g.effect(e.p - Vector2(26, 22), e.p + Vector2(26, 22), Color("ff91cf"), 9)
+				g.damage(e, 36)
+		mark(g, PETAL)
+
+
+func on_hit(g):
+	if FAN in held and not ward_used:
+		ward_used = true
+		g.erase(1800, false)
+		g.effect(g.player, g.player, Color("a0ffdf"), 490, 0.45)
+		mark(g, FAN)
+
+
+func on_kill(g):
+	if LOTUS in held:
+		lotus_kills += 1
+		if lotus_kills == 12:
+			lotus_kills = 0
+			g.erase(165, false)
+			g.effect(g.player, g.player, Color("ffe6a1"), 165)
+			mark(g, LOTUS)

@@ -468,6 +468,7 @@ func nominate(id):
 func pick_gift(index):
 	if mode != Mode.GIFT:
 		return
+	treasures.take(self, index)
 	gift_id = offers[index]
 	mode = Mode.PLAY
 	pick(index)
@@ -481,6 +482,7 @@ func pick_gift(index):
 func enter_hall(index):
 	if mode != Mode.CONTRACT:
 		return
+	treasures.ward_used = false
 	pact = pact_choices[index]
 	mode = Mode.PLAY
 	player = Vector2(492, 490)

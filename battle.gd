@@ -124,6 +124,8 @@ var offers := []
 var upgrades := 0
 var combos := 0
 var attack_cd := 0.0
+const Treasures = preload("res://treasures.gd")
+var treasures
 var director = preload("res://stage_director.gd").new()
 var hard := false
 var timers := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -215,6 +217,7 @@ func start_run():
 	upgrades = 0
 	combos = 0
 	attack_cd = 0
+	treasures = Treasures.new()
 	director.section = -1
 	enemies.clear()
 	shots.clear()
@@ -339,7 +342,9 @@ func damage(e, amount, source = -1):
 	if e.hp <= 0 and not e.big:
 		cue("breaks", 0.95 + (kills % 4) * 0.04)
 		kills += 1
+		treasures.on_kill(self)
 		if e.get("role", -1) == director.ELITE:
+			treasures.take(self)
 			hp = mini(5, hp + 2)
 			announce("精英击破  ·  恢复两点生命")
 		sp = minf(100, sp + 1.2)
@@ -427,6 +432,7 @@ func activate():
 			return
 		inv = maxf(inv, 0.85)
 	skill_cd = 8
+	treasures.on_skill(self)
 	announce(caption)
 
 
@@ -440,6 +446,7 @@ func spell():
 	var n = erase(1800)
 	cleaned += n
 	magic.start_spell(self)
+	treasures.on_spell(self, n)
 	announce("%s  ·  消弹 %d" % [SPELL[hero], n])
 
 
@@ -451,6 +458,7 @@ func hurt(contact = false):
 	else:
 		hp -= 1
 		stats.on_hit(self, contact)
+		treasures.on_hit(self)
 	impact()
 	stack = 0
 	rank_delta = -mini(int(style), 20)
@@ -488,6 +496,7 @@ func graze():
 	if stack >= counter_threshold():
 		cue("slash")
 		counters += 1
+		treasures.on_counter(self)
 		if awakened(1):
 			inv = maxf(inv, 0.38)
 			triggers[1] += 1
@@ -535,7 +544,7 @@ func practice_waves(dt):
 			e.cd += 1.65
 			# Leave a narrow lane down the centre of each fan.
 			field.fan(e.p, e.p.angle_to_point(player), 14, 0.117, 145, i == 1)
-		if e.p.distance_to(player) < e.r + hit_radius():
+		if e.hp > 0 and e.p.distance_to(player) < e.r + hit_radius():
 			hurt(true)
 
 
@@ -634,6 +643,8 @@ func waves(dt):
 		if time >= BOSS_AT:
 			next_phase()
 			return
+		if treasures.held.is_empty():
+			treasures.take(self)
 		director.dispatch(self, time, false)
 	for e in enemies:
 		e.blink -= dt
@@ -645,7 +656,7 @@ func waves(dt):
 		else:
 			director.move(self, e, dt)
 		e.motion = (e.p - previous) / maxf(dt, 0.0001)
-		if e.p.distance_to(player) < e.r + hit_radius():
+		if e.hp > 0 and e.p.distance_to(player) < e.r + hit_radius():
 			hurt(true)
 		if mode != Mode.PLAY:
 			return
@@ -662,6 +673,12 @@ const STAR_SPEED := 820.0
 func star_aim(origin, target):
 	var motion = target.get("motion", Vector2.ZERO).limit_length(402)
 	var horizon = 0.6
+	if target.has("route"):
+		var aim_lake = target.p
+		for i in 3:
+			var age = time - target.born + minf(horizon, origin.distance_to(aim_lake) / STAR_SPEED)
+			aim_lake = director.lake_position(target, age)
+		return aim_lake
 	if target.has("dash"):
 		if target.dash > 0:
 			horizon = minf(horizon, target.dash)
