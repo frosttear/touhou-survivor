@@ -21,35 +21,49 @@ const ART = [
 	preload("res://assets/marisa.jpg"),
 	preload("res://assets/cirno.jpg")
 ]
-const ALLY = [
+# Each non-wheel view uses the same portrait. The four anonymous cameos
+# fill gaps in the supplied portrait collection.
+const CAMEOS = preload("res://assets/cameos.png")
+
+
+static func cameo(index):
+	var texture = AtlasTexture.new()
+	texture.atlas = CAMEOS
+	var cell = CAMEOS.get_size() * 0.5
+	texture.region = Rect2(Vector2(index % 2, index / 2) * cell, cell).grow(-4)
+	texture.filter_clip = true
+	return texture
+
+
+static var ALLY = [
 	preload("res://assets/yukari.jpg"),
 	preload("res://assets/patchouli.jpg"),
 	preload("res://assets/sakuya.jpg"),
 	preload("res://assets/youmu.jpg"),
 	preload("res://assets/alice.jpg"),
 	ART[2],
-	6,
-	7,
-	8,
-	9,
-	10,
-	11,
-	12,
-	13,
-	14,
-	15,
-	16,
-	17,
-	18,
-	19,
-	20,
-	21,
-	22,
-	23,
-	24,
-	25,
-	26,
-	27
+	preload("res://assets/remilia.jpg"),
+	preload("res://assets/yuyuko.jpg"),
+	cameo(0),
+	preload("res://assets/ran.jpg"),
+	preload("res://assets/kaguya.jpg"),
+	preload("res://assets/eirin.jpg"),
+	preload("res://assets/reisen.jpg"),
+	preload("res://assets/yuuka.jpg"),
+	preload("res://assets/komachi.jpg"),
+	preload("res://assets/eiki.jpg"),
+	preload("res://assets/okuu.jpg"),
+	preload("res://assets/orin.jpg"),
+	preload("res://assets/satori.jpg"),
+	cameo(1),
+	preload("res://assets/byakuren.jpg"),
+	cameo(2),
+	preload("res://assets/shinmyoumaru.jpg"),
+	preload("res://assets/seija.jpg"),
+	cameo(3),
+	preload("res://assets/okina.jpg"),
+	preload("res://assets/satono.jpg"),
+	preload("res://assets/mai.jpg"),
 ]
 const SANS = preload("res://assets/Sans.otf")
 const SERIF = preload("res://assets/Serif.otf")
@@ -221,7 +235,8 @@ func show_links():
 			continue
 		hud.draw_rect(Rect2(32, y - 23, 348, 33), Color(DARK, 0.85))
 		var title = AWAKEN[i] if triggers[i] else BONDS[i][2]
-		label(marks(i) + "  " + title, 42, y, 17, GOLD if triggers[i] else SKY)
+		pair_portraits(i, 37, y - 20, 26)
+		label(title, 98, y, 17, GOLD if triggers[i] else SKY)
 		label(
 			"累计 " + link_value(i) if link_damage[i] or i in [3, 6] else "已触发",
 			195,
@@ -255,13 +270,14 @@ func pause_bonds():
 		if not active:
 			var missing = b[0] if not levels[b[0]] else b[1]
 			state = "待搭配"
-			info = "缺「" + MARKS[missing] + "」" + CARDS[missing] + " · " + b[3]
+			info = "缺「" + CARDS[missing] + "」 · " + b[3]
 		elif not stage_uses(i):
 			state += " · 待触发"
 		else:
 			state += " · %d 次" % stage_uses(i)
 		hud.draw_rect(Rect2(x, y - 26, 344, 69), DARK)
-		label(marks(i) + "  " + (AWAKEN[i] if awakened(i) else b[2]), x + 11, y, 19, ink)
+		pair_portraits(i, x + 9, y - 21, 27)
+		label(AWAKEN[i] if awakened(i) else b[2], x + 76, y, 19, ink)
 		label(state, x + 196, y, 16, ink, 136, RIGHT)
 		label(info, x + 11, y + 30, 16, WHITE)
 
@@ -292,7 +308,8 @@ func quick_hint(id):
 	var links = bond_changes(id)
 	if links:
 		var i = links[0]
-		return marks(i) + " · " + (AWAKEN[i] if awakened(i, id) else BONDS[i][2])
+		var partner = BONDS[i][0] if id == BONDS[i][1] else BONDS[i][1]
+		return CARDS[partner] + " · " + (AWAKEN[i] if awakened(i, id) else BONDS[i][2])
 	return aid_help(id)
 
 
@@ -929,21 +946,31 @@ func bar(x, y, w, h, value, c):
 	canvas.draw_rect(Rect2(x, y, w * clampf(value, 0, 1), h), c)
 
 
+func wheel_mark(id, r):
+	var ink = HUES[id]
+	var pos = r.get_center()
+	var radius = r.size.x * 0.45
+	canvas.draw_rect(r, DARK)
+	canvas.draw_circle(pos, radius, Color(ink, 0.18))
+	canvas.draw_arc(pos, radius, 0, TAU, 44, ink, 1.3, true)
+	for n in 4:
+		var edge = pos + Vector2.from_angle(n * PI / 2 + PI / 4) * radius
+		canvas.draw_circle(edge, maxf(radius * 0.065, 1), ink)
+	mid(MARKS[id], pos.x, pos.y + radius * 0.46, int(radius * 1.32), ink, true)
+
+
 func portrait(tex, r):
+	var frame = Color("f4ddb488")
 	if tex is int:
-		var ink = HUES[tex]
-		var pos = r.get_center()
-		var radius = r.size.x * 0.45
-		canvas.draw_rect(r, DARK)
-		canvas.draw_circle(pos, radius, Color(ink, 0.18))
-		canvas.draw_arc(pos, radius, 0, TAU, 44, ink, 1.3, true)
-		for n in 4:
-			var edge = pos + Vector2.from_angle(n * PI / 2 + PI / 4) * radius
-			canvas.draw_circle(edge, maxf(radius * 0.065, 1), ink)
-		mid(MARKS[tex], pos.x, pos.y + radius * 0.46, int(radius * 1.32), ink, true)
-		return
+		frame = HUES[tex]
+		tex = ALLY[tex]
 	canvas.draw_texture_rect(tex, r, false)
-	canvas.draw_rect(r, Color("f4ddb488"), false, 1)
+	canvas.draw_rect(r, frame, false, 1)
+
+
+func pair_portraits(i, x, y, size):
+	for j in 2:
+		portrait(BONDS[i][j], Rect2(x + j * (size + 3), y, size, size))
 
 
 func yin(p, r, c):
@@ -2201,7 +2228,7 @@ func draw_fixed_offers():
 		var p = box.position
 		var x = box.get_center().x
 		hud.draw_rect(box, Color(color, 0.23 if active else 0.08))
-		portrait(id, Rect2(x - 25, p.y + 5, 50, 50))
+		wheel_mark(id, Rect2(x - 25, p.y + 5, 50, 50))
 		mid(CARDS[id], x, p.y + 75, 18, color)
 		var tier = tier_badge(id)
 		mid(tier, x, p.y + 96, 17, GOLD if bond_changes(id) else WHITE)
@@ -2316,8 +2343,9 @@ func draw_player_choices(keyboard = false):
 			if changed_links.size() > 1:
 				title += "  +%d" % (changed_links.size() - 1)
 			draw_rect(Rect2(pos - Vector2(180, 30), Vector2(360, 60)), Color(DARK, 0.82))
-			mid(marks(i) + "   " + title, pos.x, pos.y - 5, 21, GOLD if awakened(i) else SKY, true)
-			mid(link_effect(i), pos.x, pos.y + 20, 18, WHITE)
+			pair_portraits(i, pos.x - 172, pos.y - 21, 42)
+			mid(title, pos.x + 44, pos.y - 5, 21, GOLD if awakened(i) else SKY, true)
+			mid(link_effect(i), pos.x + 44, pos.y + 20, 18, WHITE)
 			return
 		if aid_time > 0.55:
 			text = CARDS[aid_feedback] + " · %d阶" % levels[aid_feedback]
@@ -2326,7 +2354,10 @@ func draw_player_choices(keyboard = false):
 		if text:
 			var pos = Vector2(clampf(player.x, 116, 868), p.y + side * 99)
 			draw_rect(Rect2(pos - Vector2(87, 15), Vector2(174, 30)), Color(DARK, 0.8))
-			mid(text, pos.x, pos.y + 7, 19, GOLD)
+			if aid_time > 0.55:
+				portrait(aid_feedback, Rect2(pos.x - 84, pos.y - 13, 26, 26))
+				pos.x += 15
+			mid(text, pos.x, pos.y + 7, 18, GOLD)
 		return
 	for i in 5:
 		var skill = i == 0
@@ -2346,7 +2377,7 @@ func draw_player_choices(keyboard = false):
 			var ink = GOLD if selected else WHITE
 			if links:
 				ink = GOLD if awakened(links[0], id) else SKY
-			portrait(id, r)
+			wheel_mark(id, r)
 			draw_rect(r.grow(2), ink, false, 4 if selected else 1)
 			if links:
 				var pair = BONDS[links[0]]
@@ -2430,7 +2461,7 @@ func draw_action_stick():
 			var id = offers[i - 1]
 			target = p + Vector2.UP.rotated(angle) * 133
 			var r = Rect2(target - Vector2(25, 25), Vector2(50, 50))
-			portrait(id, r)
+			wheel_mark(id, r)
 			hud.draw_rect(r.grow(2), color, false, 4 if selected else 1.5)
 			var badge = tier_badge(id)
 			hud.draw_rect(Rect2(target.x - 38, target.y + 26, 76, 25), Color(DARK, 0.96))

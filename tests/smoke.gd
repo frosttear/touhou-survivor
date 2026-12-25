@@ -2104,11 +2104,17 @@ func check_bond_markers():
 	var g = preload("res://main.gd").new()
 	g.start_run()
 	check(g.MARKS.length() == g.CARDS.size(), "Missing mark")
+	check(g.ALLY.size() == g.CARDS.size(), "Incomplete portrait table")
+	for tex in g.ALLY:
+		check(
+			tex is Texture2D and tex.get_width() >= 170 and tex.get_width() == tex.get_height(),
+			"Missing portrait"
+		)
 	for id in g.CARDS.size():
 		check(g.MARKS.count(g.MARKS[id]) == 1, "Ambiguous mark")
 	g.levels[2] = 1
 	g.offers = [3, 1, 4]
-	check(g.aid_tag(3) == "成型" and g.quick_hint(3) == "时＋斩 · 时停斩", "Formation preview")
+	check(g.aid_tag(3) == "成型" and g.quick_hint(3) == "时之怀表 · 时停斩", "Formation preview")
 	check(g.bond_stage(1) == g.Link.MISSING and not g.bond_changes(4), "Locked link")
 	g.pick(0)
 	check(

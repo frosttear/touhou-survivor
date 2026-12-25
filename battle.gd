@@ -1123,13 +1123,15 @@ func bond_preview(id):
 	var hints = []
 	for i in bond_changes(id):
 		var stage = "觉醒" if awakened(i, id) else "成型"
-		hints.append(marks(i) + " " + stage + " · " + link_effect(i, id))
+		hints.append(
+			stage + "「" + (AWAKEN[i] if awakened(i, id) else BONDS[i][2]) + "」" + link_effect(i, id)
+		)
 	for i in BONDS.size():
 		if not bond_enabled[i] or id not in BONDS[i]:
 			continue
 		var other = BONDS[i][1] if id == BONDS[i][0] else BONDS[i][0]
 		if not levels[other]:
-			hints.append("缺「" + MARKS[other] + "」" + CARDS[other] + " · " + BONDS[i][2])
+			hints.append("缺「" + CARDS[other] + "」 · " + BONDS[i][2])
 	return hints
 
 
