@@ -1,10 +1,7 @@
 const overlay = document.getElementById('status');
 const progress = document.getElementById('status-progress');
 const note = document.getElementById('status-notice');
-overlay.style.visibility = 'visible';
-progress.style.display = 'block';
-note.style.cssText = 'display:block;position:absolute;bottom:15%;background:#12152bdd;padding:8px 16px';
-note.textContent = '准备启动…';
+const phaseLabel = document.getElementById('lake-phase');
 
 async function enableCache() {
     if (!('serviceWorker' in navigator)) return;
@@ -66,11 +63,11 @@ async function boot() {
         status(stage) { return state[stage] || 'idle'; },
         retry(stage) { delete state[stage]; this.request(stage); }
     };
-    note.textContent = '加载引擎与雾之湖…';
+    phaseLabel.textContent = '加载引擎与雾之湖…';
     let wasm = 0, core = 0;
     function showProgress() {
         progress.value = (wasm + core) / 2;
-        if (core === 1 && wasm === 1) note.textContent = '正在启动游戏…';
+        if (core === 1 && wasm === 1) phaseLabel.textContent = '正在启动游戏…';
     }
     release.config.onProgress = (current, total) => {
         if (total) wasm = Math.min(1, current / total);
@@ -80,7 +77,7 @@ async function boot() {
     const [, pack] = await Promise.all([
         game.init(base), loadPack('core', fraction => {core = fraction; showProgress();})
     ]);
-    note.textContent = '正在启动游戏…';
+    phaseLabel.textContent = '正在启动游戏…';
     await game.preloadFile(pack, 'index.pck');
     await game.start({args:['--main-pack', 'index.pck']});
     overlay.remove();
@@ -93,6 +90,8 @@ async function boot() {
 
 boot().catch(err => {
     console.error(err);
+    overlay.querySelector('footer').hidden = true;
+    note.style.display = 'block';
     note.textContent = '加载失败，请检查网络。点击重试';
     note.style.cursor = 'pointer';
     note.onclick = () => location.reload();

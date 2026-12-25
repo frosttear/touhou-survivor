@@ -5,6 +5,8 @@ import gzip
 from html import escape
 import json
 
+from loading import loading_screen, TEMPLATES
+
 root = Path(__file__).resolve().parents[1] / 'build'
 web = root / 'web'
 
@@ -18,7 +20,11 @@ html = (web / 'index.html').read_text().replace('lang="en"', 'lang="zh-CN"')
 notices = "\n".join((root.parent / "assets" / filename).read_text()
                     for filename in ("Engine-Licenses.txt", "OFL.txt"))
 html = html.replace("</body>", "<pre hidden>" + escape(notices) + "</pre></body>")
-for name in ('index.png', 'index.icon.png', 'index.apple-touch-icon.png'):
+background = base64.b64encode((TEMPLATES / "lake.webp").read_bytes()).decode()
+html = loading_screen(html, "data:image/webp;base64," + background)
+html = html.replace("setStatusMode('progress');", """setStatusMode('progress');
+        document.getElementById('lake-phase').textContent = '正在解压离线资源…';""")
+for name in ('index.icon.png', 'index.apple-touch-icon.png'):
     html = html.replace(f'"{name}"', f'"data:image/png;base64,{data(name)}"')
 
 js = (web / 'index.js').read_text()

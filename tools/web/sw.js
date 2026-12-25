@@ -2,7 +2,7 @@
 const scope = self.registration.scope;
 const store = 'mist-lake-v1:' + scope;
 const home = new URL('index.html', scope).href;
-const asset = /^[a-z0-9_]+-[0-9a-f]{24}\.(?:wasm|bin|png|(?:audio\.(?:position\.)?worklet\.)?js)$/;
+const asset = /^[a-z0-9_]+-[0-9a-f]{24}\.(?:wasm|bin|png|webp|(?:audio\.(?:position\.)?worklet\.)?js)$/;
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 

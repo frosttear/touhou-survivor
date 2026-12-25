@@ -1,0 +1,182 @@
+<style>
+#status {
+  --gold: #ffe1a0;
+  visibility: visible;
+  overflow: hidden;
+  background: #07132c;
+  color: #fffbef;
+  font-family: "Songti SC","Noto Serif CJK SC",SimSun,serif;
+  text-shadow: 0 2px 10px #020b21;
+  isolation: isolate;
+  z-index: 2;
+}
+#status .scenery, #status .mist, #status .shade, #status .petals {
+  position:absolute; inset:0; pointer-events:none;
+}
+#status .scenery {
+  background: url("lake.webp") 23% center / cover;
+  animation: lake-drift 19s ease-in-out infinite alternate;
+  transform-origin: 22% 40%;
+}
+#status .mist {
+  background: radial-gradient(ellipse 49% 13% at 42% 62%, #bcf4ff45, transparent),
+              radial-gradient(ellipse 22% 9% at 70% 64%, #90cdfc40, transparent);
+  animation: lake-mist 8s ease-in-out infinite alternate;
+}
+#status .shade {
+  background: linear-gradient(transparent 44%, #03091e52 63%, #03091ef5 100%),
+              radial-gradient(ellipse at 61% 42%, #04112a70, transparent 52%);
+}
+#status .petals i {
+  position:absolute; top:-4vh; width:clamp(5px,1.2vmin,13px); aspect-ratio:1.7;
+  background:linear-gradient(135deg,#fff6f7,#f895cb);
+  border-radius:90% 10% 80% 15%;
+  box-shadow:0 0 8px #ffa6fd7a;
+  animation:lake-fall linear infinite;
+}
+@keyframes lake-drift { to {transform:scale(1.085)} }
+@keyframes lake-mist { from {transform:translateX(-24%);opacity:.3} to {transform:translateX(22%)} }
+@keyframes lake-fall {
+  0% {transform:translate(0,0) rotate(15deg);opacity:0}
+  12%, 72% {opacity:.85}
+  45% {transform:translate(-17vw,46vh) rotate(210deg) scaleY(.38)}
+  100% {transform:translate(-22vw,105vh) rotate(570deg);opacity:0}
+}
+#status header {
+  position:absolute; top:41%; left:60%; transform:translate(-50%,-50%);
+  text-align:center; white-space:nowrap;
+  font-size:min(12vw,15.5vh);
+}
+#status h1 { margin:.07em 0 .17em; font-size:1em; line-height:1.35; letter-spacing:.09em; font-weight:700 }
+#status h1 span {
+  display:inline-block; vertical-align:middle; writing-mode:vertical-rl;
+  font-size:.235em; line-height:1.4; letter-spacing:.13em;
+  color:var(--gold); background:#ad253d; border:1px solid #f3b579;
+  outline:2px solid #93203a; padding:.2em 0 .08em; transform:translateY(-.25em);
+}
+#status .subtitle, #status .emblem, #status .tip-label {
+  color:var(--gold); display:flex; align-items:center; justify-content:center; gap:1em;
+}
+#status .subtitle { font:clamp(11px,2.2vh,20px) Georgia,serif; letter-spacing:.46em; padding-left:.46em }
+#status .emblem { font-size:.31em; gap:.6em }
+#status .emblem::before, #status .emblem::after, #status .tip-label::before, #status .tip-label::after {
+  content:""; height:1px; width:3em; background:linear-gradient(90deg,transparent,currentColor);
+}
+#status .emblem::after, #status .tip-label::after {transform:rotate(180deg)}
+#status svg {width:1em; height:1em; animation:lake-spin 9s linear infinite}
+@keyframes lake-spin {to{transform:rotate(360deg)}}
+#status footer {
+  position:absolute; bottom:max(5.5%,env(safe-area-inset-bottom));
+  width:min(80vw, 670px); text-align:center;
+}
+#status button {
+  background:none; border:none; color:inherit; cursor:pointer;
+  font:500 clamp(14px,2.65vh,22px)/1.55 "Songti SC","Noto Serif CJK SC",serif;
+  padding:0; width:100%; text-shadow:inherit;
+}
+#status .tip-label {
+  font:600 clamp(11px,1.8vh,15px) Georgia,serif; letter-spacing:.22em;
+  margin-bottom:.42em;
+}
+#status .tip {display:block; min-height:1.6em; text-wrap:balance}
+#status .meter {width:min(100%, 490px); margin:3.2vh auto 0;}
+#status .info {
+  display:flex; justify-content:space-between; color:#ffe3b0;
+  font:clamp(12px,1.95vh,16px)/1.5 system-ui,sans-serif; letter-spacing:.08em;
+}
+#status-progress {
+  position:static; display:block; width:100%; height:4px; margin:.8vh 0 0; border:0;
+  appearance:none; background:#a3b1dd42; color:var(--gold); accent-color:var(--gold);
+}
+#status-progress::-webkit-progress-bar {background:transparent}
+#status-progress::-webkit-progress-value {background:linear-gradient(90deg,#cd914a,#ffebbf);box-shadow:0 0 9px #ffbc5ba6}
+#status-progress::-moz-progress-bar {background:var(--gold)}
+#status-notice {margin:0 auto; max-width:85%; max-height:45vh; overflow:auto}
+@media (orientation:portrait) {
+  #status header {left:50%;top:46%;font-size:min(18vw,12vh)}
+  #status footer {width:86vw;bottom:10%}
+  #status .tip {min-height:3.2em}
+  #status .scenery {background-position:18% center}
+}
+@media (prefers-reduced-motion:reduce) {
+  #status * {animation:none!important}
+  #status .petals {display:none}
+}
+</style>
+<div id="status">
+  <div class="scenery"></div><div class="mist"></div><div class="shade"></div>
+  <div class="petals" aria-hidden="true"></div>
+  <header>
+    <div class="emblem" aria-hidden="true">
+      <svg viewBox="0 0 40 40" fill="currentColor">
+        <circle cx="20" cy="20" r="19" fill="none" stroke="currentColor"/>
+        <path d="M20 4a16 16 0 0 1 0 32a8 8 0 0 1 0-16a8 8 0 0 0 0-16"/>
+        <circle cx="20" cy="12" r="2.6"/><circle cx="20" cy="28" r="2.6" fill="#112346"/>
+      </svg>
+    </div>
+    <h1>雾之湖<span>异变</span></h1>
+    <div class="subtitle">MISTY LAKE</div>
+  </header>
+  <footer>
+    <button type="button" title="下一条提示">
+      <span class="tip-label">TIPS</span><span class="tip"></span>
+    </button>
+    <div class="meter">
+      <div class="info"><span id="lake-phase">准备启程</span><span id="lake-percent"></span></div>
+      <progress id="status-progress" aria-label="加载进度"></progress>
+    </div>
+  </footer>
+  <div id="status-notice" role="alert"></div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('status');
+  const petals = root.querySelector('.petals');
+  for (let i = 0; i < 23; i++) {
+    const petal = document.createElement('i');
+    petal.style.left = Math.random() * 122 + '%';
+    petal.style.animationDuration = (7 + Math.random() * 9) + 's';
+    petal.style.animationDelay = -Math.random() * 16 + 's';
+    petals.appendChild(petal);
+  }
+  const tips = [
+    '魔理沙低速时，横移到敌人正下方，让激光贯穿整列。',
+    '灵梦的判定点更小，擦弹范围却和魔理沙一样大。',
+    '贴近敌弹再脱离，用擦弹积攒灵力。',
+    '首领符卡倒计时归零，存活下来也能过关。',
+    '找不到首领时，看屏幕下沿的影子来对齐位置。',
+    '琪露诺的耐久加赛会封印援助、技能和符卡，专心躲闪。',
+    '魔理沙招募爱丽丝后，主弹命中会向两侧分裂。',
+    '两位搭档各招募一次，再强化其中一位就能觉醒。',
+    '援助可以暂存。等弹幕稀疏时，再慢慢挑选。',
+    matchMedia('(pointer:coarse)').matches
+      ? '右手按住低速，上推选择援助。回中再松手就能取消。'
+      : '按住 Tab 在自机身边查看援助，按 Q 暂停细看。'
+  ];
+  const text = root.querySelector('.tip');
+  let index = Math.floor(Math.random() * tips.length);
+  let timer;
+  function nextTip() {
+    text.textContent = tips[index++ % tips.length];
+    if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
+      text.animate?.([{opacity:0.55, transform:'translateY(4px)'}, {opacity:1}], 350);
+    clearTimeout(timer);
+    timer = setTimeout(nextTip, 3600);
+  }
+  nextTip();
+  root.querySelector('button').onclick = nextTip;
+  const bar = document.getElementById('status-progress');
+  const watcher = new MutationObserver(() => {
+    if (!root.isConnected) {
+      clearTimeout(timer);
+      watcher.disconnect();
+      return;
+    }
+    const pct = bar.position;
+    document.getElementById('lake-percent').textContent = pct < 0 ? '' : Math.floor(pct * 100) + '%';
+    if (pct === 1) document.getElementById('lake-phase').textContent = '正在启动游戏…';
+  });
+  watcher.observe(bar, {attributes:true});
+  watcher.observe(root.parentNode, {childList:true});
+})();
+</script>

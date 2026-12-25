@@ -7,8 +7,9 @@ import shutil
 import struct
 import sys
 
+from loading import loading_screen, TEMPLATES
+
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATES = ROOT / "tools/web"
 # Imported source files used only after the opening stage. Shared assets stay in core.
 STAGES = {"hall": ["assets/cavern.png"]}
 
@@ -104,7 +105,9 @@ def publish(src, out, revision):
     config = json.loads(re.search(r"const GODOT_CONFIG = (.*?);", html)[1])
     config.update(executable=base, fileSizes={base + ".wasm": len(engine["wasm"])})
     icons = {}
-    for ext in ["png", "icon.png", "apple-touch-icon.png"]:
+    icons["lake.webp"] = emit("lake", (TEMPLATES / "lake.webp").read_bytes(), "webp")
+    html = loading_screen(html, icons["lake.webp"])
+    for ext in ["icon.png", "apple-touch-icon.png"]:
         original = "index." + ext
         icons[original] = emit("icon", (src / original).read_bytes(), "png")
         html = html.replace('"' + original + '"', '"' + icons[original] + '"')
