@@ -843,6 +843,50 @@ func check_patterns():
 	g.free()
 
 
+func check_awakening(g):
+	for i in g.BONDS.size():
+		g.start_run()
+		var a = g.BONDS[i][0]
+		var b = g.BONDS[i][1]
+		g.levels[a] = 1
+		g.levels[b] = 1
+		check(not g.awakened(i) and g.AWAKEN[i] in g.new_bonds(b), "Wrong awakening preview")
+		g.offers = [a, b]
+		g.pick(0)
+		check(g.awakened(i) and g.level_name(b) == "觉醒", "Awakening lost")
+		g.next_phase()
+		g.player = g.boss.p + Vector2.DOWN * 110
+		match i:
+			0:
+				g.ignite(g.boss.p)
+				for j in 100:
+					g.attacks(1.0 / 60)
+				check(g.pools[0].bursts == 3 and g.contrib[1] > 0, "Missing chain")
+			1:
+				g.stack = g.counter_threshold() - 1
+				g.graze()
+				var hp = g.boss.hp
+				for j in 40:
+					g.advance_blades(1.0 / 60)
+				check(g.boss.hp == hp - 52 and not g.blades, "Blade multi-hit")
+			2:
+				g.attacks(0.01)
+				check(g.contrib[4] == 14, "No crossfire")
+			3:
+				g.freeze = 0.01
+				g.field.fan(g.player, 0, 24, 0.25, 50)
+				g.attacks(0.02)
+				var ice = g.shots.filter(func(s): return s.kind == 3)
+				check(
+					ice.size() == 8 and ice.all(func(s): return s.lock == null),
+					"Ice tracking or overflow"
+				)
+				for j in 20:
+					g.attacks(1.0 / 60)
+				check(g.ice_damage == 88 and g.contrib[5] == 1, "Ice damage attribution")
+		check(g.triggers[i] > 0, "No awakening contribution")
+
+
 func check_feedback():
 	var g = preload("res://main.gd").new()
 	root.add_child(g)
@@ -885,6 +929,7 @@ func _initialize():
 	check_modes()
 	check_touch()
 	var game = Game.new()
+	check_awakening(game)
 	check_homing(game)
 	check_queue(game)
 	check_trials()

@@ -123,6 +123,11 @@ var timers := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var bullet_speed := 1.0
 var freeze := 0.0
 var doll_fire_cd := 0.0
+const AWAKEN = ["火圈连爆", "环形剑阵", "交叉火力", "冰弹反射"]
+const AWAKEN_HELP = ["火圈依次引爆周围敌人", "反击时剑阵向外扩散", "双翼人偶交叉贯穿", "解冻时反射最多八发"]
+var triggers := [0, 0, 0, 0]
+var blades := []
+var ice_damage := 0
 var reactions := [0, 0, 0, 0]
 const BONDS = [
 	[0, 1, "隙间引燃", "激光追加火圈"],
@@ -186,6 +191,8 @@ func start_run():
 	bullet_speed = 1
 	doll_fire_cd = 0
 	reactions.fill(0)
+	triggers.fill(0)
+	ice_damage = 0
 	levels.fill(0)
 	contrib.fill(0)
 	timers.fill(0)
@@ -197,6 +204,7 @@ func start_run():
 	shots.clear()
 	effects.clear()
 	pools.clear()
+	blades.clear()
 	field.clear()
 	boss = null
 	phase = 0
@@ -254,6 +262,7 @@ func pick(index):
 	if offers.is_empty() or mode not in [Mode.PLAY, Mode.CHOICE]:
 		return
 	var id = offers[index]
+	var gained = new_bonds(id)
 	levels[id] += 1
 	upgrades += 1
 	timers[id] = 0
@@ -261,7 +270,11 @@ func pick(index):
 	draft()
 	if mode == Mode.CHOICE and offers.is_empty():
 		mode = choice_origin
-	announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
+	if gained:
+		cue("capture", 1.2)
+		announce("觉醒  ·  " + "  /  ".join(gained))
+	else:
+		announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
 
 
 func effect(a, b, color, width, duration = 0.32):
@@ -287,7 +300,9 @@ func damage(e, amount, source = -1):
 	e.blink = 0.07
 	if practice:
 		return
-	if source >= 0:
+	if source == 5:
+		ice_damage += mini(e.hp, amount)
+	elif source >= 0:
 		contrib[source] += mini(e.hp, amount)
 	e.hp -= amount
 	if e.hp <= 0 and not e.big:
@@ -401,6 +416,9 @@ func graze():
 	if stack >= counter_threshold():
 		cue("slash")
 		counters += 1
+		if awakened(1):
+			triggers[1] += 1
+			blades.append({p = player, r = 0.0, hits = []})
 		counter_flash = 0.8
 		stack = 0
 		rate(7, "擦弹反击")
@@ -491,6 +509,7 @@ func next_phase():
 	enemies.clear()
 	shots.clear()
 	pools.clear()
+	blades.clear()
 	boss = {p = Patterns.position(phase, 0), hp = int(MAX_BOSS), blink = 0.0, big = true, r = 31}
 	enemies.append(boss)
 	perfect = true
@@ -587,7 +606,7 @@ func doll(i):
 
 func shoot(origin, target, kind, angle = 0.0, power = 0, concentrated = false):
 	var heading = origin.direction_to(target.p).rotated(angle)
-	var guided = angle == 0.0 and kind != 1 and origin.distance_to(target.p) <= SEEK_RANGE
+	var guided = angle == 0.0 and kind in [0, 2] and origin.distance_to(target.p) <= SEEK_RANGE
 	var speed = 820 if kind == 1 else 610
 	if concentrated:
 		speed = 1040 if kind == 1 else 760
@@ -643,7 +662,7 @@ func volley(target):
 
 
 func ignite(pos):
-	pools.append({p = pos, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115})
+	pools.append({p = pos, bursts = 0, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115})
 
 
 func reaction(id):
@@ -652,19 +671,100 @@ func reaction(id):
 	rate(4, BONDS[id][2])
 
 
+func awakened(i, upgrade = -1):
+	var a = BONDS[i][0]
+	var b = BONDS[i][1]
+	var left = levels[a] + int(upgrade == a)
+	var right = levels[b] + int(upgrade == b)
+	return left > 0 and right > 0 and left + right >= 3
+
+
+func new_bonds(id):
+	var names = []
+	for i in BONDS.size():
+		if awakened(i, id) and not awakened(i):
+			names.append(AWAKEN[i])
+	return names
+
+
+func level_name(id):
+	for i in BONDS.size():
+		if id in BONDS[i] and awakened(i):
+			return "觉醒"
+	return ["初鸣", "共鸣"][levels[id] - 1]
+
+
 func bond_preview(id):
 	var hints = []
-	for bond in BONDS:
-		if (id == bond[0] and levels[bond[1]] > 0) or (id == bond[1] and levels[bond[0]] > 0):
+	for i in BONDS.size():
+		var bond = BONDS[i]
+		if id != bond[0] and id != bond[1]:
+			continue
+		var partner = bond[1] if id == bond[0] else bond[0]
+		if awakened(i, id):
+			hints.append(("已觉醒" if awakened(i) else "觉醒") + " · " + AWAKEN_HELP[i])
+		elif levels[partner]:
 			hints.append(bond[2] + " · " + bond[3])
+	if hints.is_empty():
+		for i in BONDS.size():
+			if id in BONDS[i]:
+				var other = BONDS[i][1] if id == BONDS[i][0] else BONDS[i][0]
+				hints.append("搭配" + CARDS[other] + " · " + AWAKEN[i])
 	return hints
 
 
+func advance_blades(dt):
+	for blade in blades:
+		blade.r += dt * 540
+		for e in enemies:
+			if e.hp > 0 and e.p.distance_to(blade.p) < blade.r + e.r and e not in blade.hits:
+				damage(e, 52, 3)
+				blade.hits.append(e)
+	blades = blades.filter(func(b): return b.r < 285)
+
+
+func detonate(pool):
+	# One delayed three-step chain per pool. Never spawn more pools here.
+	var origin = pool.get("last", pool.p)
+	var target = nearest(origin)
+	if not target or origin.distance_to(target.p) > 245:
+		return
+	var pos = target.p
+	pool.last = pos
+	if pool.bursts == 0:
+		triggers[0] += 1
+	pool.bursts += 1
+	effect(origin, pos, HUES[1], 6)
+	effect(pos, pos, HUES[1], 84)
+	for e in enemies:
+		if e.p.distance_to(pos) < 84 + e.r:
+			damage(e, 14, 1)
+
+
+func reflect_ice():
+	var target = nearest(player)
+	if not target:
+		return
+	var n = 0
+	for b in field.bullets:
+		if b.alive and player.distance_to(b.pos) < 195:
+			shoot(b.pos, target, 3, 0, 11)
+			n += 1
+			if n == 8:
+				break
+	if n:
+		triggers[3] += 1
+
+
 func attacks(dt):
+	if blades:
+		advance_blades(dt)
 	doll_fire_cd -= dt
 	if freeze > 0:
 		freeze -= dt
 		if freeze <= 0 and levels[2]:
+			if awakened(3):
+				reflect_ice()
 			var shattered = erase(195)
 			contrib[2] += shattered
 			if shattered:
@@ -681,6 +781,11 @@ func attacks(dt):
 		if levels[4] and timers[4] <= 0:
 			for i in levels[4]:
 				shoot(doll(i), target, 2)
+			if awakened(2):
+				triggers[2] += 1
+				for side in [-1, 1]:
+					var start = player + player.direction_to(target.p).orthogonal() * side * 94
+					beam(start, target, 7, HUES[4], 4, 7)
 			timers[4] = 0.65
 		if levels[0] and timers[0] <= 0:
 			var origin = Vector2(28 if player.x > 492 else 956, target.p.y)
@@ -711,6 +816,8 @@ func attacks(dt):
 	for pool in pools:
 		pool.t -= dt
 		pool.cd -= dt
+		if pool.bursts < 3 and pool.t <= 1.9 - pool.bursts * 0.35 and awakened(0):
+			detonate(pool)
 		if pool.cd <= 0:
 			for e in enemies:
 				if e.p.distance_to(pool.p) < pool.r + e.r:
@@ -728,7 +835,7 @@ func attacks(dt):
 				doll_fire_cd = 3
 				ignite(e.p)
 				reaction(2)
-			damage(e, s.power, 4 if s.kind == 2 else -1)
+			damage(e, s.power, 4 if s.kind == 2 else (5 if s.kind == 3 else -1))
 			s.hits.append(e)
 			if s.hits.size() == 3:
 				rate(5, "一击三穿")

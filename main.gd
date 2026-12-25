@@ -479,6 +479,11 @@ func _draw():
 		for pool in pools:
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
 			sigil(pool.p, pool.r, HUES[1])
+		for blade in blades:
+			for i in 6:
+				var a = i * TAU / 6 + blade.r * 0.01
+				draw_arc(blade.p, blade.r, a, a + 0.81, 16, HUES[3], 4, true)
+				draw_arc(blade.p, blade.r + 5, a + 0.4, a + 0.86, 10, WHITE, 2, true)
 		MagicFx.draw_casts(self)
 		# Render feedback below actors and hostile bullets.
 		if not trial_active:
@@ -506,6 +511,9 @@ func _draw():
 				draw_line(tail, s.p, Color("ffad4666"), 13, true)
 				draw_line(tail, s.p, GOLD, 6, true)
 				draw_line(tail, s.p, WHITE, 2, true)
+			elif s.kind == 3:
+				draw_line(s.p - s.heading * 24, s.p, SKY, 5, true)
+				diamond(s.p.x, s.p.y, 5, WHITE)
 			elif s.kind == 0:
 				draw_set_transform(s.p, s.v.angle())
 				draw_rect(Rect2(-11, -4, 22, 8), Color("ff697f"))
@@ -790,7 +798,7 @@ func quick_offers():
 		line(r.position.x, y, r.position.x, r.end.y, c, 2)
 		portrait(ALLY[id], Rect2(1006, y + 6, 42, 42))
 		label("[%d]  %s" % ([i + 1, CARDS[id]]), 1058, y + 21, 17, c)
-		label("强化" if levels[id] else "新", 1217, y + 21, 14, GOLD)
+		label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1217, y + 21, 14, GOLD)
 		label(HELP[id][levels[id]], 1058, y + 44, 14, WHITE)
 
 
@@ -873,7 +881,7 @@ func desktop_panel():
 				continue
 			portrait(ALLY[i], Rect2(1006, 512 + n * 28, 25, 25))
 			label(CARDS[i], 1047, 531 + n * 28, 16, HUES[i])
-			label(["初鸣", "共鸣"][levels[i] - 1], 1212, 531 + n * 28, 15, MUTED)
+			label(level_name(i), 1212, 531 + n * 28, 15, MUTED)
 			n += 1
 		if not n:
 			label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
@@ -962,7 +970,7 @@ func draw_bonds(id, x, y):
 func choice_screen():
 	hud.draw_rect(FULL, Color("030a20e1"))
 	mid("选择援助", 640, 91, 42, WHITE, true)
-	mid("战斗已暂停    /    还有 %d 次援助可选" % pending(), 640, 132, 18, GOLD)
+	mid("待选 %d 次    /    搭档各持一张可联动，任一方共鸣即可觉醒" % pending(), 640, 132, 18, GOLD)
 	for i in 3:
 		var id = offers[i]
 		var r = choice_box(i)
@@ -1046,7 +1054,11 @@ func result_screen():
 		portrait(ALLY[id], Rect2(336, y - 20, 24, 24))
 		label(CARDS[id] + "   Lv. %d" % levels[id], 380, y, 17, HUES[id])
 		label(
-			("冻结 %d 次" if id == 5 else ("消弹 %d 发" if id == 2 else "伤害 %d")) % contrib[id],
+			(
+				("冻结 %d 次  ·  伤害 %d" % [contrib[id], ice_damage])
+				if id == 5
+				else (("消弹 %d 发" if id == 2 else "伤害 %d") % contrib[id])
+			),
 			635,
 			y,
 			17,
@@ -1072,7 +1084,9 @@ func result_screen():
 		)
 	var details = []
 	for i in reactions.size():
-		if reactions[i] > 0:
+		if awakened(i):
+			details.append(AWAKEN[i] + " × %d" % triggers[i])
+		elif reactions[i] > 0:
 			details.append(BONDS[i][2] + " × %d" % reactions[i])
 	mid("    ".join(details), 640, 550, 16, GOLD)
 	nav("再来一局")
@@ -1135,7 +1149,7 @@ func touch_panel():
 				var y = 268 + row * 38
 				portrait(ALLY[i], Rect2(998, y, 34, 34))
 				label(CARDS[i], 1051, y + 27, 20, HUES[i])
-				label("Lv. %d" % levels[i], 1208, y + 27, 18, MUTED)
+				label(level_name(i), 1208, y + 27, 18, MUTED)
 				row += 1
 		if row == 0:
 			mid("左侧拖动移动", 1131, 339, 23, WHITE, true)
@@ -1153,7 +1167,7 @@ func touch_panel():
 			hud.draw_rect(r, Color(c, 0.12))
 			portrait(ALLY[id], Rect2(1005, y + 7, 50, 50))
 			label(CARDS[id], 1065, y + 26, 21, c)
-			label("强化" if levels[id] else "新", 1216, y + 25, 17, GOLD)
+			label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1216, y + 25, 17, GOLD)
 			label(HELP[id][levels[id]], 1065, y + 52, 15, WHITE)
 	touch_action(
 		TOUCH_SKILL,

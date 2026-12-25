@@ -61,6 +61,7 @@ func clear_arena():
 	enemies.clear()
 	shots.clear()
 	pools.clear()
+	blades.clear()
 	snow.clear()
 	effects.clear()
 	freeze = 0
