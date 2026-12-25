@@ -6,12 +6,39 @@ const AREA := Rect2(0, 0, 640, 720)
 const HOME := Vector2(163, 552)
 const RADIUS := 100.0
 const DEAD := 10.0
-const PRECISION := 51.0
+const PRECISION := 50.0
+const HOLD_MS := 260
 
 var finger := -1
 var center := HOME
 var offset := Vector2.ZERO
 var locked := false
+var mode_finger := -1
+var pressed_at := 0
+
+
+# Flip on contact. A short press keeps the change, a hold borrows
+# the opposite mode until release. Never wait for a timer to start dodging.
+func press_mode(index: int, now: int):
+	if mode_finger == -1 and index != finger:
+		mode_finger = index
+		pressed_at = now
+
+
+func release_mode(index: int, now: int, canceled: bool):
+	if mode_finger != index:
+		return
+	if not canceled and now - pressed_at < HOLD_MS:
+		locked = not locked
+	mode_finger = -1
+
+
+func concentrated() -> bool:
+	return locked != (mode_finger != -1)
+
+
+func held() -> bool:
+	return mode_finger != -1 and Time.get_ticks_msec() - pressed_at >= HOLD_MS
 
 
 func begin(index: int, point: Vector2) -> bool:
@@ -33,10 +60,13 @@ func drag(index: int, point: Vector2):
 
 func release(index: int):
 	if index == finger:
-		clear()
+		finger = -1
+		center = HOME
+		offset = Vector2.ZERO
 
 
 func clear():
+	mode_finger = -1
 	finger = -1
 	center = HOME
 	offset = Vector2.ZERO
@@ -48,4 +78,4 @@ func axis() -> Vector2:
 
 
 func precise() -> bool:
-	return locked or (offset.length() > DEAD and offset.length() <= PRECISION)
+	return offset.length() > DEAD and offset.length() <= PRECISION

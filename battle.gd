@@ -391,13 +391,18 @@ func doll(i):
 	return player + Vector2(-44 if i == 0 else 44, 18 + sin(time * 4) * 7)
 
 
-func shoot(origin, target, kind):
-	var heading = origin.direction_to(target.p)
-	var guided = kind != 1 and origin.distance_to(target.p) <= SEEK_RANGE
+func shoot(origin, target, kind, angle = 0.0, power = 0, concentrated = false):
+	var heading = origin.direction_to(target.p).rotated(angle)
+	var guided = angle == 0.0 and kind != 1 and origin.distance_to(target.p) <= SEEK_RANGE
+	var speed = 820 if kind == 1 else 610
+	if concentrated:
+		speed = 1040 if kind == 1 else 760
 	shots.append(
 		{
 			p = origin,
-			v = heading * (820 if kind == 1 else 610),
+			v = heading * speed,
+			laser = concentrated and kind == 1,
+			power = power if power > 0 else [17, 26, 14][kind],
 			heading = heading,
 			lock = target if guided else null,
 			age = 0.0,
@@ -427,6 +432,21 @@ func steer(s, dt):
 	s.v = s.v.rotated(clampf(turn, -limit, limit))
 
 
+# Match the total damage budget of one volley. Only the central or focused
+# talismans can lock. The two side shots never curve back into the target.
+func volley(target):
+	if not focus:
+		shoot(player, target, hero)
+		for side in [-1, 1]:
+			shoot(player, target, hero, 0.25 * side, 3 if hero == 0 else 4)
+	elif hero == 0:
+		var normal = player.direction_to(target.p).orthogonal()
+		shoot(player + normal * 11, target, hero, 0.0, 12, true)
+		shoot(player - normal * 11, target, hero, 0.0, 11, true)
+	else:
+		shoot(player, target, hero, 0.0, 34, true)
+
+
 func ignite(pos):
 	pools.append({p = pos, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115})
 
@@ -438,7 +458,7 @@ func attacks(dt):
 		timers[i] -= dt
 	if target:
 		if attack_cd <= 0:
-			shoot(player, target, hero)
+			volley(target)
 			attack_cd = 0.17 if hero == 0 else 0.21
 		if levels[4] and timers[4] <= 0:
 			for i in levels[4]:
@@ -478,7 +498,7 @@ func attacks(dt):
 		for e in enemies:
 			if e.hp <= 0 or s.p.distance_to(e.p) > e.r + 6 or e in s.hits:
 				continue
-			damage(e, [17, 26, 14][s.kind], 4 if s.kind == 2 else -1)
+			damage(e, s.power, 4 if s.kind == 2 else -1)
 			s.hits.append(e)
 			if s.hits.size() == 3:
 				rate(5, "一击三穿")

@@ -92,7 +92,12 @@ func check_touch():
 	var before = g.player
 	g._physics_process(0.05)
 	check(
-		g.focus and g.player.x > before.x and g.player.x < before.x + 6.25,
+		(
+			not g.focus
+			and g.stick.precise()
+			and g.player.x > before.x
+			and g.player.x < before.x + 6.25
+		),
 		"Imprecise small movement"
 	)
 	drag.position = base + Vector2(130, 0)
@@ -117,6 +122,7 @@ func check_touch():
 	check(g.stick.axis() == Vector2.ZERO and g.stick.locked, "Lock should survive a release")
 	touch(g, 2, base)
 	touch(g, 3, g.TOUCH_SLOW.get_center())
+	touch(g, 3, g.TOUCH_SLOW.get_center(), false)
 	check(not g.stick.locked, "Cannot unlock")
 	g.kills = 17
 	g.draft()
@@ -141,7 +147,60 @@ func check_touch():
 	g.free()
 
 
+func check_modes():
+	var pad = preload("res://touch_stick.gd").new()
+	for initial in [true, false]:
+		pad.locked = initial
+		pad.begin(2, Vector2(160, 500))
+		pad.press_mode(3, 1000)
+		check(pad.concentrated() != initial, "Mode change delayed")
+		pad.press_mode(4, 1030)
+		pad.release_mode(4, 1040, false)
+		check(pad.concentrated() != initial, "Another finger changed mode")
+		pad.release(2)
+		check(pad.concentrated() != initial, "Joystick release canceled mode key")
+		pad.release_mode(3, 1260, false)
+		check(pad.concentrated() == initial, "Hold did not restore original mode")
+		pad.press_mode(3, 1500)
+		pad.release_mode(3, 1510, true)
+		check(pad.concentrated() == initial, "Canceled touch changed lock")
+		pad.press_mode(3, 1600)
+		pad.clear()
+		pad.release_mode(3, 1640, false)
+		check(pad.concentrated() == initial, "Interrupted tap changed lock")
+		pad.press_mode(3, 1800)
+		pad.release_mode(3, 1910, false)
+		check(pad.concentrated() != initial, "Tap was not sticky")
+	var g = Game.new()
+	for hero in 2:
+		g.hero = hero
+		g.start_run()
+		var target = {p = g.player + Vector2(0, -200), hp = 100}
+		g.focus = false
+		g.volley(target)
+		check(
+			g.shots.size() == 3 and g.shots[1].lock == null and g.shots[2].lock == null,
+			"Wide fire needs ballistic wings"
+		)
+		var power = 0
+		for s in g.shots:
+			power += s.power
+		g.shots.clear()
+		g.focus = true
+		g.volley(target)
+		check(
+			g.shots.size() == 2 - hero and g.shots[0].laser == (hero == 1),
+			"Wrong concentrated weapon"
+		)
+		for s in g.shots:
+			power -= s.power
+		check(power == 0, "Volley damage differs between modes")
+	g.field.free()
+	g.free()
+
+
 func _initialize():
+	check_modes()
 	check_touch()
 	var game = Game.new()
 	check_homing(game)

@@ -148,6 +148,9 @@ func _input(event):
 		touch_ui = true
 		if not event.pressed or event.canceled:
 			stick.release(event.index)
+			stick.release_mode(event.index, Time.get_ticks_msec(), event.canceled)
+		elif mode == Mode.PLAY and TOUCH_SLOW.has_point(event.position):
+			stick.press_mode(event.index, Time.get_ticks_msec())
 		elif mode != Mode.PLAY or not stick.begin(event.index, event.position):
 			tap(event.position)
 		return
@@ -222,13 +225,12 @@ func _physics_process(dt):
 		int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
 		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))
 	)
-	var slow = Input.is_key_pressed(KEY_SHIFT) or stick.locked
+	var slow = Input.is_key_pressed(KEY_SHIFT) or stick.concentrated()
 	if stick.finger != -1:
 		axis = stick.axis()
 	# Analog travel already scales speed. Only the lock or Shift caps full
 	# deflection. Also show the graze ring for light pushes.
 	step(dt, axis, slow)
-	focus = slow or stick.precise()
 
 
 func _process(dt):
@@ -357,7 +359,12 @@ func _draw():
 			else:
 				mob(e)
 		for s in shots:
-			if s.kind == 0:
+			if s.laser:
+				var tail = s.p - s.heading * 52
+				draw_line(tail, s.p, Color("ffad4666"), 13, true)
+				draw_line(tail, s.p, GOLD, 6, true)
+				draw_line(tail, s.p, WHITE, 2, true)
+			elif s.kind == 0:
 				draw_set_transform(s.p, s.v.angle())
 				draw_rect(Rect2(-11, -4, 22, 8), Color("ff697f"))
 				draw_rect(Rect2(-8, -3, 13, 6), WHITE)
@@ -380,8 +387,11 @@ func _draw():
 		if inv > 0:
 			sigil(player, 41, GOLD)
 		actor(hero, player, 68, inv > 0 and sin(time * 28) > 0)
+		if focus or stick.precise():
+			draw_arc(player, 36, 0, TAU, 48, SKY if focus else Color("ffffff88"), 1.6, true)
 		if focus:
-			draw_arc(player, 36, 0, TAU, 48, Color("ffffff88"), 1.3, true)
+			for side in [-1, 1]:
+				diamond(player.x + side * 36, player.y, 4, SKY)
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * 0.6))
 
@@ -491,7 +501,7 @@ func render_hud():
 				mid("暂时休息", 640, 273, 52, GOLD, true)
 				mid(
 					(
-						"左侧滑动移动，轻推微调，点按右下角锁定低速"
+						"左手拖动，右手轻点切换，长按临时切换"
 						if touch_ui
 						else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
 					),
@@ -516,16 +526,16 @@ func guide_screen():
 	var keys = ["WASD / 方向键", "Shift", "E", "空格", "1 / 2 / 3", "Esc / P"]
 	var desc = [
 		"移动，自动攻击最近的敌人",
-		"低速移动，红点是受击判定中心",
+		"低速集中火力，松开恢复高速散射",
 		["博丽结界，消除附近弹幕并短暂无敌", "星光炮，向最近的敌人发射贯穿激光"][hero],
 		"灵力满时释放符卡，清屏并攻击全场",
 		"战斗中快选援助，按 Q 暂停查看或收起",
 		"暂停或继续"
 	]
 	if touch_ui:
-		keys = ["左侧拖动", "低速锁定", "技能", "符卡", "援助", "右上角"]
+		keys = ["左侧拖动", "右下模式键", "技能", "符卡", "援助", "右上角"]
 		desc[0] = "横屏操作，轻推微调，推远加速，松手停下"
-		desc[1] = "点按右下角切换，锁定后推到底也保持低速"
+		desc[1] = "轻点切换散射与集中，长按临时切换，松开还原"
 		desc[4] = "点卡快选，点待选栏暂停查看或暂存"
 	for i in keys.size():
 		label(keys[i], 332, 206 + i * 46, 19, SKY)
@@ -658,7 +668,13 @@ func desktop_panel():
 			n += 1
 		if not n:
 			label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
-	label("Shift 低速    ·    P 暂停", 1006, 702, 15, MUTED)
+	label(
+		("低速集中" if focus else "高速散射") + "   ·   Shift 切换   ·   P 暂停",
+		1006,
+		702,
+		15,
+		SKY if focus else MUTED
+	)
 
 
 func stage_status():
@@ -741,11 +757,11 @@ func result_screen():
 func draw_stick():
 	var active = stick.finger != -1
 	var p = stick.center
-	var ink = SKY if focus else WHITE
+	var ink = SKY if focus or stick.precise() else WHITE
 	var bright = 0.68 if active else 0.32
 	draw_circle(p, stick.RADIUS, Color(DARK, 0.32 if active else 0.2))
 	draw_arc(p, stick.RADIUS, 0, TAU, 64, Color(ink, bright), 2.5, true)
-	if not stick.locked:
+	if not stick.concentrated():
 		draw_arc(p, stick.PRECISION, 0, TAU, 48, Color(SKY, bright * 0.7), 2, true)
 	for i in 4:
 		var tip = p + Vector2.from_angle(i * PI / 2) * 85
@@ -791,7 +807,7 @@ func touch_panel():
 		if row == 0:
 			mid("左侧拖动移动", 1131, 339, 23, WHITE, true)
 			mid("轻推微调，推远加速", 1131, 380, 20, SKY)
-			mid("点按下方按钮锁定低速", 1131, 419, 19, MUTED)
+			mid("右下轻点切换，长按临时切换", 1131, 419, 19, MUTED)
 	else:
 		hud.draw_rect(TOUCH_DETAIL, Color(GOLD, 0.14 + maxf(0, assist_flash) * 0.15))
 		label("援助 × %d" % pending(), 1007, 262, 21, GOLD)
@@ -815,10 +831,16 @@ func touch_panel():
 	)
 	touch_action(TOUCH_SPELL, "符卡", SPELL[hero] if sp >= 100 else "%d%%" % sp, ROSE, sp >= 100)
 	var center = TOUCH_SLOW.get_center()
-	var ink = SKY if stick.locked else MUTED
-	hud.draw_rect(TOUCH_SLOW, Color("115773") if stick.locked else Color("203450"))
+	var slow = stick.concentrated()
+	var ink = SKY if slow else MUTED
+	hud.draw_rect(TOUCH_SLOW, Color("115773") if slow else Color("203450"))
 	trim(TOUCH_SLOW.grow(-3), ink)
 	var icon = center + Vector2(-84, 0)
-	hud.draw_arc(icon, 17, 0, TAU, 36, ink, 2, true)
-	hud.draw_circle(icon, 7, ROSE if stick.locked else ink)
-	mid("低速已锁定" if stick.locked else "锁定低速", center.x + 22, center.y + 9, 26, ink, true)
+	for i in [-1, 0, 1]:
+		var tip = icon + Vector2(i * (6 if slow else 18), -15)
+		hud.draw_line(icon + Vector2(i * 6, 14), tip, ink, 3, true)
+		diamond(tip.x, tip.y, 4, ink)
+	var title = "低速集中" if slow else "高速散射"
+	var hint = "松开还原" if stick.held() else ("轻点解锁" if slow else "轻点锁定低速")
+	mid(title, center.x + 22, center.y - 3, 25, ink, true)
+	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
