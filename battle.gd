@@ -31,7 +31,35 @@ const HERO = ["博丽灵梦", "雾雨魔理沙"]
 const SKILL = ["博丽结界", "星光炮"]
 const SPELL = ["梦想封印", "极限火花"]
 const LIMITS = [5, 17, 40, 80, 125]
-enum Mode { MENU, PLAY, CHOICE, PAUSE, RESULT, GUIDE, FORK, GIFT, NOMINATE, CONTRACT }
+enum Mode {
+	MENU,
+	PLAY,
+	CHOICE,
+	PAUSE,
+	RESULT,
+	GUIDE,
+	FORK,
+	GIFT,
+	NOMINATE,
+	CONTRACT,
+	RETREAT,
+	DIALOGUE,
+	DECLARE
+}
+
+const BARRIER_TIME := 1.75
+const RETREAT_TIME := 0.75
+var barrier_left := 0.0
+var departing := []
+const DECLARE_TIME := 1.65
+const BOSS_SPELLS = {1: "冰符「月下冰轮」", 2: "冻符「交错霜华」", 4: "晶符「雪华折光」"}
+var lines := []
+var line_index := 0
+var intro_elapsed := 0.0
+var practice := false
+var practice_hits := 0
+var counters := 0
+var counter_flash := 0.0
 
 var field := Field.new()
 var mode := Mode.MENU
@@ -96,6 +124,15 @@ var flash := 0.0
 
 func start_run():
 	mode = Mode.PLAY
+	lines.clear()
+	departing.clear()
+	barrier_left = 0
+	line_index = 0
+	intro_elapsed = 0
+	practice = false
+	practice_hits = 0
+	counters = 0
+	counter_flash = 0
 	time = 0
 	player = Vector2(492, 490)
 	hp = 5
@@ -215,10 +252,12 @@ func nearest(pos):
 func damage(e, amount, source = -1):
 	if e.hp <= 0:
 		return
+	e.blink = 0.07
+	if practice:
+		return
 	if source >= 0:
 		contrib[source] += mini(e.hp, amount)
 	e.hp -= amount
-	e.blink = 0.07
 	if e.hp <= 0 and not e.big:
 		kills += 1
 		sp = minf(100, sp + 1.2)
@@ -260,7 +299,8 @@ func activate():
 	if skill_cd > 0:
 		return
 	if hero == 0:
-		inv = maxf(inv, 1.75)
+		barrier_left = BARRIER_TIME
+		inv = maxf(inv, BARRIER_TIME)
 		erase(135)
 		effect(player, player, Color("ff81ab"), 135, 0.6)
 	else:
@@ -291,7 +331,10 @@ func spell():
 func hurt():
 	if inv > 0:
 		return
-	hp -= 1
+	if practice:
+		practice_hits += 1
+	else:
+		hp -= 1
 	flash = 0.32
 	stack = 0
 	rank_delta = -mini(int(style), 20)
@@ -313,6 +356,10 @@ func hurt():
 			mode = Mode.RESULT
 
 
+func counter_threshold():
+	return 3 if levels[3] == 2 else 5
+
+
 func graze():
 	grazes += 1
 	sp = minf(100, sp + 4)
@@ -320,7 +367,9 @@ func graze():
 		return
 	graze_cd = 0.1
 	stack += 1
-	if stack >= (3 if levels[3] == 2 else 5):
+	if stack >= counter_threshold():
+		counters += 1
+		counter_flash = 0.8
 		stack = 0
 		rate(7, "擦弹反击")
 		var e = nearest(player)
@@ -330,6 +379,39 @@ func graze():
 			for enemy in enemies:
 				effect(enemy.p - Vector2(50, -38), enemy.p + Vector2(50, -38), HUES[3], 11)
 				damage(enemy, 65 * levels[3], 3)
+
+
+func start_practice():
+	start_run()
+	practice = true
+	levels[3] = 1
+	for i in 3:
+		enemies.append(
+			{
+				p = Vector2(212 + i * 280, 100),
+				hp = 1000,
+				blink = 0.0,
+				big = false,
+				fairy = true,
+				r = 16,
+				cd = [0.65, 0.1, 1.2][i]
+			}
+		)
+	announce("先站在原地，让敌弹擦过白圈")
+
+
+func practice_waves(dt):
+	for i in enemies.size():
+		var e = enemies[i]
+		e.blink -= dt
+		e.p.x = 212 + i * 280 + 48 * sin(time * 0.72 + i)
+		e.cd -= dt
+		if e.cd <= 0:
+			e.cd += 1.65
+			# Leave a narrow lane down the centre of each fan.
+			field.fan(e.p, e.p.angle_to_point(player), 14, 0.117, 145, i == 1)
+		if e.p.distance_to(player) < e.r + 4:
+			hurt()
 
 
 func summon():
@@ -351,6 +433,17 @@ func summon():
 	)
 
 
+func prepare_retreat():
+	departing = enemies.filter(func(e): return not e.big and e.hp > 0)
+
+
+func retreat_position(i):
+	var origin = departing[i].p
+	var end_x = AREA.position.x - 50 if origin.x < AREA.get_center().x else AREA.end.x + 50
+	var t = clampf((intro_elapsed / RETREAT_TIME - (i % 4) * 0.04) / 0.88, 0, 1)
+	return origin.lerp(Vector2(end_x, origin.y - 110), t * t) + Vector2.UP * sin(PI * t) * 30
+
+
 func next_phase():
 	if phase and perfect:
 		captures += 1
@@ -360,6 +453,7 @@ func next_phase():
 		won = true
 		mode = Mode.RESULT
 		return
+	prepare_retreat()
 	field.clear()
 	enemies.clear()
 	shots.clear()
@@ -370,18 +464,69 @@ func next_phase():
 	phase_time = 0
 	ring_cd = 1.5
 	fan_cd = 2.4
-	announce(["琪露诺  ·  冰符「月下冰轮」", "冻符「交错霜华」"][phase - 1])
+	begin_intro()
+
+
+func begin_intro():
+	banner_t = 0
+	effects.clear()
+	flash = 0
+	line_index = 0
+	intro_elapsed = 0
+	lines = []
+	if phase == 1:
+		lines = [
+			[2, "不许踩！我好不容易才把月亮冻在湖里的！"],
+			[hero, ["月亮还在天上呢。你把去对岸的路也冻住了。", "那我捞一块回去，今晚就省得点灯了。"][hero]],
+			[2, ["想过去？先接住我这轮月亮吧！", "才不给你！有本事就从我的冰弹里抢吧！"][hero]]
+		]
+	elif phase == 4:
+		lines = [
+			[hero, ["湖上的冰都化了，怎么这里还在下雪？", "找到了！这块大冰晶还真会自己发光啊。"][hero]],
+			[2, "小心！它连我的冰弹都能折回来！"] if levels[5] else [3, "……冻在湖里……月亮……再来一轮……"],
+			[hero, ["这次连冰带弹一起封住！", "这次轮到我的魔炮了！"][hero]]
+		]
+	mode = Mode.DECLARE if lines.is_empty() else Mode.DIALOGUE
+	if not departing.is_empty():
+		mode = Mode.RETREAT
+
+
+func advance_intro(skip = false):
+	if mode == Mode.DIALOGUE:
+		line_index += 1
+		if skip or line_index >= lines.size():
+			mode = Mode.DECLARE
+			intro_elapsed = 0
+	elif mode == Mode.DECLARE:
+		mode = Mode.PLAY
+		# Avoid unavoidable contact when a boss materializes on the player.
+		if player.distance_to(boss.p) < boss.r + 12:
+			inv = maxf(inv, 0.75)
+
+
+func tick_intro(dt):
+	intro_elapsed += dt
+	if mode == Mode.RETREAT and intro_elapsed >= RETREAT_TIME:
+		departing.clear()
+		intro_elapsed = 0
+		mode = Mode.DIALOGUE
+	elif mode == Mode.DECLARE and intro_elapsed >= DECLARE_TIME:
+		advance_intro()
 
 
 func waves(dt):
+	if practice:
+		practice_waves(dt)
+		return
 	if phase == 0:
+		if time >= BOSS_AT:
+			next_phase()
+			return
 		spawn_cd -= dt
 		if spawn_cd <= 0:
 			for i in 2 if time > 25 else 1:
 				summon()
 			spawn_cd = maxf(0.5, 0.76 - time * 0.004)
-		if time >= BOSS_AT:
-			next_phase()
 	for e in enemies:
 		e.blink -= dt
 		if e.hp <= 0:
@@ -403,7 +548,9 @@ func waves(dt):
 			e.p = e.p.move_toward(player, dt * (47 if e.fairy else 78))
 			e.cd -= dt
 			if e.fairy and e.cd <= 0:
-				field.fan(e.p, e.p.angle_to_point(player), 3, 0.24, 122, true)
+				field.fan(
+					e.p, e.p.angle_to_point(player), 5 if int(time) % 2 == 0 else 4, 0.18, 122, true
+				)
 				e.cd = 2.8
 		if e.p.distance_to(player) < e.r + 4:
 			hurt()
@@ -580,8 +727,10 @@ func step(dt, direction, slow):
 	time += dt
 	move_player(dt, direction, slow)
 	inv -= dt
+	barrier_left = maxf(0, barrier_left - dt)
 	skill_cd -= dt
 	graze_cd -= dt
+	counter_flash -= dt
 	reason_t -= dt
 	rank_flash -= dt
 	assist_flash -= dt

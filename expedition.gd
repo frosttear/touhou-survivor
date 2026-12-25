@@ -101,6 +101,7 @@ func choose_trial(index):
 	for key in [
 		"player",
 		"inv",
+		"barrier_left",
 		"skill_cd",
 		"sp",
 		"style",
@@ -117,6 +118,7 @@ func choose_trial(index):
 	trial_watch = timers[2]
 	player = Vector2(492, 492)
 	inv = 0
+	barrier_left = 0
 	skill_cd = 0
 	mode = Mode.PLAY
 
@@ -147,7 +149,9 @@ func activate():
 			pact_uses += 1
 		return
 	skill_cd = 8
-	inv = maxf(inv, 1.75 if hero == 0 else 0.85)
+	if hero == 0:
+		barrier_left = BARRIER_TIME
+	inv = maxf(inv, BARRIER_TIME if hero == 0 else 0.85)
 	erase(135 if hero == 0 else 90, false)
 	effect(player, player, GOLD_EFFECT, 135)
 
@@ -169,6 +173,7 @@ func trial_step(dt, direction, slow):
 	trial_time += dt
 	move_player(dt, direction, slow)
 	inv -= dt
+	barrier_left = maxf(0, barrier_left - dt)
 	skill_cd -= dt
 	flash -= dt
 	for fx in effects:
@@ -255,6 +260,7 @@ func enter_hall(index):
 	pact = pact_choices[index]
 	mode = Mode.PLAY
 	player = Vector2(492, 490)
+	barrier_left = 0
 	hp = mini(5, hp + 2)
 	inv = 2
 	spawn_cd = 0
@@ -311,6 +317,7 @@ func waves(dt):
 		if hall_time < HALL_SECONDS:
 			super.waves(dt)
 			return
+		prepare_retreat()
 		clear_arena()
 		phase = 4
 		boss = {p = Vector2(492, 165), hp = CORE_HP, blink = 0.0, big = true, r = 36}
@@ -318,7 +325,8 @@ func waves(dt):
 		phase_time = 0
 		ring_cd = 1.45
 		fan_cd = 2.4
-		announce("冰晶核心  ·  雪华折光")
+		begin_intro()
+		return
 	phase_time += dt
 	boss.blink -= dt
 	boss.p = Vector2(492 + sin(phase_time * 0.69) * 230, 170 + sin(phase_time * 1.55) * 56)

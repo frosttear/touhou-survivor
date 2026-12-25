@@ -1,5 +1,7 @@
 extends "res://expedition.gd"
 
+const Intro = preload("res://boss_intro.gd")
+const PRACTICE = Rect2(75, 614, 382, 72)
 const CAVERN = preload("res://assets/cavern.png")
 
 const BG = preload("res://assets/lake.png")
@@ -92,9 +94,22 @@ func read_offers():
 
 
 func _notification(what):
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == Mode.PLAY:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode in [Mode.PLAY, Mode.DECLARE]:
+		if mode == Mode.DECLARE:
+			advance_intro()
 		stick.clear()
 		mode = Mode.PAUSE
+
+
+func practice_switch():
+	return Rect2(1001, 404 if touch_ui else 597, 260, 78)
+
+
+func switch_counter():
+	levels[3] = (levels[3] + 1) % 3
+	stack = 0
+	graze_cd = 0
+	counter_flash = 0
 
 
 func tap(point: Vector2):
@@ -103,12 +118,16 @@ func tap(point: Vector2):
 		intermission_tap(point)
 		return
 	match mode:
+		Mode.DIALOGUE, Mode.DECLARE:
+			advance_intro(Intro.SKIP.has_point(point))
 		Mode.MENU:
 			for i in 2:
 				if hero_box(i).has_point(mouse):
 					hero = i
 			if START.has_point(mouse):
 				start_run()
+			elif PRACTICE.has_point(mouse):
+				start_practice()
 			elif GUIDE.has_point(mouse):
 				mode = Mode.GUIDE
 		Mode.GUIDE:
@@ -118,6 +137,8 @@ func tap(point: Vector2):
 			if (TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse):
 				stick.clear()
 				mode = Mode.PAUSE
+			elif practice and practice_switch().has_point(mouse):
+				switch_counter()
 			elif touch_ui and TOUCH_SLOW.has_point(mouse):
 				stick.locked = not stick.locked
 			elif touch_ui and TOUCH_SKILL.has_point(mouse):
@@ -183,7 +204,12 @@ func _input(event):
 		intermission_key(k, enter)
 		return
 	match mode:
+		Mode.DIALOGUE, Mode.DECLARE:
+			if enter or k in [KEY_Z, KEY_SPACE, KEY_ESCAPE]:
+				advance_intro(k == KEY_ESCAPE)
 		Mode.MENU:
+			if k == KEY_T:
+				start_practice()
 			if k in [KEY_LEFT, KEY_A, KEY_1]:
 				hero = 0
 			if k in [KEY_RIGHT, KEY_D, KEY_2]:
@@ -196,6 +222,8 @@ func _input(event):
 			if enter or k in [KEY_ESCAPE, KEY_H]:
 				mode = Mode.MENU
 		Mode.PLAY:
+			if practice and k == KEY_T:
+				switch_counter()
 			if k == KEY_Q:
 				read_offers()
 			if not trial_active and k in [KEY_1, KEY_2, KEY_3]:
@@ -231,6 +259,9 @@ func _input(event):
 
 
 func _physics_process(dt):
+	if mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE]:
+		tick_intro(dt)
+		return
 	if mode != Mode.PLAY:
 		return
 	var axis = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
@@ -244,7 +275,7 @@ func _physics_process(dt):
 	# Analog travel already scales speed. Only the lock or Shift caps full
 	# deflection. Also show the graze ring for light pushes.
 	step(dt, axis, slow)
-	if intermission():
+	if intermission() or mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE]:
 		stick.clear()
 		card_select = 0
 
@@ -254,15 +285,23 @@ func _process(dt):
 	field.visible = mode in [Mode.PLAY, Mode.CHOICE, Mode.PAUSE]
 	var hand = false
 	match mode:
+		Mode.DIALOGUE, Mode.DECLARE:
+			hand = true
+		Mode.RETREAT:
+			hand = false
 		Mode.MENU:
 			hand = (
 				hero_box(0).has_point(mouse)
 				or hero_box(1).has_point(mouse)
+				or PRACTICE.has_point(mouse)
 				or START.has_point(mouse)
 				or GUIDE.has_point(mouse)
 			)
 		Mode.PLAY:
-			hand = (TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse)
+			hand = (
+				(TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse)
+				or (practice and practice_switch().has_point(mouse))
+			)
 			if not trial_active and not offers.is_empty():
 				hand = hand or (TOUCH_DETAIL if touch_ui else DETAIL).has_point(mouse)
 				for i in 3:
@@ -348,7 +387,7 @@ func _draw():
 	canvas = self
 	var second = lake_clear and not trial_active and mode not in [Mode.MENU, Mode.GUIDE, Mode.FORK]
 	draw_texture_rect(CAVERN if second else BG, FULL, false)
-	if intermission():
+	if intermission() or mode in [Mode.DIALOGUE, Mode.DECLARE]:
 		return
 	if mode in [Mode.MENU, Mode.GUIDE, Mode.RESULT]:
 		for i in 90:
@@ -374,10 +413,20 @@ func _draw():
 			draw_arc(patch.p, 70, 0, TAU, 48, Color(SKY, 0.55), 2, true)
 		if touch_ui and mode == Mode.PLAY:
 			draw_stick()
+		if boss and boss.hp > 0 and mode != Mode.RETREAT:
+			enemy_shadow()
 		for pool in pools:
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
 			sigil(pool.p, pool.r, HUES[1])
+		if mode == Mode.RETREAT:
+			for i in departing.size():
+				var p = retreat_position(i)
+				var trail = p.lerp(departing[i].p, 0.15)
+				draw_line(p, trail, Color(SKY, 0.48), 3, true)
+				mob(departing[i], p)
 		for e in enemies:
+			if mode == Mode.RETREAT:
+				continue
 			if e.big:
 				sigil(e.p, 63, SKY)
 				if phase == 4:
@@ -385,7 +434,7 @@ func _draw():
 				else:
 					actor(2, e.p, 105, e.blink > 0)
 			else:
-				mob(e)
+				mob(e, e.p)
 		for s in shots:
 			if s.laser:
 				var tail = s.p - s.heading * 52
@@ -412,10 +461,12 @@ func _draw():
 			draw_circle(p, 10, DARK)
 			diamond(p.x, p.y, 9, GOLD)
 			draw_circle(p, 4, WHITE)
-		if inv > 0:
+		if barrier_left > 0:
+			draw_barrier()
+		elif inv > 0:
 			sigil(player, 41, GOLD)
 		actor(hero, player, 68, inv > 0 and sin((trial_time if trial_active else time) * 28) > 0)
-		if focus or stick.precise():
+		if practice or focus or stick.precise():
 			draw_arc(player, 36, 0, TAU, 48, SKY if focus else Color("ffffff88"), 1.6, true)
 		if focus:
 			for side in [-1, 1]:
@@ -447,8 +498,7 @@ func actor(id, p, w, blink):
 	)
 
 
-func mob(e):
-	var p = e.p
+func mob(e, p):
 	var c = Color("c098ff") if e.fairy else Color("76c1ff")
 	for j in [-1, 1]:
 		var v = Vector2(j * 17, sin(time * 13 + p.x * 0.01) * 6 - 5)
@@ -473,8 +523,7 @@ func menu():
 	draw_rect(Rect2(416, 485, 35, 78), GOLD, false)
 	for i in 2:
 		mid("异变"[i], 434, 516 + i * 35, 25, WHITE, true)
-	label("击破琪露诺的符卡，深入冰晶回廊。", 76, 620, 21)
-	label("两幕挑战    /    追加试炼    /    异变契约", 77, 659, 17, MUTED)
+	button(PRACTICE, "擦弹反击练习" if touch_ui else "擦弹反击练习   [ T ]", false)
 	line(646, 101, 799, 101, GOLD)
 	diamond(800, 101, 5, GOLD)
 	line(1019, 101, 1172, 101, GOLD)
@@ -516,6 +565,8 @@ func render_hud():
 	match mode:
 		Mode.MENU:
 			return
+		Mode.DIALOGUE, Mode.DECLARE:
+			Intro.render(self)
 		Mode.RESULT:
 			result_screen()
 		Mode.FORK, Mode.GIFT, Mode.NOMINATE, Mode.CONTRACT:
@@ -651,12 +702,24 @@ func status():
 		touch_panel()
 	else:
 		desktop_panel()
-	stage_status()
+	if mode != Mode.RETREAT:
+		stage_status()
+		if boss and boss.hp > 0:
+			enemy_marker()
+	if inv > 0:
+		invincibility_status()
 
 
 func desktop_panel():
 	label(
-		"试炼" if trial_active else ("回廊" if lake_clear else "雾之湖"), 1006, 68, 28, WHITE, -1, 0, true
+		"练习" if practice else ("试炼" if trial_active else ("回廊" if lake_clear else "雾之湖")),
+		1006,
+		68,
+		28,
+		WHITE,
+		-1,
+		0,
+		true
 	)
 	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1112, 66, 22, GOLD)
 	hud.draw_rect(PAUSE, Color("314870") if PAUSE.has_point(mouse) else Color("23314c"))
@@ -665,7 +728,13 @@ func desktop_panel():
 	line(1006, 90, 1254, 90)
 	portrait(ART[hero], Rect2(1006, 109, 66, 66))
 	label(HERO[hero], 1087, 135, 21, WHITE, -1, 0, true)
-	label("生命已保留" if trial_active else "残机  ×  %d" % life, 1087, 166, 16, MUTED)
+	label(
+		"无限练习" if practice else ("生命已保留" if trial_active else "残机  ×  %d" % life),
+		1087,
+		166,
+		16,
+		MUTED
+	)
 	for i in 5:
 		hud.draw_rect(Rect2(1006 + i * 50, 193, 46, 10), ROSE if i < hp else Color("3c3853"))
 	label("灵力  %d%%" % sp, 1006, 236, 17, SKY)
@@ -682,11 +751,13 @@ func desktop_panel():
 	var next = "最高档" if g == 5 else "距 %s 还差 %d" % [RANKS[g + 1], 20 - int(style) % 20]
 	label(next, 1138, 394, 14, MUTED)
 	bar(1006, 405, 246, 5, 1 if g == 5 else fmod(style, 20) / 20, c)
-	label("击破  %d" % kills, 1006, 444, 17)
+	label("受击  %d" % practice_hits if practice else "击破  %d" % kills, 1006, 444, 17)
 	label("擦弹  %d" % grazes, 1138, 444, 17, SKY if graze_cd > 0 else WHITE)
-	for i in 3 if levels[3] == 2 else 5:
+	for i in counter_threshold():
 		diamond(1143 + i * 16, 457, 4, SKY if i < stack else RULE)
-	if trial_active:
+	if practice:
+		practice_panel()
+	elif trial_active:
 		trial_panel(485)
 	elif not offers.is_empty():
 		quick_offers()
@@ -712,6 +783,14 @@ func desktop_panel():
 
 
 func stage_status():
+	if practice:
+		if player.y > 110:
+			mid("擦弹练习    /    每 0.1 秒最多叠 1 层    /    受击清层，生命不限", 492, 57, 20, SKY)
+		if counter_flash > 0 and player.y > 140:
+			mid("擦弹反击  ×  %d" % counters, 492, 99, 26, GOLD, true)
+		elif banner_t > 0 and player.y > 140:
+			mid(banner, 492, 99, 19, GOLD)
+		return
 	if trial_active:
 		if player.y > 100:
 			mid(
@@ -737,13 +816,13 @@ func stage_status():
 	elif phase == 4:
 		if player.y > 95 or player.x < 206 or player.x > 775:
 			hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
-			label("冰晶核心   /   雪华折光", 257, 45, 18, SKY)
+			label("冰晶核心    /    " + BOSS_SPELLS[phase], 257, 45, 18, SKY)
 			label(PACT_NAMES[pact], 625, 45, 17, PACT_COLORS[pact], 100, RIGHT)
 			bar(257, 53, 468, 5, boss.hp / float(CORE_HP), SKY)
 	elif phase and (player.y > 95 or player.x < 206 or player.x > 775):
 		hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
 		portrait(ART[2], Rect2(245, 23, 38, 38))
-		label("琪露诺    /    " + ["月下冰轮", "交错霜华"][phase - 1], 294, 45, 17)
+		label("琪露诺    /    " + BOSS_SPELLS[phase], 294, 45, 17)
 		label("%d / 2" % phase, 671, 45, 16, SKY)
 		bar(294, 53, 431, 5, boss.hp / MAX_BOSS, SKY)
 	elif phase == 0 and player.y > 95:
@@ -821,7 +900,15 @@ func result_screen():
 		)
 	line(331, 300, 949, 300)
 	label("援助贡献", 336, 342, 23, WHITE, -1, 0, true)
-	label("符卡消弹 %d    /    联动 %d 次" % [cleaned, combos], 516, 341, 17, MUTED, 426, RIGHT)
+	label(
+		"符卡消弹 %d    /    反击 %d    /    联动 %d" % [cleaned, counters, combos],
+		516,
+		341,
+		17,
+		MUTED,
+		426,
+		RIGHT
+	)
 	var row = 0
 	for id in levels.size():
 		if not levels[id]:
@@ -890,7 +977,7 @@ func touch_action(rect, title, hint, ink, ready):
 func touch_panel():
 	portrait(ART[hero], Rect2(998, 18, 60, 60))
 	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1070, 43, 23, WHITE)
-	label("已保留" if trial_active else "残机 × %d" % life, 1070, 72, 20, GOLD)
+	label("练习" if practice else ("已保留" if trial_active else "残机 × %d" % life), 1070, 72, 20, GOLD)
 	hud.draw_rect(TOUCH_PAUSE, Color("233550"))
 	for i in 2:
 		line(1217 + i * 16, 35, 1217 + i * 16, 61, WHITE, 5)
@@ -899,10 +986,17 @@ func touch_panel():
 	label("灵力", 998, 143, 18, SKY)
 	bar(1052, 131, 212, 10, sp / 100, SKY)
 	label(RANKS[grade()], 998, 188, 31, GRADE_COLORS[grade()], -1, 0, true)
-	label("击破 %d" % kills, 1072, 184, 19)
+	label("受击 %d" % practice_hits if practice else "击破 %d" % kills, 1072, 184, 19)
 	label("擦弹 %d" % grazes, 1179, 184, 19)
 	bar(998, 200, 266, 5, 1 if grade() == 5 else fmod(style, 20) / 20, GRADE_COLORS[grade()])
-	if trial_active:
+	if not trial_active and not practice:
+		for i in counter_threshold():
+			diamond(
+				1186 + i * 16, 193, 4, GOLD if counter_flash > 0 else (SKY if i < stack else RULE)
+			)
+	if practice:
+		practice_panel()
+	elif trial_active:
 		trial_panel(252)
 	elif offers.is_empty():
 		progress(998, 245, 266)
@@ -1189,3 +1283,92 @@ func intermission_screen():
 	if mode == Mode.GIFT and reward_available and trial == Trial.BOLD:
 		button(NOMINATE_BUTTON, "指定援助")
 	mid(foot, 640, 676 if mode == Mode.GIFT else 620, 19, MUTED)
+
+
+func practice_panel():
+	var y = 252 if touch_ui else 498
+	var n = counter_threshold()
+	var ink = GOLD if counter_flash > 0 else SKY
+	mid("擦弹反击   ×  %d" % counters, 1131, y, 25, ink, true)
+	for i in n:
+		var x = 1131 + (i - (n - 1) * 0.5) * 42
+		diamond(x, y + 31, 12, ink if i < stack or counter_flash > 0.55 else RULE)
+		diamond(x, y + 31, 5, WHITE if i < stack else DARK)
+	var hint = "还差 %d 层" % (n - stack)
+	if counter_flash > 0:
+		hint = "斩击全场" if levels[3] else "光束反击"
+	elif inv > 0:
+		hint = "无敌期间不计擦弹"
+	mid(hint, 1131, y + 73, 19, ink)
+	if touch_ui:
+		mid("点下方按钮切换反击", 1131, 382, 17, MUTED)
+	var title = ["基础反击", "半灵反击  I", "半灵反击  II"][levels[3]]
+	button(practice_switch(), title + ("" if touch_ui else "   [ T ]"), false)
+
+
+func enemy_marker():
+	# Keep the label entirely below the playable rectangle even at minimum range.
+	var x = boss.p.x
+	var y = AREA.end.y
+	var ink = Color("ff4969")
+	hud.draw_colored_polygon(
+		PackedVector2Array(
+			[
+				Vector2(x - 60, y),
+				Vector2(x + 60, y),
+				Vector2(x + 42, y + 20),
+				Vector2(x - 42, y + 20)
+			]
+		),
+		Color("a21742")
+	)
+	line(x - 61, y, x + 61, y, ink, 2)
+	for side in [-1, 1]:
+		diamond(x + side * 41, y + 9, 4, GOLD)
+		line(x + side * 65, y + 1, x + side * 51, y + 17, ink, 2)
+	mid("ENEMY", x, y + 16, 15, WHITE, true)
+
+
+func enemy_shadow():
+	var p = Vector2(boss.p.x, AREA.end.y - 15)
+	var opacity = 0.18 if p.distance_to(player) < 65 else 0.60
+	var ink = Color(ROSE, opacity)
+	if phase == 4:
+		for i in 6:
+			var dir = Vector2.from_angle(i * PI / 3)
+			draw_line(p, p + dir * 18, ink, 5, true)
+	else:
+		draw_texture_rect_region(
+			ACTORS, Rect2(p - Vector2(24, 25), Vector2(48, 47)), Rect2(1448, 0, 724, 724), ink
+		)
+	draw_colored_polygon(
+		PackedVector2Array([p + Vector2(-9, 16), p + Vector2(0, 6), p + Vector2(9, 16)]), ROSE
+	)
+
+
+func draw_barrier():
+	var ratio = barrier_left / BARRIER_TIME
+	var age = BARRIER_TIME - barrier_left
+	var r = 52.0 + 12.0 * maxf(0, 1 - age * 4)
+	var ink = GOLD if ratio > 0.25 else ROSE
+	draw_circle(player, r, Color(ROSE, 0.13), true, -1, true)
+	draw_arc(player, r - 6, 0, TAU, 72, Color(ROSE, 0.8), 2, true)
+	draw_arc(player, r, 0, TAU, 72, Color("271530"), 7, true)
+	draw_arc(player, r, -PI / 2, TAU * ratio - PI / 2, 80, ink, 5, true)
+	for i in 6:
+		var angle = i * PI / 3 + age * 2.4
+		draw_set_transform(player + Vector2.from_angle(angle) * (r - 6), angle)
+		draw_rect(Rect2(-11, -5, 22, 10), Color("c3284a"))
+		draw_rect(Rect2(-9, -3, 18, 6), WHITE)
+		diamond(0, 0, 3, Color("d2234b"))
+	draw_set_transform(Vector2.ZERO)
+	var end = player + Vector2.from_angle(TAU * ratio - PI / 2) * r
+	draw_circle(end, 5, WHITE, true, -1, true)
+
+
+func invincibility_status():
+	var ink = GOLD if inv > BARRIER_TIME * 0.25 else ROSE
+	var rect = Rect2(1063, 49, 121, 36) if touch_ui else Rect2(1081, 142, 181, 39)
+	hud.draw_rect(rect, DARK)
+	mid("无敌  %.1f 秒" % (ceilf(inv * 10) / 10), rect.get_center().x, rect.position.y + 22, 18, ink)
+	bar(rect.position.x + 6, rect.end.y - 8, rect.size.x - 12, 5, inv / BARRIER_TIME, ink)

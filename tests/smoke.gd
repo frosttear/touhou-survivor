@@ -358,7 +358,135 @@ func check_pacts(g):
 	check(g.reactions[2] == 1, "Doll ignition")
 
 
+func key_press(g, code):
+	var event = InputEventKey.new()
+	event.keycode = code
+	event.pressed = true
+	g._input(event)
+
+
+func check_encounters():
+	var g = preload("res://main.gd").new()
+	for hero in 2:
+		g.hero = hero
+		g.start_run()
+		g.time = g.BOSS_AT - 0.01
+		g.kills = 5
+		g.draft()
+		var choices = g.offers.duplicate()
+		g.sp = 100
+		g.summon()
+		g.enemies[0].p = g.player
+		g.field.fan(g.player, 0, 3, 0, 0)
+		touch(g, 2, Vector2(120, 530))
+		g._physics_process(0.02)
+		check(g.mode == g.Mode.RETREAT and g.stick.finger == -1, "Stick held during exit")
+		check(
+			g.field.bullets.is_empty() and g.departing.size() == 1 and g.enemies == [g.boss],
+			"Retreat cleanup"
+		)
+		var from = g.retreat_position(0)
+		var stamp = g.time
+		g._physics_process(0.38)
+		check(
+			g.retreat_position(0) != from and g.kills == 5 and g.hp == 5,
+			"Retreat did not move safely"
+		)
+		g._physics_process(0.38)
+		check(g.mode == g.Mode.DIALOGUE and g.departing.is_empty(), "No lake dialogue")
+		g._physics_process(12)
+		key_press(g, KEY_E)
+		key_press(g, KEY_Q)
+		key_press(g, KEY_1)
+		touch(g, 3, Vector2(240, 555))
+		check(g.lines[g.line_index][0] == hero and g.line_index == 1, "Wrong hero or tap")
+		key_press(g, KEY_ESCAPE)
+		check(g.mode == g.Mode.DECLARE and g.phase == 1, "Skipped first declaration")
+		check(
+			(
+				g.time == stamp
+				and g.boss.hp == g.MAX_BOSS
+				and g.sp == 100
+				and g.skill_cd <= 0
+				and g.offers == choices
+			),
+			"Intro advanced play"
+		)
+		g._physics_process(g.DECLARE_TIME)
+		check(g.mode == g.Mode.PLAY and g.phase_time == 0, "Declaration did not end")
+		g.next_phase()
+		check(g.mode == g.Mode.DECLARE and g.phase == 2 and g.lines.is_empty(), "Repeated dialogue")
+		key_press(g, KEY_SPACE)
+		check(g.mode == g.Mode.PLAY and g.cast_count == 0 and g.sp == 100, "Skip also cast spell")
+		g.next_phase()
+		g.choose_trial(g.Trial.SKIP)
+		g.pick_gift(0)
+		g.enter_hall(2)
+		g.levels[5] = hero
+		g.summon()
+		g.hall_time = g.HALL_SECONDS
+		g._physics_process(0.02)
+		check(g.mode == g.Mode.RETREAT and g.phase == 4, "Hall exit")
+		g._physics_process(0.8)
+		check(g.mode == g.Mode.DIALOGUE and g.lines[1][0] == (2 if hero else 3), "Hall response")
+		touch(g, 2, g.Intro.SKIP.get_center())
+		check(g.mode == g.Mode.DECLARE, "Skip dialogue touch")
+		g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+		check(g.mode == g.Mode.PAUSE, "Focus loss during declaration")
+		key_press(g, KEY_ENTER)
+		g._physics_process(0.1)
+		check(g.mode == g.Mode.PLAY and g.boss.p.x > 492, "Core did not start moving")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_practice():
+	var g = preload("res://main.gd").new()
+	touch(g, 1, g.PRACTICE.get_center())
+	check(g.practice and g.levels[3] == 1 and g.counter_threshold() == 5, "Practice entry")
+	for i in 600:
+		g.step(1.0 / 60, Vector2.ZERO, false)
+	check(
+		g.grazes >= 10 and g.counters >= 1 and g.field.bullets.size() > 60,
+		"No real practice counters"
+	)
+	touch(g, 1, g.practice_switch().get_center())
+	check(g.counter_threshold() == 3 and g.stack == 0, "Practice switch")
+	var total = g.counters
+	for i in 3:
+		g.graze_cd = 0
+		g.graze()
+		g.graze()
+	check(g.counters == total + 1 and g.stack == 0, "Graze gate or threshold")
+	g.inv = 0
+	g.stack = 2
+	g.hurt()
+	check(g.stack == 0 and g.hp == 5 and g.practice_hits == 1, "Practice damage")
+	key_press(g, KEY_T)
+	check(g.levels[3] == 0 and g.counter_threshold() == 5, "Base counter")
+	g.time = g.BOSS_AT
+	g.step(0.01, Vector2.ZERO, false)
+	check(not g.boss and g.offers.is_empty() and g.kills == 0, "Practice escaped to main run")
+	g.start_run()
+	check(not g.practice and g.counters == 0 and g.levels[3] == 0, "Practice leaked")
+	g.activate()
+	check(g.inv == g.BARRIER_TIME and g.barrier_left == g.inv, "Barrier activation")
+	g.step(0.5, Vector2.ZERO, false)
+	key_press(g, KEY_P)
+	g._physics_process(2)
+	check(g.barrier_left == 1.25 and g.inv == 1.25, "Paused barrier ticked")
+	key_press(g, KEY_P)
+	g.step(1.26, Vector2.ZERO, false)
+	check(g.inv <= 0 and g.barrier_left == 0 and g.skill_cd > 0, "Barrier and cooldown mismatch")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
 func _initialize():
+	check_encounters()
+	check_practice()
 	check_modes()
 	check_touch()
 	var game = Game.new()
@@ -377,6 +505,12 @@ func _initialize():
 			for frame in 60 * 160:
 				if g.mode == g.Mode.RESULT:
 					break
+				if g.mode == g.Mode.RETREAT:
+					g.tick_intro(1.0 / 60)
+					continue
+				if g.mode in [g.Mode.DIALOGUE, g.Mode.DECLARE]:
+					g.advance_intro(true)
+					continue
 				if g.mode == g.Mode.FORK:
 					g.choose_trial(g.Trial.SKIP)
 					g.pick_gift(0)
@@ -396,7 +530,7 @@ func _initialize():
 						g.spell()
 					if g.skill_cd <= 0:
 						g.activate()
-				g.step(1.0 / 60, direction, false)
+				g.step(1.0 / 60, direction, g.phase >= 3)
 			print([hero, move, g.won, g.time, g.peak, g.levels, g.contrib])
 			check(g.mode == g.Mode.RESULT and g.won == move, "Unexpected outcome")
 			if g.won:
