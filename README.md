@@ -2,13 +2,15 @@
 
 基于东方 Project 的非官方同人弹幕生存射击游戏，正式名称待定。原作归上海爱丽丝幻乐团（ZUN）所有。
 
-Godot 4.6.1、GDScript、兼容渲染器、本地弹幕插件。两幕 MVP，支持键鼠与横屏触控。已接入道中和首领战配乐与战斗音效。参见 [五版迭代与复测](ITERATIONS.md)。
+Godot 4.6.1、GDScript、兼容渲染器、本地弹幕插件。两幕 MVP，支持键鼠与横屏触控。支持普通与困难、四种援助觉醒、符卡练习和本地战绩。参见 [五版迭代与复测](ITERATIONS.md)。
 
 ## 开始试玩
 
 **[在线试玩最新版本](https://frosttear.github.io/touhou-survivor/)** · [下载离线初版 v0.1.0-mvp](https://github.com/frosttear/touhou-survivor/releases/download/v0.1.0-mvp/mist-lake.html) · [查看所有版本](https://github.com/frosttear/touhou-survivor/releases)
 
 请使用支持 WebGL 2 的浏览器在线试玩。离线初版仍使用自动弹窗，仅支持键鼠。
+
+首次试玩建议用普通难度。道中击破精英最多恢复两格生命。搭档各持一张会联动，其中一名升至共鸣就会觉醒。每局结束可在战绩图鉴查看最近六局。浏览器数据仅保存在当前设备，清理网站数据会丢失记录。
 
 ### 手机与平板
 
@@ -164,6 +166,7 @@ python3 -m http.server 8000 --directory build/web --bind 127.0.0.1
 浏览器访问 http://127.0.0.1:8000/ 或直接打开 build/mist-lake.html。单文件打包工具针对 4.6.1 单线程模板，升级引擎时需复测。自动测试用固定种子检查两名自机的胜负、抽卡、重开、联动与消弹计数，失败返回非零退出码。测试还覆盖两幕小怪退场、对话分支、宣告防误跳、失焦保护、练习弹幕触发反击和结界倒计时。底边标记的可读性、手机上的实际操作手感和道中难度仍需人工试玩。
 
 - battle.gd 管理战斗、援助联动和统计。expedition.gd 管理试炼、过关奖励、契约和第二幕。main.gd 负责输入、界面和绘制。boss_intro.gd 绘制对话和符卡宣告。addons/danmaku 是本项目编写的轻量弹幕插件，负责发射、运动与绘制。
+- stage_director.gd 编排波次，run_stats.gd 记录局内表现，chronicle.gd 负责本地存档，journal_ui.gd 管理设置、练习选择及战绩界面。combat_audio.gd 管理 14 段由 Sound 生成并剪辑的战斗音效。
 - 道中曲《湖上初光》（`assets/lake.ogg`）和首领曲《霜轮夜行》（`assets/spell.ogg`）由 Sound 生成，分别调整了段落响度、重音和循环接缝。
 - 头像取自用户提供的 full.html。背景通过图像生成制作，自机与首领小人基于所提供的头像生成。公开发布前请核对素材来源与使用授权。
 - 字体为 Noto CJK 简体子集。改动中文文案后，用安装了 fontTools 的 Python 运行 python3 tools/fonts.py，默认读取 Debian 的 fonts-noto-cjk，也可传入 TTC 目录。许可文本位于 assets/OFL.txt 与 assets/Engine-Licenses.txt。

@@ -166,6 +166,13 @@ func music_hover():
 	)
 
 
+func toggle_music():
+	music_enabled = not music_enabled
+	if music_enabled and music and music.volume == 0:
+		music.volume = 0.6
+	book.settings(self)
+
+
 func music_button(rect):
 	var title = "音乐  " + ("开" if music_enabled else "关")
 	button(rect, title if touch_ui else title + "    [ M ]", false)
@@ -176,10 +183,7 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 	if journal.tap(self, point):
 		return
 	if music_hover():
-		music_enabled = not music_enabled
-		if music_enabled and music and music.volume == 0:
-			music.volume = 0.6
-		book.settings(self)
+		toggle_music()
 		return
 	if intermission():
 		intermission_tap(point)
@@ -233,6 +237,7 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 			if mode == Mode.PAUSE and PAUSE_OFFERS.has_point(mouse):
 				read_offers()
 			elif HOME.has_point(mouse):
+				book.finish(self)
 				mode = Mode.MENU
 			elif AGAIN.has_point(mouse):
 				if mode == Mode.PAUSE:
@@ -274,10 +279,7 @@ func _input(event):
 	if journal.key(self, k):
 		return
 	if k == KEY_M:
-		music_enabled = not music_enabled
-		if music_enabled and music and music.volume == 0:
-			music.volume = 0.6
-		book.settings(self)
+		toggle_music()
 		return
 	var enter = k in [KEY_ENTER, KEY_KP_ENTER]
 	if intermission():
@@ -339,6 +341,7 @@ func _input(event):
 			if enter or k == KEY_R:
 				retry()
 			if k == KEY_ESCAPE:
+				book.finish(self)
 				mode = Mode.MENU
 
 
@@ -486,7 +489,14 @@ func yin(p, r, c):
 
 func _draw():
 	canvas = self
-	var second = lake_clear and not trial_active and mode not in [Mode.MENU, Mode.GUIDE, Mode.FORK]
+	var second = (
+		lake_clear
+		and not trial_active
+		and (
+			mode
+			not in [Mode.MENU, Mode.GUIDE, Mode.FORK, Mode.ARCHIVE, Mode.TRAINING, Mode.OPTIONS]
+		)
+	)
 	draw_texture_rect(CAVERN if second else BG, FULL, false)
 	if (
 		intermission()
@@ -787,7 +797,7 @@ func guide_screen():
 		label(desc[i], 522, 206 + i * 46, 19)
 	line(325, 469, 955, 469)
 	mid("贴近敌弹而不被击中即可擦弹，回复灵力并积累反击。", 640, 507, 18, MUTED)
-	mid("连续击破、擦弹和消弹可提升评级，受击降级。", 640, 539, 18, MUTED)
+	mid("连破、连擦和极限闪避可升档，受击降档。搭档合计三级即可觉醒。", 640, 539, 18, MUTED)
 	button(BACK, "返回选角")
 
 
@@ -1008,7 +1018,11 @@ func stage_status():
 		bar(294, 53, 431, 5, boss.hp / MAX_BOSS, SKY)
 	elif phase == 0 and player.y > 95:
 		mid("首领降临    %02d 秒" % ceili(BOSS_AT - time), 492, 53, 17, MUTED)
-	if player.y > 130 and (freeze > 0 or night_stop):
+	if phase == 0 and 46 <= time and time < 48:
+		var warning_y = 103 if player.y > 137 else 623
+		hud.draw_rect(Rect2(283, warning_y - 30, 418, 42), DARK)
+		mid("精英接近  ·  击破恢复两点生命", 492, warning_y, 21, GOLD, true)
+	elif player.y > 130 and (freeze > 0 or night_stop):
 		mid("冰晶冻结" if freeze > 0 else "永夜停顿 · 即将加速", 492, 97, 20, SKY, true)
 	elif banner_t > 0 and player.y > 137:
 		hud.draw_rect(Rect2(293, 74, 398, 43), Color("07132cce"))

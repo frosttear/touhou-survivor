@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 44" width="528" height="88">
+  <g transform="translate(22 22)" fill="#16ceff">
+    <circle r="10" opacity=".22"/>
+    <circle r="7" fill="#08142e"/>
+    <circle r="6"/>
+    <circle r="3.7" fill="white"/>
+  </g>
+  <g transform="translate(66 22)" fill="#ff427f">
+    <circle r="10" opacity=".22"/>
+    <circle r="7" fill="#08142e"/>
+    <circle r="6"/>
+    <circle r="3.7" fill="white"/>
+  </g>
+  <g transform="translate(110 22)" fill="#ffce52">
+    <rect x="-19" y="-2" width="19" height="4" opacity=".3"/>
+    <circle r="10" opacity=".22"/>
+    <circle r="7" fill="#08142e"/>
+    <circle r="6"/>
+    <circle r="3.7" fill="white"/>
+  </g>
+  <g transform="translate(154 22)" fill="#22cfff">
+    <rect x="-19" y="-2" width="19" height="4" opacity=".3"/>
+    <circle r="10" opacity=".22"/>
+    <path d="M-11 0L0 -7L9 0L0 7Z" fill="#0c193e"/>
+    <path d="M-9 0L0 -5.6L7 0L0 5.6Z"/>
+    <rect x="-4" y="-2" width="8" height="4" fill="white"/>
+  </g>
+  <g transform="translate(198 22)" fill="#ae83ff">
+    <rect x="-19" y="-2" width="19" height="4" opacity=".3"/>
+    <circle r="10" opacity=".22"/>
+    <path d="M-11 0L0 -7L9 0L0 7Z" fill="#0c193e"/>
+    <path d="M-9 0L0 -5.6L7 0L0 5.6Z"/>
+    <rect x="-4" y="-2" width="8" height="4" fill="white"/>
+  </g>
+  <g transform="translate(242 22)" fill="#ff518f">
+    <rect x="-19" y="-2" width="19" height="4" opacity=".3"/>
+    <circle r="10" opacity=".22"/>
+    <path d="M-11 0L0 -7L9 0L0 7Z" fill="#0c193e"/>
+    <path d="M-9 0L0 -5.6L7 0L0 5.6Z"/>
+    <rect x="-4" y="-2" width="8" height="4" fill="white"/>
+  </g>
+</svg>

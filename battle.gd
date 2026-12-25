@@ -27,7 +27,7 @@ const TURN_RATE := 5.2
 const LAUNCH_DELAY := 0.06
 const AREA := Rect2(20, 20, 944, 680)
 const BOSS_AT := 65.0
-const MAX_BOSS := 1560.0
+const MAX_BOSS := 1820.0
 const CARDS = ["境界之扇", "红莲阵", "时之怀表", "半灵反击", "人偶援护", "冰晶屏障"]
 const ALLIES = ["八云紫", "帕秋莉", "十六夜咲夜", "魂魄妖梦", "爱丽丝", "琪露诺"]
 const HELP = [
@@ -104,6 +104,7 @@ var kills := 0
 var grazes := 0
 var stack := 0
 var graze_cd := 0.0
+var event_points := {}
 var style := 0.0
 var peak := 0
 var rank_flash := 0.0
@@ -130,7 +131,7 @@ var bullet_speed := 1.0
 var freeze := 0.0
 var doll_fire_cd := 0.0
 const AWAKEN = ["火圈连爆", "环形剑阵", "交叉火力", "冰弹反射"]
-const AWAKEN_HELP = ["火圈依次引爆周围敌人", "反击时剑阵向外扩散", "双翼人偶交叉贯穿", "解冻时反射最多八发"]
+const AWAKEN_HELP = ["火圈依次引爆周围敌人", "反击剑阵与短暂无敌", "双翼人偶交叉贯穿", "解冻时反射最多八发"]
 var triggers := [0, 0, 0, 0]
 var blades := []
 var ice_damage := 0
@@ -185,6 +186,7 @@ func start_run():
 	stack = 0
 	graze_cd = 0
 	style = 0
+	event_points.clear()
 	peak = 0
 	reason_t = 0
 	rank_flash = 0
@@ -235,6 +237,15 @@ func grade():
 
 
 func rate(amount, why):
+	# Score a single maneuver once even when multiple emitters hit the same group.
+	var category = why.get_slice(" ", 0)
+	if category in ["贯穿", "一击三穿"] or why in ["隙间引燃", "时停斩", "人偶布阵", "碎冰结界"]:
+		if event_points.get(category, -10.0) + 3.75 > time:
+			return
+		event_points[category] = time
+		amount = 2
+	if style >= 60 and amount < 15:
+		amount = maxi(1, roundi(amount * 0.55))
 	var prev = grade()
 	var before = style
 	style = minf(style + amount, 118)
@@ -311,6 +322,8 @@ func damage(e, amount, source = -1):
 	e.blink = 0.07
 	if practice:
 		return
+	if source >= 0:
+		stats.record_damage(self, source, mini(e.hp, amount))
 	if source == 5:
 		ice_damage += mini(e.hp, amount)
 	elif source >= 0:
@@ -432,6 +445,7 @@ func graze():
 		cue("slash")
 		counters += 1
 		if awakened(1):
+			inv = maxf(inv, 0.38)
 			triggers[1] += 1
 			blades.append({p = player, r = 0.0, hits = []})
 		counter_flash = 0.8
@@ -728,7 +742,7 @@ func detonate(pool):
 	effect(pos, pos, HUES[1], 84)
 	for e in enemies:
 		if e.p.distance_to(pos) < 84 + e.r:
-			damage(e, 14, 1)
+			damage(e, 8 if e.big else 14, 1)
 
 
 func reflect_ice():
@@ -757,6 +771,7 @@ func attacks(dt):
 				reflect_ice()
 			var shattered = erase(195)
 			contrib[2] += shattered
+			stats.record_cancel(self, shattered, true)
 			if shattered:
 				effect(player, player, HUES[5], 195)
 				reaction(3)
@@ -800,6 +815,7 @@ func attacks(dt):
 			damage(target, 40 * levels[3], 3)
 			reaction(1)
 		contrib[2] += count
+		stats.record_cancel(self, count, false)
 		effect(player, player, HUES[2], radius, 0.5)
 		sp = minf(100, sp + count * 2)
 		timers[2] = 5 if levels[2] == 1 else 3
@@ -811,7 +827,10 @@ func attacks(dt):
 		if pool.cd <= 0:
 			for e in enemies:
 				if e.p.distance_to(pool.p) < pool.r + e.r:
-					damage(e, 10 * levels[1], 1)
+					# Overlapping circles share the burn interval on the same target.
+					if time >= e.get("burn_at", 0.0):
+						e.burn_at = time + 0.32
+						damage(e, 10 * levels[1], 1)
 			pool.cd = 0.35
 	pools = pools.filter(func(p): return p.t > 0)
 	for s in shots:

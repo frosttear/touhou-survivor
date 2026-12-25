@@ -1021,6 +1021,37 @@ func check_records():
 	g.free()
 
 
+func check_tuning(g):
+	g.start_run()
+	g.rate(5, "贯穿  ×  4")
+	var first = g.style
+	g.rate(5, "贯穿  ×  5")
+	check(g.style == first, "Repeated penetration scoring")
+	g.start_run()
+	g.next_phase()
+	g.levels[1] = 2
+	g.timers.fill(5.0)
+	g.ignite(g.boss.p)
+	g.ignite(g.boss.p)
+	g.attacks(0.01)
+	check(g.contrib[1] == 20, "Stacked burn damage")
+	check(g.stats.best_damage == 20 and g.CARDS[1] in g.stats.highlight, "Missing damage highlight")
+	g.field.fan(g.player, 0, 600, 0.2, 34)
+	check(g.field.bullets.size() == g.Field.LIMIT, "Projectile cap")
+	var last = g.field.bullets.back()
+	for i in range(0, g.Field.LIMIT, 2):
+		g.field.bullets[i].alive = false
+	g.field.advance(0.01, g.AREA)
+	check(
+		(
+			g.field.bullets.size() == 240
+			and g.field.bullets.back() == last
+			and g.field.bullets.all(func(b): return b.alive)
+		),
+		"Compaction changed bullet order"
+	)
+
+
 func check_feedback():
 	var g = preload("res://main.gd").new()
 	root.add_child(g)
@@ -1064,6 +1095,7 @@ func _initialize():
 	check_modes()
 	check_touch()
 	var game = Game.new()
+	check_tuning(game)
 	check_stage(game)
 	check_awakening(game)
 	check_homing(game)

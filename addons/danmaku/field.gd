@@ -11,7 +11,7 @@ const BEND_TIME := 1.65
 class Bullet:
 	var pos: Vector2
 	var velocity: Vector2
-	var pink: bool
+	var sprite := 0
 	var grazed := false
 	var close_pass := false
 	var alive := true
@@ -33,7 +33,7 @@ func fan(origin: Vector2, angle: float, count: int, step: float, speed: float, p
 		var b := Bullet.new()
 		b.pos = origin
 		b.velocity = Vector2.from_angle(angle + (i - (count - 1) * 0.5) * step) * speed
-		b.pink = pink
+		b.sprite = int(pink)
 		bullets.append(b)
 
 
@@ -50,6 +50,7 @@ func shard(origin: Vector2, velocity: Vector2, ink: Color, spin := 0.0, bend := 
 	b.velocity = velocity
 	b.direction = velocity.normalized()
 	b.ink = ink
+	b.sprite = 2 if ink == GOLD else (3 if ink == ICE else (4 if ink == LILAC else 5))
 	b.spin = spin
 	b.bend = bend
 	bullets.append(b)
@@ -68,13 +69,17 @@ func advance_shard(b: Bullet, dt: float):
 
 
 func advance(dt: float, bounds: Rect2):
+	var kept := 0
 	for b in bullets:
 		if b.ink.a == 0:
 			b.pos += b.velocity * dt
 		elif dt > 0:
 			advance_shard(b, dt)
 		b.alive = b.alive and bounds.has_point(b.pos)
-	bullets = bullets.filter(func(b): return b.alive)
+		if b.alive:
+			bullets[kept] = b
+			kept += 1
+	bullets.resize(kept)
 	queue_redraw()
 
 
@@ -83,36 +88,35 @@ func clear():
 	queue_redraw()
 
 
+# One textured quad per bullet. Frame selection and orientation never affect collision.
+var batch: MultiMesh
+
+
+func _ready():
+	var layer = MultiMeshInstance2D.new()
+	layer.texture = load("res://addons/danmaku/bullets.svg")
+	var mat = ShaderMaterial.new()
+	mat.shader = preload("res://addons/danmaku/bullets.gdshader")
+	layer.material = mat
+	var quad = QuadMesh.new()
+	quad.size = Vector2(44, 44)
+	batch = MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_2D
+	batch.use_custom_data = true
+	batch.mesh = quad
+	batch.instance_count = LIMIT
+	batch.visible_instance_count = 0
+	layer.multimesh = batch
+	add_child(layer)
+
+
 func _draw():
+	var count := 0
 	for b in bullets:
 		if not b.alive:
 			continue
-		if b.ink.a > 0:
-			draw_shard(b)
-			continue
-		var ink := Color("ff427f") if b.pink else Color("16ceff")
-		draw_circle(b.pos, 10, Color(ink, 0.22))
-		draw_circle(b.pos, 7, Color("08142e"))
-		draw_circle(b.pos, 6, ink)
-		draw_circle(b.pos, 3.7, Color.WHITE)
-
-
-func draw_shard(b: Bullet):
-	var d = b.direction
-	var p = b.pos
-	var ink = b.ink
-	draw_line(p - d * 19, p, Color(ink, 0.30), 4, true)
-	draw_circle(p, 10, Color(ink, 0.21))
-	if ink == GOLD:
-		draw_circle(p, 7, Color("181438"))
-		draw_circle(p, 6, ink)
-		draw_circle(p, 3.7, Color.WHITE)
-		return
-	var normal = d.orthogonal()
-	draw_colored_polygon(
-		PackedVector2Array([p - d * 11, p + normal * 7, p + d * 9, p - normal * 7]), Color("0c193e")
-	)
-	draw_colored_polygon(
-		PackedVector2Array([p - d * 9, p + normal * 5.6, p + d * 7, p - normal * 5.6]), ink
-	)
-	draw_line(p - d * 4, p + d * 4, Color.WHITE, 4, true)
+		var angle = b.direction.angle() if b.sprite >= 2 else 0.0
+		batch.set_instance_transform_2d(count, Transform2D(angle, b.pos))
+		batch.set_instance_custom_data(count, Color(b.sprite / 6.0, 0.0, 0.0, 1.0))
+		count += 1
+	batch.visible_instance_count = count

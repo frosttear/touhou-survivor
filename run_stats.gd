@@ -10,12 +10,42 @@ var clean := 0.0
 var best_clean := 0.0
 var next_clean := 15
 var close_calls := 0
+var burst_second := -1
+var burst_phase := -1
+var burst := [0, 0, 0, 0, 0, 0]
+var best_damage := 0
+var best_cancel := 0
+var highlight := ""
+var defense := ""
 var hits := 0
 var cause := ""
 var advice := ""
 var rank_time := 0.0
 var current_rank := 0
 var best_rank_time := 0.0
+
+
+func moment(g):
+	var area = ["雾之湖", "月下冰轮", "交错霜华", "冰晶回廊", "雪华折光"][g.phase]
+	return "%02d:%02d  ·  %s" % [int(g.time) / 60, int(g.time) % 60, area]
+
+
+func record_damage(g, id, amount):
+	if int(g.time) != burst_second or burst_phase != g.phase:
+		burst.fill(0)
+		burst_second = int(g.time)
+		burst_phase = g.phase
+	burst[id] += amount
+	if burst[id] > best_damage:
+		best_damage = burst[id]
+		highlight = moment(g) + "   /   %s 在这一秒造成 %d 伤害" % [g.CARDS[id], best_damage]
+
+
+func record_cancel(g, n, thaw):
+	if n <= best_cancel:
+		return
+	best_cancel = n
+	defense = moment(g) + "   /   %s 一次消除 %d 发敌弹" % ["碎冰结界" if thaw else "时之怀表", n]
 
 
 func tick(g, dt):

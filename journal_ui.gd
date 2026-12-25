@@ -222,6 +222,11 @@ func result(g):
 	g.mid(("困难" if g.hard else "普通") + "  ·  得分", 1154, 161, 21, g.GOLD)
 	g.mid(str(g.stats.score(g)), 1154, 209, 32, g.WHITE, true)
 	g.mid("最高  %d" % g.book.best(g), 1154, 247, 17, g.MUTED)
+	var highlight = (
+		g.stats.defense if g.stats.best_cancel >= 20 or not g.stats.highlight else g.stats.highlight
+	)
+	if highlight and g.finish_left <= 0:
+		g.mid(highlight, 640, 648, 16, g.SKY)
 	var id = g.stats.lead(g)
 	g.mid("输出最高的援助" if id >= 0 else "援助消弹", 1154, 311, 17, g.MUTED)
 	if id >= 0:
