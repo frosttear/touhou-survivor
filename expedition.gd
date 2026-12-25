@@ -20,6 +20,8 @@ var trial_time := 0.0
 var trial_hits := 0
 var trial_grazes := 0
 var trial_success := false
+var trial_petals := []
+var trial_pos := Vector2(492, 156)
 var trial_wave := 0
 var trial_watch := 0.0
 var reward_available := false
@@ -40,6 +42,7 @@ func start_run():
 	finale = null
 	lake_clear = false
 	trial_active = false
+	trial_petals.clear()
 	trial = Trial.SKIP
 	trial_time = 0
 	trial_hits = 0
@@ -201,6 +204,7 @@ func choose_trial(index):
 		saved[key] = get(key)
 	trial_active = true
 	trial_wave = 0
+	trial_pos = Vector2(492, 156)
 	trial_watch = timers[2]
 	player = Vector2(492, 492)
 	inv = 0
@@ -213,6 +217,7 @@ func finish_trial():
 	if not trial_active:
 		return
 	trial_active = false
+	trial_petals.clear()
 	trial_success = (
 		trial_time >= TRIAL_SECONDS
 		and (trial_hits <= 1 if trial == Trial.SAFE else trial_hits == 0 and trial_grazes >= 8)
@@ -256,6 +261,30 @@ func spell():
 		magic.start_spell(self)
 
 
+func trial_bloom():
+	trial_petals.clear()
+	var turn = 1 if trial_wave % 2 == 0 else -1
+	for i in 6:
+		var d = Vector2.from_angle(i * TAU / 6 + trial_wave * PI / 12)
+		var start = field.bullets.size()
+		for j in 7:
+			var a = j * TAU / 7
+			var velocity = d * (128 + 53 * cos(a)) + d.orthogonal() * 30 * sin(a)
+			field.shard(
+				trial_pos,
+				velocity,
+				Field.GOLD if j == 0 else (Field.ICE if turn > 0 else Field.LILAC),
+				turn * 0.26
+			)
+		if field.bullets.size() == start + 7:
+			trial_petals.append(field.bullets.slice(start))
+		if trial == Trial.BOLD and trial_wave % 2 == 1:
+			for side in [-1, 1]:
+				field.shard(
+					trial_pos, d.rotated(PI / 6 + side * 0.09) * 156, Field.ROSE, -turn * 0.18
+				)
+
+
 func trial_step(dt, direction, slow):
 	trial_time += dt
 	magic.step(self, dt)
@@ -267,17 +296,15 @@ func trial_step(dt, direction, slow):
 	for fx in effects:
 		fx.t -= dt
 	effects = effects.filter(func(f): return f.t > 0)
-	if trial_time >= trial_wave * 0.85 + 0.35:
-		var origin = Vector2(492 + 260 * sin(trial_wave * 0.85), 56)
-		field.fan(origin, PI / 2, 15, 0.165, 154.0)
-		if trial_wave % 2 == 0:
-			field.fan(origin, origin.angle_to_point(player), 2, 0.115, 192.0, true)
+	trial_pos.x = 492 + 128 * sin(trial_time * 0.68)
+	if trial_time >= 0.5 + trial_wave * 1.85:
+		trial_bloom()
 		trial_wave += 1
 	trial_watch -= dt
 	if levels[2] and trial_watch <= 0:
-		trial_watch = 5 if levels[2] == 1 else 3
-		var r = 154 if levels[2] == 1 else 210
-		sp = minf(100, sp + 2 * erase(r, false))
+		trial_watch = watch_period()
+		var r = watch_radius()
+		sp = minf(100, sp + 2 * erase(r, false, true))
 		effect(player, player, HUES[2], r)
 	field.advance(dt, AREA)
 	for b in field.bullets:

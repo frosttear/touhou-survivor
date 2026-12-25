@@ -32,7 +32,7 @@ const ALLIES = ["八云紫", "帕秋莉", "十六夜咲夜", "魂魄妖梦", "�
 const HELP = [
 	["每 3 秒从侧翼发射激光", "激光伤害提高至 90", "与红莲阵联动可引燃目标"],
 	["每 4 秒在最近的敌人脚下布阵", "火圈伤害翻倍，范围扩大", "与境界之扇联动可额外布阵"],
-	["每 5 秒消除身边的敌弹", "间隔缩至 3 秒，半径增大", "每消除 1 发回复 2 点灵力"],
+	["每 5 秒消外围弹，留擦弹圈", "间隔缩至 3 秒，半径增大", "每消除 1 发回复 2 点灵力"],
 	["每 5 次擦弹追加一道斩击", "只需 3 次擦弹，斩击更强", "斩击命中全场敌人"],
 	["随行人偶发射近距诱导星弹", "召唤第二只随行人偶", "与红莲阵联动，命中可布阵"],
 	["每 5 秒冻结全场敌弹 1 秒", "冻结延长至 1.6 秒", "与时之怀表联动，解冻时碎冰"]
@@ -135,6 +135,9 @@ const AWAKEN_HELP = ["火圈依次引爆周围敌人", "反击剑阵与短暂无
 var triggers := [0, 0, 0, 0]
 var blades := []
 var ice_damage := 0
+var link_damage := [0, 0, 0, 0]
+var link_until := [0.0, 0.0, 0.0, 0.0]
+var thaw_count := 0
 var reactions := [0, 0, 0, 0]
 const BONDS = [
 	[0, 1, "隙间引燃", "激光追加火圈"],
@@ -201,6 +204,9 @@ func start_run():
 	bullet_speed = 1
 	doll_fire_cd = 0
 	reactions.fill(0)
+	link_damage.fill(0)
+	link_until.fill(0)
+	thaw_count = 0
 	triggers.fill(0)
 	ice_damage = 0
 	levels.fill(0)
@@ -340,7 +346,14 @@ func damage(e, amount, source = -1):
 		stats.on_kill(self)
 
 
-func beam(origin, target, power, color, source = -1, radius = 32):
+func linked_hit(e, amount, source, link):
+	if link >= 0 and e.hp > 0 and not practice:
+		link_damage[link] += mini(e.hp, amount)
+		link_until[link] = time + 1.6
+	damage(e, amount, source)
+
+
+func beam(origin, target, power, color, source = -1, radius = 32, link = -1):
 	var end = origin + origin.direction_to(target.p) * 1400
 	effect(origin, end, color, radius * 1.5)
 	var count := 0
@@ -352,16 +365,35 @@ func beam(origin, target, power, color, source = -1, radius = 32):
 				< radius + e.r
 			)
 		):
-			damage(e, power, source)
+			linked_hit(e, power, source, link)
 			count += 1
 	if count >= 3:
 		rate(5, "贯穿  ×  %d" % count)
 
 
-func erase(radius, reward = true):
+const WATCH_INNER := 48.0
+
+
+func watch_period():
+	return 3.0 if levels[2] == 2 else 5.0
+
+
+func watch_radius():
+	return 210 if levels[2] == 2 else 154
+
+
+func watch_target(pos, radius):
+	var d = player.distance_squared_to(pos)
+	return d < radius * radius and (d < 100 or d >= WATCH_INNER * WATCH_INNER)
+
+
+func erase(radius, reward = true, watch = false):
 	var n := 0
 	for b in field.bullets:
-		if b.alive and player.distance_to(b.pos) < radius:
+		if (
+			b.alive
+			and (watch_target(b.pos, radius) if watch else player.distance_to(b.pos) < radius)
+		):
 			b.alive = false
 			n += 1
 	if reward and n >= 5:
@@ -665,8 +697,10 @@ func volley(target):
 		shoot(player, target, hero, 0.0, 34, true)
 
 
-func ignite(pos):
-	pools.append({p = pos, bursts = 0, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115})
+func ignite(pos, link = -1):
+	pools.append(
+		{link = link, p = pos, bursts = 0, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115}
+	)
 
 
 func reaction(id):
@@ -722,7 +756,7 @@ func advance_blades(dt):
 		blade.r += dt * 540
 		for e in enemies:
 			if e.hp > 0 and e.p.distance_to(blade.p) < blade.r + e.r and e not in blade.hits:
-				damage(e, 52, 3)
+				linked_hit(e, 52, 3, 1)
 				blade.hits.append(e)
 	blades = blades.filter(func(b): return b.r < 285)
 
@@ -742,7 +776,7 @@ func detonate(pool):
 	effect(pos, pos, HUES[1], 84)
 	for e in enemies:
 		if e.p.distance_to(pos) < 84 + e.r:
-			damage(e, 8 if e.big else 14, 1)
+			linked_hit(e, 8 if e.big else 14, 1, 0)
 
 
 func reflect_ice():
@@ -751,7 +785,7 @@ func reflect_ice():
 		return
 	var n = 0
 	for b in field.bullets:
-		if b.alive and player.distance_to(b.pos) < 195:
+		if b.alive and watch_target(b.pos, 195):
 			shoot(b.pos, target, 3, 0, 11)
 			n += 1
 			if n == 8:
@@ -769,12 +803,14 @@ func attacks(dt):
 		if freeze <= 0 and levels[2]:
 			if awakened(3):
 				reflect_ice()
-			var shattered = erase(195)
+			var shattered = erase(195, true, true)
+			thaw_count += shattered
 			contrib[2] += shattered
 			stats.record_cancel(self, shattered, true)
 			if shattered:
 				effect(player, player, HUES[5], 195)
 				reaction(3)
+				link_until[3] = time + 1.6
 	var target = nearest(player)
 	attack_cd -= dt
 	for i in timers.size():
@@ -790,14 +826,14 @@ func attacks(dt):
 				triggers[2] += 1
 				for side in [-1, 1]:
 					var start = player + player.direction_to(target.p).orthogonal() * side * 94
-					beam(start, target, 7, HUES[4], 4, 7)
+					beam(start, target, 7, HUES[4], 4, 7, 2)
 			timers[4] = 0.65
 		if levels[0] and timers[0] <= 0:
 			var origin = Vector2(28 if player.x > 492 else 956, target.p.y)
 			beam(origin, target, 45 * levels[0], HUES[0], 0)
 			timers[0] = 3
 			if levels[1]:
-				ignite(target.p)
+				ignite(target.p, 0)
 				reaction(0)
 		if levels[1] and timers[1] <= 0:
 			ignite(target.p)
@@ -808,17 +844,17 @@ func attacks(dt):
 		contrib[5] += 1
 		effect(player, player, HUES[5], 360, 0.55)
 	if levels[2] and timers[2] <= 0:
-		var radius = 154 if levels[2] == 1 else 210
-		var count = erase(radius)
+		var radius = watch_radius()
+		var count = erase(radius, true, true)
 		if count and levels[3] and target and target.hp > 0:
 			effect(target.p - Vector2(50, 50), target.p + Vector2(50, 50), HUES[3], 18)
-			damage(target, 40 * levels[3], 3)
+			linked_hit(target, 40 * levels[3], 3, 1)
 			reaction(1)
 		contrib[2] += count
 		stats.record_cancel(self, count, false)
 		effect(player, player, HUES[2], radius, 0.5)
 		sp = minf(100, sp + count * 2)
-		timers[2] = 5 if levels[2] == 1 else 3
+		timers[2] = watch_period()
 	for pool in pools:
 		pool.t -= dt
 		pool.cd -= dt
@@ -830,7 +866,7 @@ func attacks(dt):
 					# Overlapping circles share the burn interval on the same target.
 					if time >= e.get("burn_at", 0.0):
 						e.burn_at = time + 0.32
-						damage(e, 10 * levels[1], 1)
+						linked_hit(e, 10 * levels[1], 1, pool.link)
 			pool.cd = 0.35
 	pools = pools.filter(func(p): return p.t > 0)
 	for s in shots:
@@ -842,9 +878,14 @@ func attacks(dt):
 				continue
 			if s.kind == 2 and levels[1] and doll_fire_cd <= 0:
 				doll_fire_cd = 3
-				ignite(e.p)
+				ignite(e.p, 2)
 				reaction(2)
-			damage(e, s.power, 4 if s.kind == 2 else (5 if s.kind == 3 else -1))
+			linked_hit(
+				e,
+				s.power,
+				4 if s.kind == 2 else (5 if s.kind == 3 else -1),
+				3 if s.kind == 3 else -1
+			)
 			s.hits.append(e)
 			if s.hits.size() == 3:
 				rate(5, "一击三穿")

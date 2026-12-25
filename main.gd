@@ -67,8 +67,147 @@ const MENU_MUSIC = Rect2(75, 40, 208, 60)
 const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
+var slide_box := Rect2()
+var slide_hold := 0.0
+var slide_used := false
+var slide_id := -1
+var slide_slot := -1
+
+
+func reset_slide():
+	slide_box = Rect2()
+	slide_hold = 0
+	slide_used = false
+	slide_id = -1
+	slide_slot = -1
+
+
+func aim_slide(pos):
+	# The thumb already owns focus. Use wide lanes including the gaps between buttons.
+	if pos.y >= TOUCH_SLOW.position.y:
+		reset_slide()
+		return
+	if slide_used:
+		return
+	var box = Rect2()
+	var id = -1
+	var slot = -1
+	if pos.x >= 850 and pos.y >= 498:
+		box = TOUCH_SKILL if pos.x < 1132 else TOUCH_SPELL
+	elif pos.x >= 850 and pos.y >= 210 and offers and not trial_active:
+		slot = clampi(floori((pos.y - 290) / 69), 0, 2)
+		box = quick_box(slot)
+		id = offers[slot]
+	if box != slide_box or id != slide_id:
+		slide_box = box
+		slide_id = id
+		slide_slot = slot
+		slide_hold = 0
+
+
+func slide_duration():
+	return 0.38 if slide_id >= 0 else 0.18
+
+
+func update_slide(dt):
+	if slide_used or not slide_box.has_area():
+		return
+	if slide_id >= 0 and (not offers or offers[slide_slot] != slide_id):
+		reset_slide()
+		return
+	slide_hold += dt
+	if slide_hold < slide_duration():
+		return
+	slide_used = true
+	if slide_box == TOUCH_SKILL:
+		activate()
+	elif slide_box == TOUCH_SPELL:
+		spell()
+	else:
+		pick(slide_slot)
+
+
+func draw_petals():
+	if not full_effects:
+		return
+	for petal in trial_petals:
+		var points = PackedVector2Array()
+		for b in petal:
+			if not b.alive or b.age > 1.65 or b.pos.distance_to(player) < 70:
+				break
+			points.append(b.pos)
+		if points.size() == 7:
+			points.append(points[0])
+			draw_polyline(
+				points,
+				Color(petal[1].ink, 0.52 * (1 - smoothstep(0.75, 1.65, petal[0].age))),
+				1.8,
+				true
+			)
+
+
+func draw_watch():
+	var left = maxf(0, trial_watch if trial_active else timers[2])
+	var fraction = clampf(left / watch_period(), 0, 1)
+	var ink = GOLD if left < 0.85 else SKY
+	var r = WATCH_INNER
+	draw_arc(player, r, 0, TAU, 72, Color(DARK, 0.7), 4, true)
+	draw_arc(player, r, -PI / 2, TAU * fraction - PI / 2, 72, Color(ink, 0.88), 2.5, true)
+	for i in 12:
+		var d = Vector2.from_angle(i * TAU / 12)
+		draw_line(player + d * (r - 3), player + d * (r + (5 if i % 3 == 0 else 1)), ink, 2, true)
+	var tip = player + Vector2.UP.rotated(TAU * fraction) * r
+	diamond(tip.x, tip.y, 5, ink)
+	if left < 0.85:
+		draw_arc(player, watch_radius(), 0, TAU, 96, Color(ink, 0.5), 1.6, true)
+	var tag = player + Vector2(81 if player.x < 850 else -81, 0)
+	draw_rect(Rect2(tag.x - 23, tag.y - 13, 46, 24), DARK)
+	mid("%.1f" % (ceilf(left * 10) / 10), tag.x, tag.y + 5, 16, ink)
+
+
+func link_value(i):
+	var value = "%d伤害" % link_damage[i]
+	if i == 3:
+		value = "消%d弹" % thaw_count + (" · " + value if link_damage[i] else "")
+	return value
+
+
+func show_links():
+	var row = 0
+	for i in BONDS.size():
+		if time >= link_until[i]:
+			continue
+		var y = 143 + row * 36
+		if player.x < 349 and absf(player.y - y) < 78:
+			continue
+		var bond = BONDS[i]
+		hud.draw_rect(Rect2(32, y - 23, 310, 33), Color(DARK, 0.85))
+		for j in 2:
+			portrait(ALLY[bond[j]], Rect2(36 + j * 29, y - 20, 26, 26))
+		label(
+			(AWAKEN[i] if awakened(i) else bond[2]) + " · 累计" + link_value(i),
+			100,
+			y,
+			15,
+			HUES[bond[1]]
+		)
+		row += 1
+
+
+func quick_hint(id):
+	for i in BONDS.size():
+		var bond = BONDS[i]
+		if id not in bond:
+			continue
+		if awakened(i, id) and not awakened(i):
+			return "觉醒 · " + AWAKEN[i]
+		if levels[id] == 0 and levels[bond[1] if id == bond[0] else bond[0]]:
+			return bond[2] + " · " + bond[3]
+	return HELP[id][levels[id]]
+
 
 func clear_controls(keep_thumb := false):
+	reset_slide()
 	stick.clear(keep_thumb)
 	focus = false
 
@@ -252,11 +391,15 @@ func _input(event):
 	if event is InputEventScreenTouch:
 		touch_ui = true
 		if not event.pressed or event.canceled:
+			if event.index == stick.slow_finger:
+				reset_slide()
 			stick.release(event.index)
 		elif mode != Mode.PLAY or not stick.begin(event.index, event.position):
 			tap(event.position, event.index)
 		return
 	if event is InputEventScreenDrag:
+		if mode == Mode.PLAY and event.index == stick.slow_finger:
+			aim_slide(event.position)
 		stick.drag(event.index, event.position, mode == Mode.PLAY)
 		return
 	if event is InputEventMouseMotion:
@@ -356,6 +499,8 @@ func _physics_process(dt):
 	if hit_stop > 0:
 		hit_stop = maxf(0, hit_stop - dt)
 		return
+	if stick.concentrated():
+		update_slide(dt)
 	var axis = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	axis += Vector2(
 		int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
@@ -532,7 +677,12 @@ func _draw():
 			draw_arc(patch.p, 70, 0, TAU, 48, Color(SKY, 0.55), 2, true)
 		if touch_ui and mode == Mode.PLAY:
 			draw_stick()
-		if boss and boss.hp > 0 and mode != Mode.RETREAT:
+		if trial_active:
+			enemy_shadow()
+			draw_petals()
+			draw_arc(trial_pos, 58 + 6 * sin(trial_time * 6), 0, TAU, 60, SKY, 2, true)
+			actor(2, trial_pos, 105, false)
+		elif boss and boss.hp > 0 and mode != Mode.RETREAT:
 			enemy_shadow()
 		for pool in pools:
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
@@ -603,6 +753,8 @@ func _draw():
 			draw_circle(p, 10, DARK)
 			diamond(p.x, p.y, 9, GOLD)
 			draw_circle(p, 4, WHITE)
+		if levels[2]:
+			draw_watch()
 		if barrier_left > 0:
 			draw_barrier()
 		elif inv > 0:
@@ -792,7 +944,7 @@ func guide_screen():
 	if touch_ui:
 		keys = ["战场内拖动", "右下低速键", "技能", "符卡", "援助", "右上角"]
 		desc[0] = "按下处就是摇杆中心，轻推微调，松手停下"
-		desc[1] = "按住低速集中，松开恢复高速散射"
+		desc[1] = "按住低速，上滑停留选技能、符卡或援助"
 		desc[4] = "点卡快选，点待选栏暂停查看或暂存"
 	for i in keys.size():
 		label(keys[i], 332, 206 + i * 46, 19, SKY)
@@ -864,7 +1016,7 @@ func quick_offers():
 		portrait(ALLY[id], Rect2(1006, y + 6, 42, 42))
 		label("[%d]  %s" % ([i + 1, CARDS[id]]), 1058, y + 21, 17, c)
 		label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1217, y + 21, 14, GOLD)
-		label(HELP[id][levels[id]], 1058, y + 44, 14, WHITE)
+		label(quick_hint(id), 1058, y + 44, 14, WHITE)
 
 
 func status():
@@ -881,6 +1033,10 @@ func status():
 		desktop_panel()
 	if mode != Mode.RETREAT:
 		stage_status()
+		if trial_active:
+			enemy_marker()
+		else:
+			show_links()
 		if boss and boss.hp > 0:
 			enemy_marker()
 			spell_clock()
@@ -989,7 +1145,7 @@ func stage_status():
 		if player.y > 100:
 			mid(
 				(
-					"%s    %.1f 秒    擦弹 %d    受击 %d"
+					"琪露诺  /  %s    %.1f 秒    擦弹 %d    受击 %d"
 					% [TRIAL_NAMES[trial], TRIAL_SECONDS - trial_time, trial_grazes, trial_hits]
 				),
 				492,
@@ -1158,10 +1314,10 @@ func result_screen():
 	var details = []
 	for i in reactions.size():
 		if awakened(i):
-			details.append(AWAKEN[i] + " × %d" % triggers[i])
+			details.append(AWAKEN[i] + " " + link_value(i))
 		elif reactions[i] > 0:
-			details.append(BONDS[i][2] + " × %d" % reactions[i])
-	mid("    ".join(details), 640, 550, 16, GOLD)
+			details.append(BONDS[i][2] + " " + link_value(i))
+	mid("  ".join(details), 640, 550, 14, GOLD)
 	journal.result(self)
 	nav("再来一局")
 
@@ -1245,7 +1401,7 @@ func touch_panel():
 			portrait(ALLY[id], Rect2(1005, y + 7, 50, 50))
 			label(CARDS[id], 1065, y + 26, 21, c)
 			label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1216, y + 25, 17, GOLD)
-			label(HELP[id][levels[id]], 1065, y + 52, 15, WHITE)
+			label(quick_hint(id), 1065, y + 52, 15, WHITE)
 	touch_action(
 		TOUCH_SKILL,
 		"技能",
@@ -1265,9 +1421,19 @@ func touch_panel():
 		hud.draw_line(icon + Vector2(i * 6, 14), tip, ink, 3, true)
 		diamond(tip.x, tip.y, 4, ink)
 	var title = "低速集中" if slow else "高速散射"
-	var hint = "松开恢复高速" if slow else "按住低速集中"
+	var hint = ("滑回此处再次选择" if slide_used else "上滑停留，滑回取消") if slow else "按住低速集中"
 	mid(title, center.x + 22, center.y - 3, 25, ink, true)
 	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
+	if slow and slide_box.has_area() and not slide_used:
+		trim(slide_box, GOLD)
+		bar(
+			slide_box.position.x,
+			slide_box.end.y - 6,
+			slide_box.size.x,
+			6,
+			slide_hold / slide_duration(),
+			GOLD
+		)
 
 
 func crystal(p, t, blink):
@@ -1530,7 +1696,7 @@ func practice_panel():
 
 func enemy_marker():
 	# Keep the label entirely below the playable rectangle even at minimum range.
-	var x = boss.p.x
+	var x = trial_pos.x if trial_active else boss.p.x
 	var y = AREA.end.y
 	var ink = Color("ff4969")
 	hud.draw_colored_polygon(
@@ -1552,7 +1718,7 @@ func enemy_marker():
 
 
 func enemy_shadow():
-	var p = Vector2(boss.p.x, AREA.end.y - 15)
+	var p = Vector2(trial_pos.x if trial_active else boss.p.x, AREA.end.y - 15)
 	var opacity = 0.18 if p.distance_to(player) < 65 else 0.60
 	var ink = Color(ROSE, opacity)
 	if phase == 4:

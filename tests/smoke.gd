@@ -330,6 +330,44 @@ func arrive_at_fork(g):
 	check(g.pending() == 6 and first == g.offers, "Lost queued choice or clear reward")
 
 
+func check_clock_and_slide():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	g.levels[2] = 1
+	g.inv = 0
+	for d in [25, 47, 80, 170]:
+		g.field.fan(g.player + Vector2(d, 0), 0, 1, 0, 0)
+	g.step(0.01, Vector2.ZERO, false)
+	check(
+		g.grazes == 1 and g.contrib[2] == 1 and g.field.bullets.size() == 3,
+		"Watch consumed graze lane"
+	)
+	check(g.timers[2] == 5 and g.erase(200, false) == 3, "Active clear lost inner ring")
+	g.kills = 17
+	g.draft()
+	var drag = InputEventScreenDrag.new()
+	drag.index = 5
+	touch(g, 5, g.TOUCH_SLOW.get_center())
+	drag.position = Vector2(934, 550)
+	g._input(drag)
+	g._physics_process(0.19)
+	check(g.focus and g.skill_cd > 0, "Slide skill missed")
+	drag.position = Vector2(1130, 645)
+	g._input(drag)
+	drag.position = Vector2(950, 370)
+	g._input(drag)
+	g._physics_process(0.1)
+	check(g.upgrades == 0, "Accidental slide pick")
+	g._physics_process(0.3)
+	g._physics_process(0.5)
+	check(g.focus and g.upgrades == 1, "Slide spent multiple picks")
+	touch(g, 5, drag.position, false)
+	check(not g.stick.concentrated() and not g.slide_used, "Slide stuck")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
 func check_trials():
 	var g = preload("res://main.gd").new()
 	for path in [g.Trial.SAFE, g.Trial.BOLD]:
@@ -372,7 +410,13 @@ func check_trials():
 		for frame in 730:
 			if not g.trial_active:
 				break
-			g.step(1.0 / 60, Vector2.from_angle(32 * 0.6) * sin(g.trial_time * 0.56), true)
+			if frame == 268:
+				g.activate()
+			g.step(
+				1.0 / 60,
+				Vector2.from_angle([44, 22][path] * 0.042) * sin(g.trial_time * 0.56),
+				true
+			)
 		check(g.trial_success and g.reward_available and g.trial_grazes >= 8, "Unreachable bonus")
 		first = g.offers.duplicate()
 		if path == g.Trial.SAFE:
@@ -1254,6 +1298,7 @@ func _initialize():
 	check_awakening(game)
 	check_homing(game)
 	check_queue(game)
+	check_clock_and_slide()
 	check_trials()
 	check_pacts(game)
 	game.field.free()
