@@ -58,6 +58,7 @@ var hud := Node2D.new()
 var canvas: Node2D
 var music_enabled := true
 var music: Soundtrack
+var sounds: Node
 const MENU_MUSIC = Rect2(75, 40, 208, 60)
 const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
@@ -69,11 +70,16 @@ func clear_controls():
 
 
 func start_run():
+	if sounds:
+		sounds.silence()
 	clear_controls()
 	super.start_run()
 
 
 func _ready():
+	sounds = preload("res://combat_audio.gd").new()
+	add_child(sounds)
+	audio_cue.connect(sounds.play)
 	music = Soundtrack.new()
 	add_child(music)
 	touch_ui = DisplayServer.is_touchscreen_available()
@@ -312,6 +318,9 @@ func _physics_process(dt):
 		return
 	if mode != Mode.PLAY:
 		return
+	if hit_stop > 0:
+		hit_stop = maxf(0, hit_stop - dt)
+		return
 	var axis = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	axis += Vector2(
 		int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
@@ -328,6 +337,10 @@ func _physics_process(dt):
 
 func _process(dt):
 	music.update(self, dt)
+	finish_left = maxf(0, finish_left - dt)
+	position = Vector2.ZERO
+	if shake_enabled and flash > 0.08 and mode == Mode.PLAY:
+		position = Vector2(sin(flash * 148), cos(flash * 112)) * flash * 13
 	clock += dt
 	field.visible = mode in [Mode.PLAY, Mode.CHOICE, Mode.PAUSE]
 	var hand = false
@@ -504,6 +517,16 @@ func _draw():
 		for fx in effects:
 			var a = fx.t / fx.d
 			if fx.a == fx.b:
+				if full_effects and fx.w <= 40:
+					for i in 6:
+						var dir = Vector2.from_angle(i * TAU / 6 + fx.a.x)
+						draw_line(
+							fx.a + dir * fx.w * (1 - a),
+							fx.a + dir * fx.w * (1.35 - a),
+							Color(fx.c, a),
+							2.5,
+							true
+						)
 				draw_arc(fx.a, fx.w * (1 - a * a), 0, TAU, 64, Color(fx.c, a), 4, true)
 			else:
 				draw_line(fx.a, fx.b, Color(fx.c, a * 0.65), fx.w * a, true)
@@ -649,6 +672,12 @@ func render_hud():
 				pause_offers()
 				music_button(PAUSE_MUSIC)
 				nav("继续战斗")
+
+	if finish_left > 0 and mode in [Mode.DECLARE, Mode.FORK, Mode.RESULT]:
+		var alpha = minf(1, finish_left * 3)
+		var y = 656 + 12 * alpha
+		hud.draw_rect(Rect2(492, y - 34, 296, 49), Color(DARK, alpha))
+		mid(finish_text, 640, y, 25, Color(GOLD, alpha), true)
 
 
 func pause_offers():

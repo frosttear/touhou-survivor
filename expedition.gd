@@ -70,6 +70,14 @@ func clear_arena():
 
 
 func next_phase():
+	if boss and phase in SPELL_LIMITS:
+		var captured = perfect and phase != 4
+		finish_text = "撑过时限" if phase in survived_spells else ("完美收取" if captured else "符卡击破")
+		finish_left = 1.25
+		if not phase in survived_spells:
+			cue("clear")
+		if captured:
+			cue("capture")
 	if phase < 2:
 		super.next_phase()
 		return
@@ -151,6 +159,7 @@ func activate():
 			pact_uses += 1
 		return
 	skill_cd = 8
+	cue("shield")
 	if hero == 0:
 		barrier_left = BARRIER_TIME
 	inv = maxf(inv, BARRIER_TIME if hero == 0 else 0.85)
@@ -203,7 +212,7 @@ func trial_step(dt, direction, slow):
 			b.alive = false
 			if inv <= 0:
 				inv = 1.55
-				flash = 0.32
+				impact()
 				trial_hits += 1
 				if trial_hits > (1 if trial == Trial.SAFE else 0):
 					finish_trial()
@@ -211,6 +220,7 @@ func trial_step(dt, direction, slow):
 		elif d < 36 and not b.grazed and inv <= 0:
 			b.grazed = true
 			trial_grazes += 1
+			cue("graze", 1.0 + 0.08 * (trial_grazes % 6))
 			sp = minf(100, sp + 4)
 			magic.near_miss(player, b.pos)
 	if trial_time >= TRIAL_SECONDS:

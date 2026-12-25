@@ -843,8 +843,38 @@ func check_patterns():
 	g.free()
 
 
+func check_feedback():
+	var g = preload("res://main.gd").new()
+	root.add_child(g)
+	g.start_run()
+	g.cue("shot")
+	g.cue("shot")
+	check(g.sounds.voices.filter(func(v): return v.playing).size() == 1, "Shot audio flood")
+	for key in g.sounds.BANK:
+		g.cue(key)
+	check(
+		(
+			g.sounds.voices.size() == 8
+			and g.sounds.voices.any(func(v): return v.stream == g.sounds.BANK.capture[0])
+		),
+		"Audio priority"
+	)
+	g.inv = 0
+	g.hurt()
+	for i in 3:
+		g._physics_process(1.0 / 60)
+	check(g.time == 0 and g.hp == 4 and g.flash > 0, "Missing brief hit stop")
+	g.start_run()
+	g.next_phase()
+	g.next_phase()
+	check(g.finish_left > 0 and g.sounds.cooldown.has("capture"), "Missing capture feedback")
+	g.sounds.silence()
+	g.free()
+
+
 func _initialize():
 	await process_frame
+	check_feedback()
 	check_score()
 	check_patterns()
 	check_magic()

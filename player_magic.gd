@@ -29,6 +29,7 @@ func fire(g, ultimate):
 		return false
 	var direction = g.player.direction_to(target.p) if target else Vector2.UP
 	# Lock the heading once. Moving the ship moves the entire hit area.
+	g.cue("cannon", 1.0 if ultimate else 1.5)
 	beams.append(
 		{
 			axis = Vector2.UP if direction.is_zero_approx() else direction,
@@ -45,6 +46,7 @@ func fire(g, ultimate):
 
 func start_spell(g):
 	if g.hero == 0:
+		g.cue("shield", 1.25)
 		seal = {age = 0.0, targets = [], origin = g.player, hits = []}
 	else:
 		fire(g, true)
@@ -94,6 +96,7 @@ func advance_seal(g, dt):
 		seal.origin = g.player
 		seal.targets = g.enemies.filter(func(e): return e.hp > 0).slice(0, ORBS)
 	if before < SEAL_HIT and seal.age >= SEAL_HIT:
+		g.cue("seal")
 		# Each enemy is sealed once, even when all eight orbs converge on one boss.
 		var destinations = []
 		for i in ORBS:

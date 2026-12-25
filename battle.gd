@@ -1,5 +1,24 @@
 extends Node2D
 
+signal audio_cue(key, pitch)
+var hit_stop := 0.0
+var finish_text := ""
+var finish_left := 0.0
+var shake_enabled := true
+var full_effects := true
+
+
+func cue(key, pitch = 1.0):
+	audio_cue.emit(key, pitch)
+
+
+func impact():
+	hit_stop = 0.05
+	flash = 0.32
+	cue("hurt")
+	effect(player, player, Color("ff637d"), 100, 0.29)
+
+
 const Patterns = preload("res://spell_patterns.gd")
 const Field = preload("res://addons/danmaku/field.gd")
 const SEEK_RANGE := 290.0
@@ -127,6 +146,8 @@ var flash := 0.0
 
 
 func start_run():
+	hit_stop = 0
+	finish_left = 0
 	mode = Mode.PLAY
 	choice_origin = Mode.PLAY
 	magic.clear()
@@ -202,6 +223,7 @@ func rate(amount, why):
 	style = minf(style + amount, 118)
 	rank_delta = int(style - before)
 	if grade() > prev:
+		cue("rank", 0.88 + 0.05 * grade())
 		rank_flash = 1.35
 		rank_trigger = why
 	peak = maxi(grade(), peak)
@@ -260,6 +282,8 @@ func nearest(pos):
 func damage(e, amount, source = -1):
 	if e.hp <= 0:
 		return
+	if e.get("blink", 0.0) <= 0:
+		cue("hit", 1.07 if e.get("big", false) else 1.0)
 	e.blink = 0.07
 	if practice:
 		return
@@ -267,6 +291,7 @@ func damage(e, amount, source = -1):
 		contrib[source] += mini(e.hp, amount)
 	e.hp -= amount
 	if e.hp <= 0 and not e.big:
+		cue("breaks", 0.95 + (kills % 4) * 0.04)
 		kills += 1
 		sp = minf(100, sp + 1.2)
 		effect(e.p, e.p, Color("ffd689"), 28)
@@ -307,6 +332,7 @@ func activate():
 	if skill_cd > 0:
 		return
 	if hero == 0:
+		cue("shield")
 		barrier_left = BARRIER_TIME
 		inv = maxf(inv, BARRIER_TIME)
 		erase(135)
@@ -339,7 +365,7 @@ func hurt():
 		practice_hits += 1
 	else:
 		hp -= 1
-	flash = 0.32
+	impact()
 	stack = 0
 	rank_delta = -mini(int(style), 20)
 	style = maxf(0, style - 20)
@@ -365,6 +391,7 @@ func counter_threshold():
 
 
 func graze():
+	cue("graze", 1.0 + 0.09 * mini(6, magic.graze_count + stack))
 	grazes += 1
 	sp = minf(100, sp + 4)
 	if graze_cd > 0:
@@ -372,6 +399,7 @@ func graze():
 	graze_cd = 0.1
 	stack += 1
 	if stack >= counter_threshold():
+		cue("slash")
 		counters += 1
 		counter_flash = 0.8
 		stack = 0
@@ -491,6 +519,8 @@ func begin_intro():
 			[2, "小心！它连我的冰弹都能折回来！"] if levels[5] else [3, "……冻在湖里……月亮……再来一轮……"],
 			[hero, ["这次连冰带弹一起封住！", "这次轮到我的魔炮了！"][hero]]
 		]
+	if lines.is_empty():
+		cue("declare")
 	mode = Mode.DECLARE if lines.is_empty() else Mode.DIALOGUE
 	if not departing.is_empty():
 		mode = Mode.RETREAT
@@ -501,6 +531,7 @@ func advance_dialogue(skip = false):
 		line_index += 1
 		if skip or line_index >= lines.size():
 			mode = Mode.DECLARE
+			cue("declare")
 			intro_elapsed = 0
 
 
@@ -598,6 +629,7 @@ func steer(s, dt):
 # Match the total damage budget of one volley. Only the central or focused
 # talismans can lock. The two side shots never curve back into the target.
 func volley(target):
+	cue("shot", 1.15 if hero == 0 else 0.90)
 	if not focus:
 		shoot(player, target, hero)
 		for side in [-1, 1]:
