@@ -1,6 +1,12 @@
 extends "res://expedition.gd"
 
 const Incidents = preload("res://incidents.gd")
+enum Proof { ECHO, FAKE, SOURCE }
+const PROOFS = ["残响之证", "伪物之证", "异源之证"]
+var investigating = false
+var inspecting = false
+var evidence = []
+var in_ex = false
 var itinerary = []
 var card = 0
 var card_count = 0
@@ -14,6 +20,11 @@ var page_guard = 0.0
 func start_run():
 	super.start_run()
 	itinerary = []
+	enhanced = false
+	investigating = false
+	inspecting = false
+	in_ex = false
+	evidence = []
 	act = -1
 	stage_origin = 0.0
 	page_guard = 0.0
@@ -24,12 +35,15 @@ func plan():
 	itinerary = range(Incidents.NAMES.size())
 	itinerary.shuffle()
 	itinerary.resize(3)
+	investigating = book.cleared_route()
 	act = 0
 	limits = []
 	preview()
 
 
 func preview():
+	enhanced = false
+	inspecting = false
 	incident = itinerary[act]
 	pact_choices = [Pact.MIST, Pact.NIGHT, Pact.SNOW]
 	pact_choices.shuffle()
@@ -177,7 +191,9 @@ func complete_phase():
 	limits = limits.filter(func(n): return n <= kills)
 	limits.append(kills)
 	draft()
-	mode = Mode.GIFT
+	if act == 2:
+		book.unlock_investigation()
+	mode = Mode.FORK if investigating else Mode.GIFT
 	page_guard = 0.4
 
 
@@ -187,10 +203,17 @@ func pick_gift(index):
 		return
 	if mode != Mode.GIFT:
 		return
-	super.pick_gift(index)
+	if inspecting and can_inspect():
+		evidence.append(Proof.FAKE)
+		gift_id = offers[index]
+		mode = Mode.PLAY
+		pick(index)
+		reward_available = false
+		inspecting = false
+	else:
+		super.pick_gift(index)
 	if act == 2:
-		won = true
-		mode = Mode.RESULT
+		end_investigation()
 	else:
 		act += 1
 		preview()
@@ -198,3 +221,60 @@ func pick_gift(index):
 
 func route_name():
 	return "第%d幕  ·  %s异变" % [act + 1, Incidents.NAMES[incident]]
+
+
+func can_inspect():
+	return mode == Mode.GIFT and investigating and Proof.FAKE not in evidence
+
+
+func evidence_text():
+	if not investigating:
+		return "三幕通关  ·  下局开放调查取证" if won else "首次通过三幕后，下局开放调查取证"
+	var labels = []
+	for i in PROOFS.size():
+		labels.append(PROOFS[i] + (" 已得" if i in evidence else " 待查"))
+	return "    /    ".join(labels)
+
+
+func damage(e, amount, source = -1):
+	var was_alive = e.hp > 0
+	super.damage(e, amount, source)
+	if (
+		investigating
+		and enhanced
+		and was_alive
+		and e.hp <= 0
+		and e.get("warden", false)
+		and Proof.SOURCE not in evidence
+	):
+		evidence.append(Proof.SOURCE)
+		announce("击破强化精英  ·  获得异源之证")
+		cue("capture")
+
+
+func finish_trial():
+	var qualifying = trial_active and investigating
+	super.finish_trial()
+	if qualifying and trial_success and Proof.ECHO not in evidence:
+		evidence.append(Proof.ECHO)
+		cue("capture")
+
+
+func end_investigation():
+	if investigating and evidence.size() == 3:
+		mode = Mode.GATE
+		page_guard = 0.65
+	else:
+		ordinary_end()
+
+
+func ordinary_end():
+	won = true
+	mode = Mode.RESULT
+
+
+func enter_ex():
+	if mode != Mode.GATE or not investigating or evidence.size() != 3:
+		return
+	in_ex = true
+	ordinary_end()

@@ -50,11 +50,13 @@ const HERO = ["博丽灵梦", "雾雨魔理沙"]
 const SKILL = ["博丽结界", "星光炮"]
 const SPELL = ["梦想封印", "极限火花"]
 const LIMITS = [5, 17, 40, 80, 125]
+var enhanced := false
 var act := -1
 var incident := 0
 var stage_origin := 0.0
 enum Mode {
 	ROUTE,
+	GATE,
 	MENU,
 	PLAY,
 	CHOICE,

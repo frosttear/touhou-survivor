@@ -306,6 +306,8 @@ func complete_phase():
 
 func finish_trial():
 	super.finish_trial()
+	if act >= 0 and mode == Mode.GIFT:
+		fork_guard = 0.4
 	reset_meters()
 
 
@@ -1293,6 +1295,8 @@ func render_hud():
 				pause_offers()
 				if not trial_active:
 					treasure_list()
+				if investigating:
+					mid(evidence_text(), 640, 542, 17, GOLD)
 				music_button(PAUSE_MUSIC)
 				nav("继续战斗")
 
@@ -1627,7 +1631,11 @@ func stage_status():
 		var warning_y = 103 if player.y > 137 else 623
 		hud.draw_rect(Rect2(283, warning_y - 30, 418, 42), DARK)
 		mid(
-			"精英接近  ·  击破恢复两点生命" if act >= 0 else "精英接近  ·  击破获珍宝，恢复两点生命",
+			(
+				"强化精英  ·  击破可得异源之证"
+				if enhanced
+				else "精英接近  ·  击破恢复两点生命" if act >= 0 else "精英接近  ·  击破获珍宝，恢复两点生命"
+			),
 			492,
 			warning_y,
 			21,
@@ -1771,7 +1779,9 @@ func result_screen():
 		row += 1
 	if not row:
 		mid("还有待选援助，下次按 Q 查看" if pending() else "击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
-	if lake_clear:
+	if act >= 0:
+		mid(evidence_text(), 640, 206, 16, SKY)
+	elif lake_clear:
 		mid(
 			(
 				trial_summary()
@@ -2524,12 +2534,27 @@ func intermission_screen():
 		return
 	var heading = "琪露诺的耐久符卡"
 	var sub = "雾之湖已通关  ·  援助已保留，试炼失败只失去额外奖励"
-	if 2 in survived_spells:
+	if act >= 0:
+		heading = "残响调查  ·  耐久符卡"
+		sub = (
+			route_name()
+			+ ("    /    已取得残响之证" if Proof.ECHO in evidence else "    /    通过任一挑战获得残响之证")
+		)
+	elif 2 in survived_spells:
 		sub = "撑过交错霜华  ·  雾之湖已通关，援助已保留"
 	var foot = TRIAL_RULE
 	if mode == Mode.GIFT:
 		heading = "选择援助与辉夜出借的珍宝"
 		sub = route_name() + "    ·    调查完成" if act >= 0 else trial_summary()
+		if can_inspect():
+			button(
+				RouteUI.FAKE,
+				("保留珍宝" if inspecting else "调查赝品") + ("" if touch_ui else " [ X ]"),
+				inspecting
+			)
+			heading = "放弃珍宝，换取伪物之证" if inspecting else "选择援助与珍宝"
+		if investigating:
+			sub = evidence_text()
 		if trial != Trial.SKIP:
 			sub += "    受击 %d 次    擦弹 %d 次" % [trial_hits, trial_grazes]
 		foot = "点击卡面或按 1 / 2 / 3 招募一位援助"
@@ -2578,6 +2603,9 @@ func intermission_screen():
 				true
 			)
 			mid(Treasures.HELP[item], x, 525, 15)
+			if inspecting:
+				hud.draw_rect(Rect2(x - 154, 471, 308, 68), DARK)
+				mid("放弃珍宝  ·  获得伪物之证", x, 513, 20, GOLD)
 			if reward_available and trial == Trial.SAFE:
 				button(reroll_box(i), "重抽此卡", false)
 		else:

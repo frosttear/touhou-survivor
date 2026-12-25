@@ -74,6 +74,10 @@ func lake_wave(g):
 		5:
 			if wave == 0:
 				place(g, ELITE, Vector2(492, 168), 1)
+				if g.act >= 0 and g.enhanced:
+					var guard = g.enemies.back()
+					guard.warden = true
+					guard.hp = 840
 			for j in [-2, -1, 1, 2]:
 				place(
 					g, FAN if j == side else SCOUT, Vector2(492 + 153 * j, 310 - abs(j) * 57), side
@@ -154,6 +158,8 @@ func lake_move(g, e):
 					e.p, Vector2.from_angle(i * TAU / 16) * 118, g.Field.LILAC, e.side * 0.38
 				)
 		ELITE:
+			if e.get("warden", false):
+				g.field.fan(e.p, e.p.angle_to_point(g.player), 7, 0.22, 161, true)
 			# Six scalloped petals alternate with a half-petal phase shift.
 			for i in 48:
 				var a = i * TAU / 48
@@ -262,7 +268,14 @@ func warning(g, e, p):
 	var c = COLORS[e.role]
 	if e.role == ELITE:
 		g.sigil(p, 39, c)
-		g.bar(p.x - 35, p.y - 49, 70, 5, e.hp / float(HP[ELITE]), c)
+		g.bar(
+			p.x - 35,
+			p.y - 49,
+			70,
+			5,
+			e.hp / (840.0 if e.get("warden", false) else float(HP[ELITE])),
+			c
+		)
 	if e.aim == Vector2.ZERO or e.dash > 0 or e.role == SCOUT:
 		return
 	if e.role in [DASH, SNIPER]:

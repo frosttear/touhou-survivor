@@ -58,6 +58,16 @@ func discover(id):
 	flush()
 
 
+func cleared_route():
+	return file.get_value("progress", "three_acts", false)
+
+
+func unlock_investigation():
+	if not cleared_route():
+		file.set_value("progress", "three_acts", true)
+		flush()
+
+
 func reached_hall():
 	# Older saves only recorded the encounter with the ice core.
 	return seen(4) or file.get_value("progress", "hall", false)

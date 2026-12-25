@@ -1,5 +1,9 @@
 extends RefCounted
 
+const WARDEN = Rect2(927, 30, 308, 66)
+const FAKE = Rect2(961, 40, 262, 63)
+const ACCEPT = Rect2(655, 524, 310, 70)
+const DECLINE = Rect2(315, 524, 310, 70)
 const CLASSIC = Rect2(646, 544, 208, 64)
 const BACK = Rect2(29, 24, 155, 56)
 
@@ -9,10 +13,16 @@ static func path(i):
 
 
 static func active(g):
-	return g.mode == g.Mode.ROUTE
+	return g.mode in [g.Mode.ROUTE, g.Mode.GATE]
 
 
 static func hover(g):
+	if g.can_inspect() and FAKE.has_point(g.mouse):
+		return true
+	if g.mode == g.Mode.GATE:
+		return ACCEPT.has_point(g.mouse) or DECLINE.has_point(g.mouse)
+	if g.mode == g.Mode.ROUTE and g.investigating and WARDEN.has_point(g.mouse):
+		return true
 	if g.mode == g.Mode.MENU:
 		return CLASSIC.has_point(g.mouse)
 	if not active(g):
@@ -24,12 +34,25 @@ static func hover(g):
 
 
 static func tap(g, pos):
+	if g.can_inspect() and FAKE.has_point(pos):
+		if not g.block_fork_press():
+			g.inspecting = not g.inspecting
+		return true
 	if g.mode == g.Mode.MENU and CLASSIC.has_point(pos):
 		g.start_run()
 		return true
 	if not active(g):
 		return false
 	if g.page_guard > 0:
+		return true
+	if g.mode == g.Mode.GATE:
+		if ACCEPT.has_point(pos):
+			g.enter_ex()
+		elif DECLINE.has_point(pos):
+			g.ordinary_end()
+		return true
+	if g.investigating and WARDEN.has_point(pos) and g.Proof.SOURCE not in g.evidence:
+		g.enhanced = not g.enhanced
 		return true
 	if g.act == 0 and BACK.has_point(pos):
 		g.mode = g.Mode.MENU
@@ -43,6 +66,15 @@ static func tap(g, pos):
 
 
 static func key(g, k):
+	if g.mode == g.Mode.GATE:
+		if k in [KEY_1, KEY_2]:
+			return tap(g, (ACCEPT if k == KEY_2 else DECLINE).get_center())
+		return true
+	if k == KEY_X:
+		if g.mode == g.Mode.ROUTE:
+			return tap(g, WARDEN.get_center())
+		if g.can_inspect():
+			return tap(g, FAKE.get_center())
 	if g.mode == g.Mode.MENU and k == KEY_C:
 		g.start_run()
 		return true
@@ -59,6 +91,34 @@ static func key(g, k):
 
 static func draw(g):
 	g.hud.draw_rect(g.FULL, Color("061025d9"))
+	if g.mode == g.Mode.GATE:
+		g.mid("无名异变", 640, 159, 50, g.GOLD, true)
+		g.mid("三处传闻，竟是同一个声音。", 640, 227, 24)
+		for i in 3:
+			var x = 342 + i * 298
+			g.diamond(x, 326, 31, g.Incidents.INK[g.itinerary[i]])
+			g.mid(g.PROOFS[i], x, 404, 26, g.WHITE, true)
+		g.mid("继续追查将进入 EX，现有构筑带入最终战", 640, 477, 20, g.SKY)
+		g.button(DECLINE, "普通结局" if g.touch_ui else "[ 1 ] 普通结局", false)
+		g.button(ACCEPT, "进入 EX" if g.touch_ui else "[ 2 ] 进入 EX")
+		return
+	if g.investigating:
+		if g.Proof.SOURCE not in g.evidence:
+			g.button(
+				WARDEN,
+				("强化精英  ·  已选" if g.enhanced else "挑战强化精英") + ("" if g.touch_ui else " [ X ]"),
+				g.enhanced
+			)
+		g.mid(g.evidence_text(), 640, 680, 19, g.GOLD)
+		g.mid(
+			"击破强化精英可得异源之证" if g.Proof.SOURCE not in g.evidence else "集齐三证，通关后可选 EX",
+			172,
+			93,
+			16,
+			g.SKY
+		)
+	else:
+		g.mid("首次通过三幕后，下一局开放调查取证", 640, 680, 18, g.MUTED)
 	g.mid("异 变 调 查", 640, 64, 38, g.GOLD, true)
 	if g.act == 0:
 		g.button(BACK, "返回选角", false)
@@ -117,4 +177,3 @@ static func draw(g):
 		)
 		g.mid(g.PACT_GAIN[pact], x, 569, 18, g.SKY)
 		g.mid(g.PACT_COST[pact], x, 602, 17, g.MUTED)
-	g.mid("轻触契约出发" if g.touch_ui else "按 1 / 2 / 3 出发    ·    方向键选择，回车确认", 640, 677, 18)
