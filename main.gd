@@ -68,8 +68,8 @@ const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
 
-func clear_controls():
-	stick.clear()
+func clear_controls(keep_thumb := false):
+	stick.clear(keep_thumb)
 	focus = false
 
 
@@ -132,22 +132,21 @@ func read_offers():
 	if not can_read_offers():
 		return
 	choice_origin = mode
-	clear_controls()
+	clear_controls(true)
 	card_select = 0
 	mode = Mode.CHOICE
 
 
 func _notification(what):
-	if (
-		what == NOTIFICATION_APPLICATION_FOCUS_OUT
-		and mode in [Mode.PLAY, Mode.DECLARE, Mode.FINALE]
-	):
-		pause_game()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		clear_controls()
+		if mode in [Mode.PLAY, Mode.DECLARE, Mode.FINALE]:
+			pause_game()
 
 
 func pause_game():
 	resume_mode = mode
-	clear_controls()
+	clear_controls(true)
 	mode = Mode.PAUSE
 
 
@@ -258,7 +257,7 @@ func _input(event):
 			tap(event.position, event.index)
 		return
 	if event is InputEventScreenDrag:
-		stick.drag(event.index, event.position)
+		stick.drag(event.index, event.position, mode == Mode.PLAY)
 		return
 	if event is InputEventMouseMotion:
 		mouse = event.position
@@ -741,7 +740,7 @@ func render_hud():
 				mid("暂时休息", 640, 193, 52, GOLD, true)
 				mid(
 					(
-						"左手拖动，右手按住低速，松开高速"
+						"战场任意处拖动，右手按住低速，松开高速"
 						if touch_ui
 						else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
 					),
@@ -791,8 +790,8 @@ func guide_screen():
 		"暂停或继续"
 	]
 	if touch_ui:
-		keys = ["左侧拖动", "右下低速键", "技能", "符卡", "援助", "右上角"]
-		desc[0] = "横屏操作，轻推微调，推远加速，松手停下"
+		keys = ["战场内拖动", "右下低速键", "技能", "符卡", "援助", "右上角"]
+		desc[0] = "按下处就是摇杆中心，轻推微调，松手停下"
 		desc[1] = "按住低速集中，松开恢复高速散射"
 		desc[4] = "点卡快选，点待选栏暂停查看或暂存"
 	for i in keys.size():
@@ -873,8 +872,9 @@ func status():
 	hud.draw_circle(player, 6, WHITE)
 	hud.draw_circle(player, 4, Color("ff0949"))
 	trim(AREA, Color("b9d9fe9a"))
-	hud.draw_rect(Rect2(980, 0, 300, 720), DARK)
-	line(981, 0, 981, 720, GOLD)
+	var sidebar_x = stick.AREA.end.x
+	hud.draw_rect(Rect2(sidebar_x, 0, FULL.size.x - sidebar_x, FULL.size.y), DARK)
+	line(sidebar_x + 1, 0, sidebar_x + 1, FULL.size.y, GOLD)
 	if touch_ui:
 		touch_panel()
 	else:
@@ -1229,7 +1229,7 @@ func touch_panel():
 				label(level_name(i), 1208, y + 27, 18, MUTED)
 				row += 1
 		if row == 0:
-			mid("左侧拖动移动", 1131, 339, 23, WHITE, true)
+			mid("战场任意处拖动", 1131, 339, 23, WHITE, true)
 			mid("轻推微调，推远加速", 1131, 380, 20, SKY)
 			mid("右下按住低速，松开高速", 1131, 419, 19, MUTED)
 	else:

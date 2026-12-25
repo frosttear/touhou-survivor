@@ -2,7 +2,7 @@ extends RefCounted
 
 # Godot viewport coordinates. Track the owning finger even if another finger
 # taps an action or slides over the stick.
-const AREA := Rect2(0, 0, 640, 720)
+const AREA := Rect2(0, 0, 980, 720)
 const HOME := Vector2(163, 552)
 const RADIUS := 100.0
 const DEAD := 10.0
@@ -12,6 +12,7 @@ var finger := -1
 var center := HOME
 var offset := Vector2.ZERO
 var slow_finger := -1
+var suspended_finger := -1
 
 
 func press_slow(index: int):
@@ -26,13 +27,23 @@ func concentrated() -> bool:
 func begin(index: int, point: Vector2) -> bool:
 	if finger != -1 or index == slow_finger or not AREA.has_point(point):
 		return false
+	suspended_finger = -1
 	finger = index
 	center = point
 	offset = Vector2.ZERO
 	return true
 
 
-func drag(index: int, point: Vector2):
+func drag(index: int, point: Vector2, playing := true):
+	if index == suspended_finger and suspended_finger != -1:
+		# Ignore movement made in menus. Resume from the last known thumb position.
+		if not playing or not AREA.has_point(point):
+			center = point
+			return
+		if not AREA.has_point(center):
+			center = point
+		finger = index
+		suspended_finger = -1
 	if index != finger:
 		return
 	offset = (point - center).limit_length(RADIUS)
@@ -43,16 +54,23 @@ func drag(index: int, point: Vector2):
 func release(index: int):
 	if index == slow_finger:
 		slow_finger = -1
-	if index == finger:
+	if index == finger or index == suspended_finger:
+		suspended_finger = -1
 		finger = -1
 		center = HOME
 		offset = Vector2.ZERO
 
 
-func clear():
+func clear(keep_thumb := false):
 	slow_finger = -1
+	if keep_thumb:
+		if finger != -1:
+			suspended_finger = finger
+			center += offset
+	else:
+		suspended_finger = -1
+		center = HOME
 	finger = -1
-	center = HOME
 	offset = Vector2.ZERO
 
 

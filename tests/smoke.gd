@@ -185,6 +185,79 @@ func check_touch():
 	g.free()
 
 
+func check_stick_resume():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	for point in [Vector2.ZERO, Vector2(640, 360), Vector2(979, 1), Vector2(979, 719)]:
+		touch(g, 2, point)
+		check(
+			g.stick.finger == 2 and g.stick.center == point and g.stick.axis() == Vector2.ZERO,
+			"Battlefield touch missed"
+		)
+		touch(g, 2, point, false)
+	for point in [Vector2(980, 400), Vector2(1160, 110)]:
+		touch(g, 2, point)
+		check(g.stick.finger == -1, "Sidebar stole movement")
+		touch(g, 2, point, false)
+	var drag = InputEventScreenDrag.new()
+	drag.index = 2
+	touch(g, 2, Vector2(720, 640))
+	drag.position = Vector2(920, 640)
+	g._input(drag)
+	g._physics_process(0.05)
+	var before = g.player
+	g.kills = 5
+	g.draft()
+	touch(g, 3, g.TOUCH_PAUSE.get_center())
+	touch(g, 3, g.PAUSE_OFFERS.get_center())
+	drag.position = Vector2(805, 235)
+	g._input(drag)
+	touch(g, 3, g.choice_box(1).get_center())
+	check(g.mode == g.Mode.PAUSE and g.stick.finger == -1, "Menu drag resumed movement")
+	touch(g, 3, g.AGAIN.get_center())
+	g._physics_process(0.05)
+	check(g.mode == g.Mode.PLAY and g.player == before, "Resumed with stale direction")
+	drag.index = 3
+	drag.position = Vector2(900, 320)
+	g._input(drag)
+	check(g.stick.finger == -1, "Resume button became stick")
+	drag.index = 2
+	drag.position = Vector2(805, 335)
+	g._input(drag)
+	g._physics_process(0.05)
+	check(
+		g.stick.finger == 2 and g.player.is_equal_approx(before + Vector2.DOWN * 14),
+		"Held thumb failed to resume from pause"
+	)
+	g.kills = 17
+	g.draft()
+	touch(g, 3, g.TOUCH_DETAIL.get_center())
+	touch(g, 3, g.TOUCH_BACK.get_center())
+	drag.position = Vector2(705, 335)
+	g._input(drag)
+	check(g.stick.axis() == Vector2.LEFT, "Held thumb lost after choice")
+	g.pause_game()
+	touch(g, 2, drag.position, false)
+	touch(g, 3, g.AGAIN.get_center())
+	drag.position = Vector2(805, 335)
+	g._input(drag)
+	check(g.stick.finger == -1, "Released finger reclaimed stick")
+	touch(g, 1, Vector2(910, 420))
+	check(
+		g.stick.finger == 1 and g.stick.center == Vector2(910, 420),
+		"Fresh touch missed after pause"
+	)
+	g.pause_game()
+	g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	touch(g, 3, g.AGAIN.get_center())
+	drag.index = 1
+	g._input(drag)
+	check(g.stick.finger == -1, "Stale drag activated after focus loss")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
 func check_modes():
 	var pad = preload("res://touch_stick.gd").new()
 	pad.begin(2, Vector2(160, 500))
@@ -1158,6 +1231,7 @@ func _initialize():
 	check_practice()
 	check_modes()
 	check_touch()
+	check_stick_resume()
 	var game = Game.new()
 	check_tuning(game)
 	check_stage(game)
