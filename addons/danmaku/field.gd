@@ -13,6 +13,7 @@ class Bullet:
 	var velocity: Vector2
 	var pink: bool
 	var grazed := false
+	var close_pass := false
 	var alive := true
 	var ink := Color.TRANSPARENT
 	var origin: Vector2

@@ -1,0 +1,263 @@
+extends RefCounted
+
+const SETTINGS = Rect2(295, 40, 208, 60)
+const ARCHIVE = Rect2(295, 114, 208, 60)
+const TRAIN = Rect2(322, 614, 230, 72)
+const RETURN = Rect2(488, 601, 304, 65)
+var row := 0
+
+
+func menu(g):
+	g.button(SETTINGS, "设置" if g.touch_ui else "设置   [ O ]", false)
+	g.button(ARCHIVE, "战绩图鉴" if g.touch_ui else "战绩图鉴  [ J ]", false)
+	g.button(TRAIN, "符卡练习" if g.touch_ui else "符卡练习  [ L ]", false)
+	if g.book.failed:
+		g.label("无法保存，本次记录仅在当前页面有效", 76, 252, 18, g.ROSE)
+
+
+func option(i, side):
+	return Rect2(617 + side * 270, 186 + i * 89, 86, 66)
+
+
+func training(i):
+	return Rect2(147 + i * 338, 200, 310, 321)
+
+
+func select(g, i):
+	var id = g.book.pages[i]
+	if not g.book.seen(id):
+		return
+	g.book.selected = i
+	g.practice_spell(id)
+	g.book.attempt(g)
+
+
+func change(g, i, side):
+	var delta = 0.2 if side else -0.2
+	match i:
+		0:
+			g.music.volume = clampf(snappedf(g.music.volume + delta, 0.2), 0, 1)
+			g.music_enabled = g.music.volume > 0
+		1:
+			g.sounds.volume = clampf(snappedf(g.sounds.volume + delta, 0.2), 0, 1)
+			g.sounds.silence()
+			g.cue("graze")
+		2:
+			g.shake_enabled = not g.shake_enabled
+		3:
+			g.full_effects = not g.full_effects
+	g.book.settings(g)
+
+
+func tap(g, pos):
+	if g.mode == g.Mode.MENU:
+		if SETTINGS.has_point(pos):
+			g.mode = g.Mode.OPTIONS
+		elif ARCHIVE.has_point(pos):
+			g.mode = g.Mode.ARCHIVE
+		elif TRAIN.has_point(pos):
+			g.mode = g.Mode.TRAINING
+		else:
+			return false
+	elif g.mode in [g.Mode.OPTIONS, g.Mode.ARCHIVE, g.Mode.TRAINING]:
+		if RETURN.has_point(pos):
+			g.mode = g.Mode.MENU
+		elif g.mode == g.Mode.OPTIONS:
+			for i in 4:
+				for side in 2:
+					if option(i, side).has_point(pos):
+						row = i
+						change(g, i, side)
+		elif g.mode == g.Mode.TRAINING:
+			for i in 3:
+				if training(i).has_point(pos):
+					select(g, i)
+	else:
+		return false
+	return true
+
+
+func key(g, k):
+	if g.mode == g.Mode.MENU:
+		if k == KEY_O:
+			g.mode = g.Mode.OPTIONS
+		elif k == KEY_J:
+			g.mode = g.Mode.ARCHIVE
+		elif k == KEY_L:
+			g.mode = g.Mode.TRAINING
+		else:
+			return false
+	elif g.mode in [g.Mode.OPTIONS, g.Mode.ARCHIVE, g.Mode.TRAINING]:
+		if k == KEY_ESCAPE:
+			g.mode = g.Mode.MENU
+		elif g.mode == g.Mode.TRAINING and k in [KEY_1, KEY_2, KEY_3]:
+			select(g, k - KEY_1)
+		elif g.mode == g.Mode.OPTIONS:
+			if k == KEY_UP:
+				row = (row + 3) % 4
+			if k == KEY_DOWN:
+				row = (row + 1) % 4
+			if k in [KEY_LEFT, KEY_RIGHT]:
+				change(g, row, k == KEY_RIGHT)
+	else:
+		return false
+	return true
+
+
+func hover(g):
+	if g.mode == g.Mode.MENU:
+		return SETTINGS.has_point(g.mouse) or TRAIN.has_point(g.mouse) or ARCHIVE.has_point(g.mouse)
+	if g.mode == g.Mode.OPTIONS:
+		for i in 4:
+			for side in 2:
+				if option(i, side).has_point(g.mouse):
+					return true
+	if g.mode == g.Mode.TRAINING:
+		for i in 3:
+			if training(i).has_point(g.mouse) and g.book.seen(g.book.pages[i]):
+				return true
+	return g.mode in [g.Mode.OPTIONS, g.Mode.ARCHIVE, g.Mode.TRAINING] and RETURN.has_point(g.mouse)
+
+
+func draw(g):
+	g.hud.draw_rect(g.FULL, Color("060f27db"))
+	var context = g.HERO[g.hero] + ("   /   困难" if g.hard else "   /   普通")
+	match g.mode:
+		g.Mode.OPTIONS:
+			g.mid("声音与画面", 640, 112, 40, g.GOLD, true)
+			var choices = [
+				"%d%%" % roundi(g.music.volume * 100) if g.music_enabled else "静音",
+				"%d%%" % roundi(g.sounds.volume * 100),
+				"开" if g.shake_enabled else "关",
+				"完整" if g.full_effects else "精简"
+			]
+			for i in 4:
+				var y = option(i, 0).get_center().y + 8
+				g.label(
+					["背景音乐", "战斗音效", "受击震动", "战斗特效"][i], 333, y, 25, g.GOLD if row == i else g.WHITE
+				)
+				for j in 2:
+					g.button(option(i, j), ">" if j else "<", false)
+				g.mid(choices[i], 795, y, 24, g.WHITE)
+			g.mid("按左右键调整，上下键选项" if not g.touch_ui else "点击两侧箭头调整", 640, 563, 19, g.MUTED)
+		g.Mode.TRAINING:
+			g.mid("符卡练习", 640, 95, 40, g.GOLD, true)
+			g.mid(context + "   /   一次受击结束，满灵力起步，无援助", 640, 151, 21)
+			for i in 3:
+				var p = g.book.pages[i]
+				var r = training(i)
+				var x = r.get_center().x
+				var seen = g.book.seen(p)
+				g.hud.draw_rect(r, g.DARK)
+				g.trim(r, g.GOLD if seen and r.has_point(g.mouse) else g.RULE)
+				g.mid("第 %d 张    /    %d 秒" % [i + 1, g.SPELL_LIMITS[p]], x, 253, 19, g.SKY)
+				if not seen:
+					g.mid("未遇见", x, 333, 28, g.MUTED, true)
+					g.mid("正关中遇见后开放", x, 398, 19, g.MUTED)
+					continue
+				var record = g.book.record(g, p)
+				g.mid(g.BOSS_SPELLS[p], x, 310, 25, g.WHITE, true)
+				g.mid(
+					"尝试 %d   通过 %d   收取 %d" % [record.tries, record.clears, record.captures],
+					x,
+					361,
+					17
+				)
+				g.mid("最快收取 %.2f 秒" % record.best if record.best else "尚未完美收取", x, 400, 18, g.MUTED)
+				g.button(
+					r.grow(-24).intersection(Rect2(0, 437, 1280, 60)),
+					"练习  [ %d ]" % (i + 1) if not g.touch_ui else "开始练习"
+				)
+			g.mid("无伤且不使用大招击破可收取，撑过时限也算通过", 640, 565, 19, g.GOLD)
+		g.Mode.ARCHIVE:
+			g.mid("战绩与图鉴", 640, 76, 37, g.GOLD, true)
+			g.mid(context + "    /    最高分  %d" % g.book.best(g), 640, 119, 20)
+			var runs = g.book.history()
+			if not runs:
+				g.mid("完成一局后，这里会保留最近六局的战绩", 640, 252, 22, g.MUTED)
+			for i in runs.size():
+				var a = runs[i]
+				var y = 165 + i * 39
+				g.label(g.HERO[a[0]], 145, y, 18)
+				g.label("困难" if a[1] else "普通", 276, y, 18, g.MUTED)
+				g.label("通关" if a[2] else "止步", 356, y, 18, g.SKY if a[2] else g.ROSE)
+				g.label(g.RANKS[a[4]], 441, y, 20, g.GOLD)
+				g.label(str(a[3]), 526, y, 19)
+				g.label(a[5], 657, y, 18, g.GOLD)
+				g.label("收取 %d" % a[7], 784, y, 18, g.MUTED)
+				for j in 6:
+					if a[6][j]:
+						g.portrait(g.ALLY[j], Rect2(895 + 38 * j, y - 24, 30, 30))
+			g.line(131, 388, 1149, 388)
+			g.mid("自机与援助    /    招募后点亮", 640, 430, 18, g.SKY)
+			for i in 8:
+				var x = 178 + i * 132
+				if i < 2 or g.book.seen(i + 8):
+					g.portrait(g.ART[i] if i < 2 else g.ALLY[i - 2], Rect2(x - 41, 451, 82, 82))
+					g.mid(g.HERO[i] if i < 2 else g.ALLIES[i - 2], x, 563, 17)
+				else:
+					g.trim(Rect2(x - 41, 451, 82, 82), g.RULE)
+					g.mid("?", x, 504, 30, g.MUTED)
+					g.mid("未招募", x, 563, 17, g.MUTED)
+	g.button(RETURN, "返回选角" if g.touch_ui else "返回选角   [ Esc ]", false)
+
+
+func result(g):
+	for x in [126, 1154]:
+		var r = Rect2(x - 106, 105, 212, 502)
+		g.hud.draw_rect(r, g.DARK)
+		g.trim(r, g.RULE)
+	g.mid(g.stats.title(g), 126, 161, 27, g.GOLD, true)
+	var names = ["最长连破", "最多连擦", "极限闪避", "最长无伤", "最高评级保持"]
+	var values = [
+		str(g.stats.best_kills),
+		str(g.stats.best_grazes),
+		str(g.stats.close_calls),
+		"%.1f 秒" % g.stats.best_clean,
+		"%.1f 秒" % g.stats.best_rank_time
+	]
+	for i in 5:
+		g.mid(names[i], 126, 213 + i * 78, 17, g.MUTED)
+		g.mid(values[i], 126, 246 + i * 78, 23)
+	g.mid(("困难" if g.hard else "普通") + "  ·  得分", 1154, 161, 21, g.GOLD)
+	g.mid(str(g.stats.score(g)), 1154, 209, 32, g.WHITE, true)
+	g.mid("最高  %d" % g.book.best(g), 1154, 247, 17, g.MUTED)
+	var id = g.stats.lead(g)
+	g.mid("输出最高的援助" if id >= 0 else "援助消弹", 1154, 311, 17, g.MUTED)
+	if id >= 0:
+		g.portrait(g.ALLY[id], Rect2(1116, 336, 76, 76))
+		g.mid(g.CARDS[id], 1154, 445, 20, g.HUES[id])
+	else:
+		g.mid("%d 发" % g.contrib[2], 1154, 393, 25, g.SKY)
+	g.mid(
+		"受击 %d 次" % g.stats.hits if g.won else g.stats.cause,
+		1154,
+		515,
+		21,
+		g.SKY if g.won else g.ROSE
+	)
+	g.mid("再试另一组搭配" if g.won else g.stats.advice, 1154, 555, 17)
+
+
+func practice_result(g):
+	var r = Rect2(251, 62, 778, 595)
+	g.hud.draw_rect(r, g.DARK)
+	g.trim(r)
+	g.mid(g.BOSS_SPELLS[g.phase], 640, 156, 38, g.GOLD, true)
+	g.mid(g.finish_text if g.won else "练习受击", 640, 245, 41, g.SKY if g.won else g.ROSE, true)
+	g.mid(
+		(
+			"%s    /    %s    /    %.2f 秒    /    擦弹 %d"
+			% [g.HERO[g.hero], "困难" if g.hard else "普通", g.phase_time, g.grazes]
+		),
+		640,
+		317,
+		21
+	)
+	var record = g.book.record(g, g.phase)
+	g.mid(
+		"尝试 %d     通过 %d     收取 %d" % [record.tries, record.clears, record.captures], 640, 393, 23
+	)
+	g.mid("最快收取 %.2f 秒" % record.best if record.best else "尚未完美收取", 640, 439, 19, g.MUTED)
+	g.mid("按 R 快速重试" if not g.touch_ui else "点击重试可直接进入宣告", 640, 520, 18, g.MUTED)
+	g.nav("重试符卡")

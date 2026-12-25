@@ -54,6 +54,26 @@ func start_run():
 	saved.clear()
 
 
+func practice_spell(id):
+	start_run()
+	spell_lab = true
+	phase = id
+	lake_clear = id == 4
+	hp = 1
+	life = 0
+	sp = 100
+	boss = {
+		p = Patterns.position(id, 0),
+		hp = CORE_HP if id == 4 else int(MAX_BOSS),
+		blink = 0.0,
+		big = true,
+		r = 36 if id == 4 else 31
+	}
+	enemies.append(boss)
+	begin_intro()
+	advance_dialogue(true)
+
+
 func clear_arena():
 	magic.clear()
 	field.clear()
@@ -72,13 +92,21 @@ func clear_arena():
 
 func next_phase():
 	if boss and phase in SPELL_LIMITS:
-		var captured = perfect and phase != 4
+		var captured = perfect
 		finish_text = "撑过时限" if phase in survived_spells else ("完美收取" if captured else "符卡击破")
 		finish_left = 1.25
 		if not phase in survived_spells:
 			cue("clear")
 		if captured:
 			cue("capture")
+	if spell_lab or phase == 4:
+		if perfect:
+			captures += 1
+			rate(15, "完美收取")
+		clear_arena()
+		won = true
+		mode = Mode.RESULT
+		return
 	if phase < 2:
 		super.next_phase()
 		return
@@ -95,10 +123,6 @@ func next_phase():
 		limits.append(kills + 22)
 		draft()
 		mode = Mode.FORK
-	elif phase == 4:
-		clear_arena()
-		won = true
-		mode = Mode.RESULT
 
 
 func choose_trial(index):
@@ -329,6 +353,7 @@ func waves(dt):
 		prepare_retreat()
 		clear_arena()
 		phase = 4
+		perfect = true
 		boss = {p = Patterns.position(phase, 0), hp = CORE_HP, blink = 0.0, big = true, r = 36}
 		enemies.append(boss)
 		phase_time = 0
@@ -337,7 +362,7 @@ func waves(dt):
 	boss.blink -= dt
 	Patterns.step(self)
 	if boss.hp > 0 and boss.p.distance_to(player) < 40:
-		hurt()
+		hurt(true)
 
 
 func step(dt, direction, slow):

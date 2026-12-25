@@ -1,10 +1,13 @@
 extends "res://expedition.gd"
 
+var journal = preload("res://journal_ui.gd").new()
+var book = preload("res://chronicle.gd").new()
+
 const Soundtrack = preload("res://soundtrack.gd")
 const MagicFx = preload("res://magic_fx.gd")
 const Intro = preload("res://boss_intro.gd")
 const DIFFICULTY = Rect2(75, 114, 208, 60)
-const PRACTICE = Rect2(75, 614, 382, 72)
+const PRACTICE = Rect2(75, 614, 230, 72)
 const CAVERN = preload("res://assets/cavern.png")
 
 const BG = preload("res://assets/lake.png")
@@ -70,7 +73,16 @@ func clear_controls():
 	focus = false
 
 
+func retry():
+	book.finish(self)
+	if spell_lab:
+		journal.select(self, book.selected)
+	else:
+		start_run()
+
+
 func start_run():
+	book.resolved = false
 	if sounds:
 		sounds.silence()
 	clear_controls()
@@ -83,6 +95,7 @@ func _ready():
 	audio_cue.connect(sounds.play)
 	music = Soundtrack.new()
 	add_child(music)
+	book.open(self)
 	touch_ui = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(clear_controls)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -160,8 +173,13 @@ func music_button(rect):
 
 func tap(point: Vector2, pointer := MOUSE_POINTER):
 	mouse = point
+	if journal.tap(self, point):
+		return
 	if music_hover():
 		music_enabled = not music_enabled
+		if music_enabled and music and music.volume == 0:
+			music.volume = 0.6
+		book.settings(self)
 		return
 	if intermission():
 		intermission_tap(point)
@@ -175,6 +193,7 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 					hero = i
 			if DIFFICULTY.has_point(mouse):
 				hard = not hard
+				book.settings(self)
 			elif START.has_point(mouse):
 				start_run()
 			elif PRACTICE.has_point(mouse):
@@ -219,7 +238,7 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 				if mode == Mode.PAUSE:
 					mode = resume_mode
 				else:
-					start_run()
+					retry()
 
 
 func _input(event):
@@ -252,8 +271,13 @@ func _input(event):
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var k = event.keycode
+	if journal.key(self, k):
+		return
 	if k == KEY_M:
 		music_enabled = not music_enabled
+		if music_enabled and music and music.volume == 0:
+			music.volume = 0.6
+		book.settings(self)
 		return
 	var enter = k in [KEY_ENTER, KEY_KP_ENTER]
 	if intermission():
@@ -266,6 +290,7 @@ func _input(event):
 		Mode.MENU:
 			if k == KEY_N:
 				hard = not hard
+				book.settings(self)
 			if k == KEY_T:
 				start_practice()
 			if k in [KEY_LEFT, KEY_A, KEY_1]:
@@ -312,7 +337,7 @@ func _input(event):
 				pick(card_select)
 		Mode.RESULT:
 			if enter or k == KEY_R:
-				start_run()
+				retry()
 			if k == KEY_ESCAPE:
 				mode = Mode.MENU
 
@@ -341,6 +366,8 @@ func _physics_process(dt):
 
 
 func _process(dt):
+	book.track(self)
+	book.finish(self)
 	music.update(self, dt)
 	finish_left = maxf(0, finish_left - dt)
 	position = Vector2.ZERO
@@ -384,7 +411,11 @@ func _process(dt):
 			hand = AGAIN.has_point(mouse) or HOME.has_point(mouse)
 			hand = hand or (can_read_offers() and PAUSE_OFFERS.has_point(mouse))
 	Input.set_default_cursor_shape(
-		Input.CURSOR_POINTING_HAND if hand or music_hover() else Input.CURSOR_ARROW
+		(
+			Input.CURSOR_POINTING_HAND
+			if hand or music_hover() or journal.hover(self)
+			else Input.CURSOR_ARROW
+		)
 	)
 	queue_redraw()
 	hud.queue_redraw()
@@ -457,7 +488,10 @@ func _draw():
 	canvas = self
 	var second = lake_clear and not trial_active and mode not in [Mode.MENU, Mode.GUIDE, Mode.FORK]
 	draw_texture_rect(CAVERN if second else BG, FULL, false)
-	if intermission() or mode in [Mode.DIALOGUE, Mode.DECLARE]:
+	if (
+		intermission()
+		or mode in [Mode.DIALOGUE, Mode.DECLARE, Mode.ARCHIVE, Mode.TRAINING, Mode.OPTIONS]
+	):
 		return
 	if mode in [Mode.MENU, Mode.GUIDE, Mode.RESULT]:
 		for i in 90:
@@ -484,7 +518,8 @@ func _draw():
 			enemy_shadow()
 		for pool in pools:
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
-			sigil(pool.p, pool.r, HUES[1])
+			if full_effects:
+				sigil(pool.p, pool.r, HUES[1])
 		for blade in blades:
 			for i in 6:
 				var a = i * TAU / 6 + blade.r * 0.01
@@ -562,7 +597,7 @@ func _draw():
 				diamond(player.x + side * 36, player.y, 4, SKY)
 		MagicFx.draw_graze(self)
 		if flash > 0:
-			draw_rect(AREA, Color(1, 0.1, 0.2, flash * 0.6))
+			draw_rect(AREA, Color(1, 0.1, 0.2, flash * (0.6 if full_effects else 0.23)))
 
 
 func sigil(p, r, c):
@@ -608,9 +643,11 @@ func mob(e, p):
 
 
 func menu():
+	journal.menu(self)
 	music_button(MENU_MUSIC)
 	button(DIFFICULTY, ("困难" if hard else "普通") + ("   切换" if touch_ui else "   [ N ]"), false)
 	if hard:
+		draw_rect(Rect2(75, 180, 320, 40), DARK)
 		label("交错增援  ·  符卡追加对射", 76, 208, 18, GOLD)
 	yin(Vector2(92, 438), 18, GOLD)
 	label("第 一 幕    /    M I S T Y   L A K E", 128, 445, 17, GOLD)
@@ -621,7 +658,7 @@ func menu():
 	draw_rect(Rect2(416, 485, 35, 78), GOLD, false)
 	for i in 2:
 		mid("异变"[i], 434, 516 + i * 35, 25, WHITE, true)
-	button(PRACTICE, "擦弹反击练习" if touch_ui else "擦弹反击练习   [ T ]", false)
+	button(PRACTICE, "擦弹练习" if touch_ui else "擦弹练习   [ T ]", false)
 	line(646, 101, 799, 101, GOLD)
 	diamond(800, 101, 5, GOLD)
 	line(1019, 101, 1172, 101, GOLD)
@@ -665,7 +702,12 @@ func render_hud():
 			return
 		Mode.DIALOGUE, Mode.DECLARE:
 			Intro.render(self)
+		Mode.OPTIONS, Mode.ARCHIVE, Mode.TRAINING:
+			journal.draw(self)
 		Mode.RESULT:
+			if spell_lab:
+				journal.practice_result(self)
+				return
 			result_screen()
 		Mode.FORK, Mode.GIFT, Mode.NOMINATE, Mode.CONTRACT:
 			intermission_screen()
@@ -882,6 +924,9 @@ func desktop_panel():
 		practice_panel()
 	elif trial_active:
 		trial_panel(485)
+	elif spell_lab:
+		mid("符卡练习", 1131, 533, 26, GOLD, true)
+		mid("一次受击结束", 1131, 579, 20)
 	elif not offers.is_empty():
 		quick_offers()
 	else:
@@ -1037,7 +1082,7 @@ func result_screen():
 				RANKS[peak],
 				str(kills),
 				str(grazes),
-				str(captures) + " / 2",
+				str(captures) + " / 3",
 				str(survived_spells.size())
 			][i],
 			x,
@@ -1079,7 +1124,7 @@ func result_screen():
 		)
 		row += 1
 	if not row:
-		mid("击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
+		mid("还有待选援助，下次按 Q 查看" if pending() else "击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
 	if lake_clear:
 		mid(
 			(
@@ -1100,6 +1145,7 @@ func result_screen():
 		elif reactions[i] > 0:
 			details.append(BONDS[i][2] + " × %d" % reactions[i])
 	mid("    ".join(details), 640, 550, 16, GOLD)
+	journal.result(self)
 	nav("再来一局")
 
 
@@ -1152,6 +1198,9 @@ func touch_panel():
 		practice_panel()
 	elif trial_active:
 		trial_panel(252)
+	elif spell_lab:
+		mid("符卡练习", 1131, 321, 26, GOLD, true)
+		mid("一次受击结束", 1131, 370, 20)
 	elif offers.is_empty():
 		progress(998, 245, 266)
 		var row = 0

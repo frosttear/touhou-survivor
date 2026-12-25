@@ -1,0 +1,101 @@
+extends RefCounted
+
+var kill_chain := 0
+var graze_chain := 0
+var best_kills := 0
+var best_grazes := 0
+var last_kill := -10.0
+var last_graze := -10.0
+var clean := 0.0
+var best_clean := 0.0
+var next_clean := 15
+var close_calls := 0
+var hits := 0
+var cause := ""
+var advice := ""
+var rank_time := 0.0
+var current_rank := 0
+var best_rank_time := 0.0
+
+
+func tick(g, dt):
+	clean += dt
+	best_clean = maxf(best_clean, clean)
+	if clean >= next_clean:
+		next_clean += 15
+		g.rate(3, "连续无伤")
+	if current_rank != g.grade():
+		current_rank = g.grade()
+		rank_time = 0
+	rank_time += dt
+	if current_rank == g.peak:
+		best_rank_time = maxf(best_rank_time, rank_time)
+
+
+func on_hit(g, contact):
+	hits += 1
+	clean = 0
+	next_clean = 15
+	last_graze = -10
+	last_kill = -10
+	cause = "撞上敌人" if contact else "被敌弹击中"
+	if contact:
+		advice = "沿侧面绕开敌人"
+	elif g.sp >= 100:
+		advice = "满灵力时用符卡清弹"
+	elif g.skill_cd <= 0:
+		advice = "技能就绪时可避险"
+	else:
+		advice = "按住低速穿过弹隙"
+
+
+func on_kill(g):
+	kill_chain = kill_chain + 1 if g.time - last_kill <= 1.25 else 1
+	best_kills = maxi(best_kills, kill_chain)
+	last_kill = g.time
+	if kill_chain % 6 == 0:
+		g.rate(3, "连破 × %d" % kill_chain)
+
+
+func on_graze(g):
+	graze_chain = graze_chain + 1 if g.time - last_graze <= 1.0 else 1
+	best_grazes = maxi(best_grazes, graze_chain)
+	last_graze = g.time
+	if graze_chain % 5 == 0:
+		g.rate(3, "连擦 × %d" % graze_chain)
+
+
+func score(g):
+	return (
+		g.kills * 50
+		+ g.grazes * 120
+		+ g.captures * 3500
+		+ g.peak * 1000
+		+ close_calls * 200
+		+ int(best_clean) * 30
+		+ g.combos * 120
+		+ (10000 if g.won else 0)
+	)
+
+
+func title(g):
+	if g.captures == 3:
+		return "无瑕收取"
+	if close_calls >= 6 or best_grazes >= 8:
+		return "刀尖起舞"
+	if g.cleaned + g.contrib[2] >= 100:
+		return "弹幕结界"
+	if best_kills >= 24:
+		return "火力至上"
+	if g.combos >= 10:
+		return "并肩作战"
+	if best_clean >= 30:
+		return "静水无痕"
+	return "初探雾湖"
+
+
+func lead(g):
+	var values = g.contrib.duplicate()
+	values[2] = 0
+	values[5] = g.ice_damage
+	return values.find(values.max()) if values.max() > 0 else -1

@@ -64,7 +64,10 @@ enum Mode {
 	CONTRACT,
 	RETREAT,
 	DIALOGUE,
-	DECLARE
+	DECLARE,
+	OPTIONS,
+	ARCHIVE,
+	TRAINING
 }
 
 const BARRIER_TIME := 1.75
@@ -77,6 +80,8 @@ const BOSS_SPELLS = {1: "冰符「月下冰轮」", 2: "冻符「交错霜华」
 var lines := []
 var line_index := 0
 var intro_elapsed := 0.0
+var spell_lab := false
+var stats = preload("res://run_stats.gd").new()
 var practice := false
 var practice_hits := 0
 var counters := 0
@@ -163,6 +168,8 @@ func start_run():
 	line_index = 0
 	intro_elapsed = 0
 	practice = false
+	spell_lab = false
+	stats = preload("res://run_stats.gd").new()
 	practice_hits = 0
 	counters = 0
 	counter_flash = 0
@@ -210,6 +217,7 @@ func start_run():
 	boss = null
 	phase = 0
 	phase_time = 0
+	perfect = true
 	survived_spells.clear()
 	captures = 0
 	won = false
@@ -231,6 +239,8 @@ func rate(amount, why):
 	var before = style
 	style = minf(style + amount, 118)
 	rank_delta = int(style - before)
+	if grade() > peak:
+		stats.best_rank_time = 0
 	if grade() > prev:
 		cue("rank", 0.88 + 0.05 * grade())
 		rank_flash = 1.35
@@ -314,8 +324,7 @@ func damage(e, amount, source = -1):
 			announce("精英击破  ·  恢复两点生命")
 		sp = minf(100, sp + 1.2)
 		effect(e.p, e.p, Color("ffd689"), 28)
-		if kills % 6 == 0:
-			rate(3, "连破  ×  6")
+		stats.on_kill(self)
 
 
 func beam(origin, target, power, color, source = -1, radius = 32):
@@ -377,13 +386,14 @@ func spell():
 	announce("%s  ·  消弹 %d" % [SPELL[hero], n])
 
 
-func hurt():
+func hurt(contact = false):
 	if inv > 0:
 		return
 	if practice:
 		practice_hits += 1
 	else:
 		hp -= 1
+		stats.on_hit(self, contact)
 	impact()
 	stack = 0
 	rank_delta = -mini(int(style), 20)
@@ -412,6 +422,7 @@ func counter_threshold():
 func graze():
 	cue("graze", 1.0 + 0.09 * mini(6, magic.graze_count + stack))
 	grazes += 1
+	stats.on_graze(self)
 	sp = minf(100, sp + 4)
 	if graze_cd > 0:
 		return
@@ -466,7 +477,7 @@ func practice_waves(dt):
 			# Leave a narrow lane down the centre of each fan.
 			field.fan(e.p, e.p.angle_to_point(player), 14, 0.117, 145, i == 1)
 		if e.p.distance_to(player) < e.r + 4:
-			hurt()
+			hurt(true)
 
 
 func summon():
@@ -501,8 +512,8 @@ func next_phase():
 	blades.clear()
 	boss = {p = Patterns.position(phase, 0), hp = int(MAX_BOSS), blink = 0.0, big = true, r = 31}
 	enemies.append(boss)
-	perfect = true
 	phase_time = 0
+	perfect = true
 	begin_intro()
 
 
@@ -574,7 +585,7 @@ func waves(dt):
 		else:
 			director.move(self, e, dt)
 		if e.p.distance_to(player) < e.r + 4:
-			hurt()
+			hurt(true)
 		if mode != Mode.PLAY:
 			return
 
@@ -839,6 +850,7 @@ func step(dt, direction, slow):
 	if mode != Mode.PLAY:
 		return
 	time += dt
+	stats.tick(self, dt)
 	move_player(dt, direction, slow)
 	inv -= dt
 	barrier_left = maxf(0, barrier_left - dt)
@@ -877,6 +889,13 @@ func step(dt, direction, slow):
 		if not b.alive:
 			continue
 		var d = player.distance_to(b.pos)
+		if d >= 10 and d < 16 and inv <= 0:
+			b.close_pass = true
+		if b.close_pass and d >= 36:
+			b.close_pass = false
+			if inv <= 0:
+				stats.close_calls += 1
+				rate(2, "极限闪避")
 		if d < 10:
 			b.alive = false
 			hurt()

@@ -14,6 +14,7 @@ var outgoing := AudioStreamPlayer.new()
 var current := -1
 var phrase := -1
 var mix := 1.0
+var volume := 1.0
 var gain := 0.0
 var web_entry := 0.0
 var web_started_ms := 0
@@ -77,7 +78,17 @@ func update(g, dt):
 		active.play(0.0)
 		web_entry = 0.0
 		web_started_ms = Time.get_ticks_msec()
-	var leaving = g.mode in [g.Mode.MENU, g.Mode.GUIDE, g.Mode.RESULT]
+	var leaving = (
+		g.mode
+		in [
+			g.Mode.MENU,
+			g.Mode.GUIDE,
+			g.Mode.RESULT,
+			g.Mode.TRAINING,
+			g.Mode.ARCHIVE,
+			g.Mode.OPTIONS
+		]
+	)
 	if leaving:
 		current = -1
 	elif g.mode == g.Mode.PLAY:
@@ -86,7 +97,7 @@ func update(g, dt):
 		# Keep the same recording through retreat, dialogue, declarations and menus.
 		phrase = -1
 
-	var target = db_to_linear(LEVEL) if g.music_enabled and not leaving else 0.0
+	var target = db_to_linear(LEVEL) * volume if g.music_enabled and not leaving else 0.0
 	gain = move_toward(gain, target, dt * (1.2 if leaving else 4.0))
 	mix = minf(1.0, mix + dt / FADE)
 	if active.playing:

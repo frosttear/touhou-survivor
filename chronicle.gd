@@ -1,0 +1,123 @@
+extends RefCounted
+# Only the live scene opens a file. Headless simulations stay in memory.
+var file := ConfigFile.new()
+var path := ""
+var failed := false
+var pages := [1, 2, 4]
+var selected := 0
+var resolved := false
+
+
+func open(g, location = "user://mist-v1.cfg"):
+	path = location
+	if FileAccess.file_exists(path) and file.load(path) != OK:
+		failed = true
+		return
+	g.music_enabled = file.get_value("options", "music", true)
+	g.music.volume = clampf(file.get_value("options", "bgm", 1.0), 0, 1)
+	g.sounds.volume = clampf(file.get_value("options", "sfx", 1.0), 0, 1)
+	g.shake_enabled = file.get_value("options", "shake", true)
+	g.full_effects = file.get_value("options", "effects", true)
+	g.hard = file.get_value("options", "hard", false)
+
+
+func flush():
+	if not failed and path != "":
+		failed = file.save(path) != OK
+
+
+func settings(g):
+	if not g.music or not g.sounds:
+		return
+	var value = {
+		"music": g.music_enabled,
+		"bgm": g.music.volume,
+		"sfx": g.sounds.volume,
+		"shake": g.shake_enabled,
+		"effects": g.full_effects,
+		"hard": g.hard
+	}
+	for key in value:
+		file.set_value("options", key, value[key])
+	flush()
+
+
+func seen(id):
+	return file.get_value("seen", str(id), false)
+
+
+func discover(id):
+	if seen(id):
+		return
+	file.set_value("seen", str(id), true)
+	flush()
+
+
+func track(g):
+	if g.practice or g.spell_lab:
+		return
+	if g.mode in [g.Mode.DECLARE, g.Mode.DIALOGUE, g.Mode.RETREAT, g.Mode.PLAY] and g.boss:
+		discover(g.phase)
+	if g.mode in [g.Mode.PLAY, g.Mode.PAUSE, g.Mode.CHOICE, g.Mode.CONTRACT, g.Mode.RESULT]:
+		for i in g.levels.size():
+			if g.levels[i]:
+				discover(10 + i)
+
+
+func key(g, phase):
+	return "%d_%d_%d" % [int(g.hard), g.hero, phase]
+
+
+func record(g, phase):
+	return file.get_value(
+		"practice", key(g, phase), {tries = 0, clears = 0, captures = 0, best = 0.0}
+	)
+
+
+func attempt(g):
+	var r = record(g, g.phase)
+	r.tries += 1
+	file.set_value("practice", key(g, g.phase), r)
+	flush()
+
+
+func best(g):
+	return file.get_value("best", key(g, 0), 0)
+
+
+func history():
+	return file.get_value("history", "runs", [])
+
+
+func finish(g):
+	if resolved or g.practice or g.mode != g.Mode.RESULT:
+		return
+	resolved = true
+	if g.spell_lab:
+		var r = record(g, g.phase)
+		if g.won:
+			r.clears += 1
+			r.captures += g.captures
+			if g.captures and (r.best <= 0 or g.phase_time < r.best):
+				r.best = g.phase_time
+		file.set_value("practice", key(g, g.phase), r)
+	else:
+		var score = g.stats.score(g)
+		file.set_value("best", key(g, 0), maxi(best(g), score))
+		var runs = history()
+		runs.push_front(
+			[
+				g.hero,
+				g.hard,
+				g.won,
+				score,
+				g.peak,
+				g.stats.title(g),
+				g.levels.duplicate(),
+				g.captures
+			]
+		)
+		if runs.size() > 6:
+			runs.pop_back()
+		file.set_value("history", "runs", runs)
+	flush()

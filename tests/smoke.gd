@@ -927,6 +927,100 @@ func check_stage(g):
 	)
 
 
+func check_records():
+	var g = preload("res://main.gd").new()
+	var location = "user://smoke-%d.cfg" % Time.get_ticks_usec()
+	root.add_child(g)
+	g.book = preload("res://chronicle.gd").new()
+	g.book.open(g, location)
+	g.hard = false
+	g.music.volume = 1
+	g.sounds.volume = 1
+	g.shake_enabled = true
+	key_press(g, KEY_O)
+	key_press(g, KEY_LEFT)
+	g.tap(g.journal.option(1, 0).get_center())
+	g.tap(g.journal.option(2, 1).get_center())
+	key_press(g, KEY_ESCAPE)
+	key_press(g, KEY_L)
+	key_press(g, KEY_1)
+	check(g.mode == g.Mode.TRAINING, "Practice unlock bypass")
+	g.start_run()
+	g.levels[4] = 1
+	g.book.track(g)
+	g.next_phase()
+	g.book.track(g)
+	g.mode = g.Mode.MENU
+	g.tap(g.journal.TRAIN.get_center())
+	g.tap(g.journal.training(0).get_center())
+	check(
+		g.mode == g.Mode.DECLARE and g.hp == 1 and g.life == 0 and g.levels.max() == 0,
+		"Practice setup"
+	)
+	g.tick_intro(2)
+	g.inv = 0
+	g.hurt()
+	g.book.finish(g)
+	key_press(g, KEY_R)
+	g.tick_intro(2)
+	g.phase_time = 3.45
+	g.boss.hp = 0
+	g.step(0.1, Vector2.ZERO, false)
+	g.book.finish(g)
+	g.book.finish(g)
+	var record = g.book.record(g, 1)
+	check(
+		g.won and record.tries == 2 and record.captures == 1 and record.best == 3.45,
+		"Capture not recorded"
+	)
+	g.retry()
+	g.tick_intro(2)
+	g.phase_time = 29.99
+	g.step(0.02, Vector2.ZERO, false)
+	g.book.finish(g)
+	check(
+		(
+			g.book.record(g, 1).clears == 2
+			and g.book.record(g, 1).captures == 1
+			and not g.book.history()
+		),
+		"Timeout or practice leaked"
+	)
+	g.start_run()
+	g.time = 1
+	g.inv = 0
+	g.field.fan(g.player + Vector2(12, 0), 0, 1, 0, 50)
+	for i in 40:
+		g.step(1.0 / 60, Vector2.ZERO, false)
+	check(g.stats.close_calls == 1, "Near miss was not counted once")
+	for i in 5:
+		g.stats.on_kill(g)
+	g.time += 2
+	g.stats.on_kill(g)
+	check(g.stats.kill_chain == 1 and g.stats.best_kills == 5, "Chain expiry")
+	g.mode = g.Mode.RESULT
+	g.book.finish(g)
+	g.book = preload("res://chronicle.gd").new()
+	g.book.open(g, location)
+	check(
+		g.book.history().size() == 1 and g.book.best(g) > 0 and g.book.seen(14),
+		"History load failed"
+	)
+	check(
+		(
+			not g.shake_enabled
+			and is_equal_approx(g.sounds.volume, 0.8)
+			and is_equal_approx(g.music.volume, 0.8)
+		),
+		"Settings load"
+	)
+	g.hard = true
+	check(not g.book.best(g) and not g.book.record(g, 1).tries, "Difficulty records leaked")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(location))
+	g.sounds.silence()
+	g.free()
+
+
 func check_feedback():
 	var g = preload("res://main.gd").new()
 	root.add_child(g)
@@ -958,6 +1052,7 @@ func check_feedback():
 
 func _initialize():
 	await process_frame
+	check_records()
 	check_feedback()
 	check_score()
 	check_patterns()
