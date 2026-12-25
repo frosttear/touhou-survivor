@@ -1542,8 +1542,18 @@ func aid_preview(id):
 	return change
 
 
+func action_wheel_center() -> Vector2:
+	# Move the HUD with the finger without changing the gesture origin.
+	var finger = action_origin + action_offset
+	var center = finger - Vector2(0, 168)
+	# Ease sideways where the screen edge leaves no room above the finger.
+	var shift = 208.0 * (1.0 - smoothstep(304.0, 398.0, finger.y))
+	center.x -= shift
+	return center.clamp(Vector2(140, 229), Vector2(1140, 650))
+
+
 func draw_action_stick():
-	var p = action_origin.clamp(Vector2(140, 229), Vector2(1140, 668))
+	var p = action_wheel_center()
 	var ink = SKY
 	var thumb = p + action_offset.limit_length(61)
 	hud.draw_circle(p, 63, Color(DARK, 0.38))

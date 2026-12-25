@@ -388,6 +388,18 @@ func check_clock_and_slide():
 			g._input(drag)
 			g._physics_process(0.1)
 			check(g.slide_slot == side + 1, "Wrong aid direction")
+			var wheel = g.action_wheel_center()
+			check(
+				wheel.y < drag.position.y and g.action_origin == origin,
+				"Wheel changed gesture origin"
+			)
+			if origin.y > 600:
+				check(wheel == drag.position - Vector2(0, 168), "Wheel did not follow fingertip")
+			else:
+				check(
+					wheel.y >= 229 and wheel.distance_to(drag.position) > 160,
+					"Wheel clipped near top"
+				)
 			drag.position = origin
 			g._input(drag)
 			g._physics_process(0.4)
