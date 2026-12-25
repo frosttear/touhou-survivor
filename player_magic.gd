@@ -34,6 +34,7 @@ func fire(g, ultimate):
 		{
 			axis = Vector2.UP if direction.is_zero_approx() else direction,
 			wide = ultimate,
+			blast_hits = [],
 			radius = 91.0 if ultimate else 52.0,
 			duration = SPELL_TIME if ultimate else SKILL_TIME,
 			age = 0.0,
@@ -57,6 +58,8 @@ func start_spell(g):
 
 func pulse(g, b):
 	var end = g.player + b.axis * 1400
+	if not b.wide and not g.pools.is_empty():
+		g.sweep_fire(b, end)
 	var count = 0
 	for e in g.enemies:
 		if e.hp <= 0 or (e.p - g.player).dot(b.axis) < -e.r:

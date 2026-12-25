@@ -175,8 +175,7 @@ func draw_watch():
 	diamond(tip.x, tip.y, 5, ink)
 	if left < 0.85:
 		draw_arc(player, watch_radius(), 0, TAU, 96, Color(ink, 0.5), 1.6, true)
-	var tag_distance = 108 if player.x < 92 or player.x > 892 else 81
-	var tag = player + Vector2(tag_distance if player.x < 850 else -tag_distance, 0)
+	var tag = player + Vector2(108 if player.x < 830 else -108, 0)
 	draw_rect(Rect2(tag.x - 23, tag.y - 13, 46, 24), DARK)
 	mid("%.1f" % (ceilf(left * 10) / 10), tag.x, tag.y + 5, 16, ink)
 
@@ -216,7 +215,13 @@ func aid_help(id):
 	return HELP[id][levels[id]]
 
 
+func skill_hint():
+	return "结界消弹触发时停斩" if hero == 0 else "星光炮扫过火圈引爆"
+
+
 func quick_hint(id):
+	if not levels[id] and skill_bond(id) >= 0:
+		return skill_hint()
 	for i in BONDS.size():
 		var bond = BONDS[i]
 		if id not in bond:
@@ -279,6 +284,7 @@ func spell():
 
 
 func choose_trial(index):
+	reset_meters()
 	fork_guard = 0
 	skip_pending = false
 	super.choose_trial(index)
@@ -293,7 +299,13 @@ func complete_phase():
 		fork_guard = FORK_GUARD
 
 
+func finish_trial():
+	super.finish_trial()
+	reset_meters()
+
+
 func start_run():
+	reset_meters()
 	fork_guard = 0
 	skip_pending = false
 	skill_duration = 8.0
@@ -722,6 +734,7 @@ func load_hall(dt):
 func _process(dt):
 	load_hall(dt)
 	if mode == Mode.PLAY:
+		update_meters(dt)
 		offer_preview = maxf(0, offer_preview - dt)
 		aid_time = maxf(0, aid_time - dt)
 		skill_flash = maxf(0, skill_flash - dt)
@@ -848,68 +861,119 @@ func yin(p, r, c):
 	canvas.draw_arc(p, r + 3, 0, TAU, 64, c, 1, true)
 
 
-const STATUS_HALF_ARC := PI / 4
+# Both arcs stay centred on the hit point, even at the edge of the field.
+const METER_RADIUS := 72.0
+const METER_HALF_ANGLE := PI * 0.28
+const METER_FLASH := 0.72
+var last_left := -1
+var last_right := -1
+var left_flash := 0.0
+var right_flash := 0.0
+var lost_segment := -1
 
 
-# Near the side walls turn the arc inwards, keeping its centre on the player.
-func status_arc_angle(radius):
-	var room = minf(player.x - AREA.position.x, AREA.end.x - player.x) - 6
-	var tilt = maxf(0, STATUS_HALF_ARC - asin(clampf(room / radius, 0, 1)))
-	var side = -1 if player.x < AREA.get_center().x else 1
-	return (PI / 2 + side * tilt) * (-1 if player.y > 575 else 1)
+func reset_meters():
+	last_left = -1
+	last_right = -1
+	left_flash = 0.0
+	right_flash = 0.0
+	lost_segment = -1
 
 
-func local_trial_goal():
-	if trial == Trial.SAFE:
-		return "受击 %d / %d" % [trial_hits, TRIAL_HITS]
-	return "无伤  擦弹 %d / %d" % [trial_grazes, TRIAL_GRAZES]
+func left_slots():
+	if trial_active:
+		return TRIAL_HITS if trial == Trial.SAFE else TRIAL_GRAZES
+	return 1 if spell_lab else 5
 
 
-func status_caption(text, offset, color):
-	var pos = Vector2(clampf(player.x, 108, 876) - 84, player.y + offset + 7)
-	draw_string_outline(SANS, pos, text, CENTER, 168, 20, 5, Color(DARK, 0.82))
-	draw_string(SANS, pos, text, CENTER, 168, 20, Color(color, 0.92))
+func left_value():
+	if trial_active:
+		return (
+			maxi(0, TRIAL_HITS - trial_hits)
+			if trial == Trial.SAFE
+			else mini(trial_grazes, TRIAL_GRAZES)
+		)
+	return practice_hits if practice else hp
 
 
-# Draw behind hostile bullets, independently of the hit point and watch rings.
-func draw_local_status():
-	var above = player.y > 575
-	var side = -1 if above else 1
-	if practice:
-		status_caption("受击 %d" % practice_hits, side * 66, WHITE)
+func right_value():
+	return trial_time if trial_active else sp / 20.0
+
+
+func update_meters(dt):
+	left_flash = maxf(0, left_flash - dt)
+	right_flash = maxf(0, right_flash - dt)
+	var left = left_value()
+	var right = floori(right_value())
+	if last_left >= 0 and left != last_left:
+		left_flash = METER_FLASH
+		lost_segment = last_left - 1 if left < last_left else -1
+	if last_right >= 0 and right != last_right:
+		if not trial_active or right in [4, 8, 9, 10, 11]:
+			right_flash = METER_FLASH
+	last_left = left
+	last_right = right
+
+
+func meter_angle(side, fraction):
+	# Mirror the same bottom-to-top fill on both sides.
+	return (PI if side < 0 else 0.0) + side * METER_HALF_ANGLE * (1.0 - 2.0 * fraction)
+
+
+func draw_meter(side, slots, value, ink, pulse, breathing):
+	var opacity = 0.39
+	if breathing:
+		opacity += 0.14 + 0.12 * sin(clock * 3.4)
+	opacity = lerpf(opacity, 0.82, smoothstep(0.0, 0.52, pulse))
+	var gap = 0.9 / METER_RADIUS
+	for i in slots:
+		var a = meter_angle(side, float(i) / slots) - side * gap
+		var b = meter_angle(side, float(i + 1) / slots) + side * gap
+		draw_arc(player, METER_RADIUS, a, b, 16, Color(DARK, 0.32), 6, true)
+		draw_arc(player, METER_RADIUS, a, b, 16, Color(WHITE, 0.13), 3.5, true)
+		var fill = clampf(value - i, 0, 1)
+		if fill > 0:
+			draw_arc(player, METER_RADIUS, a, lerpf(a, b, fill), 16, Color(ink, opacity), 4, true)
+		elif side < 0 and i == lost_segment and pulse > 0.48:
+			draw_arc(player, METER_RADIUS, a, b, 16, Color(WHITE, (pulse - 0.48) / 0.24), 4, true)
+
+
+func meter_notice(side, text, pulse, ink):
+	if pulse <= 0:
 		return
+	var center = player + Vector2(side * 100, 33)
+	if not AREA.grow(-30).has_point(center):
+		return
+	var pos = center + Vector2(-52, 6)
+	var alpha = minf(1, pulse * 4)
+	draw_string_outline(SANS, pos, text, CENTER, 104, 17, 4, Color(DARK, alpha))
+	draw_string(SANS, pos, text, CENTER, 104, 17, Color(ink, alpha))
+
+
+# This layer is below hostile bullets. Exact values stay available in the sidebar.
+func draw_local_status():
 	if trial_active and (trial_intro > 0 or trial_break > 0):
 		return
-	var radius = 55.0 if trial_active else (73.0 if barrier_left > 0 else 61.0)
-	var center = status_arc_angle(radius)
-	var slots = int(TRIAL_SECONDS) if trial_active else (1 if spell_lab else 5)
-	var span = STATUS_HALF_ARC * 2 / (5 if slots == 1 else slots)
-	var gap = 0.016 if trial_active else 0.038
-	var amount = trial_time if trial_active else float(hp)
-	var ink = ROSE
+	var left = left_value()
+	var slots = left_slots()
 	if trial_active:
-		ink = GOLD if TRIAL_SECONDS - trial_time <= 3 else SKY
-	elif hp == 1:
-		ink = Color("ff3f53")
-	for i in slots:
-		var axis = center - side * span * (i - (slots - 1) * 0.5)
-		var start = axis + side * (span / 2 - gap)
-		var end = axis - side * (span / 2 - gap)
-		draw_arc(player, radius, start, end, 12, Color(DARK, 0.54), 9, true)
-		draw_arc(player, radius, start, end, 12, Color(WHITE, 0.18), 5, true)
-		var fill = clampf(amount - i, 0, 1)
-		if fill > 0:
-			var alpha = 0.86 if not trial_active and hp == 1 else 0.66
-			draw_arc(player, radius, start, lerpf(start, end, fill), 12, Color(ink, alpha), 6, true)
-	if trial_active:
-		var goal_ink = WHITE
-		if trial == Trial.BOLD and trial_grazes >= TRIAL_GRAZES:
-			goal_ink = READY_SKILL
-		elif trial == Trial.SAFE and trial_hits >= TRIAL_HITS:
-			goal_ink = ROSE
-		var elapsed = floorf(trial_time * 10) / 10
-		status_caption("%.1f / %d 秒" % [elapsed, TRIAL_SECONDS], side * 76, ink)
-		status_caption(local_trial_goal(), side * 100, goal_ink)
+		var bold = trial == Trial.BOLD
+		var complete = bold and left == slots
+		var goal_ink = READY_SKILL if complete else (SKY if bold else ROSE)
+		var timer_ink = GOLD if TRIAL_SECONDS - trial_time <= 3 else SKY
+		draw_meter(-1, slots, left, goal_ink, left_flash, complete)
+		draw_meter(1, int(TRIAL_SECONDS), right_value(), timer_ink, right_flash, false)
+		if not bold:
+			meter_notice(-1, "容错 %d/%d" % [left, slots], left_flash, ROSE)
+		meter_notice(1, "%d/%d 秒" % [int(trial_time), int(TRIAL_SECONDS)], right_flash, timer_ink)
+		return
+	if practice:
+		meter_notice(-1, "受击 %d" % practice_hits, left_flash, ROSE)
+	else:
+		draw_meter(-1, slots, left, ROSE, left_flash, false)
+		meter_notice(-1, "%d/%d" % [left, slots], left_flash, ROSE)
+	draw_meter(1, 5, right_value(), GOLD, right_flash, sp >= 100)
+	meter_notice(1, "%d%%" % sp, right_flash, GOLD)
 
 
 func _draw():
@@ -960,7 +1024,10 @@ func _draw():
 			actor(2, trial_pos, 105, false)
 		elif boss and boss.hp > 0 and mode != Mode.RETREAT:
 			enemy_shadow()
+		var can_blast = hero == 1 and not pools.is_empty() and skill_bond() >= 0
 		for pool in pools:
+			if can_blast and not pool.spent:
+				draw_arc(pool.p, pool.r, 0, TAU, 64, Color(GOLD, 0.72), 2.5, true)
 			draw_circle(pool.p, pool.r, Color(HUES[1], 0.12))
 			if full_effects:
 				sigil(pool.p, pool.r, HUES[1])
@@ -1479,10 +1546,12 @@ func stage_status():
 
 func draw_bonds(id, x, y):
 	var hints = bond_preview(id)
+	if skill_bond(id) >= 0:
+		hints.append(skill_hint())
 	if hints.is_empty():
 		mid(HELP[id][2], x, y, 16, MUTED)
 	for i in hints.size():
-		mid(hints[i], x, y + i * 22, 16, GOLD)
+		mid(hints[i], x, y + i * (17 if mode == Mode.GIFT else 22), 16, GOLD)
 
 
 func choice_screen():
@@ -2005,6 +2074,8 @@ func draw_player_choices(keyboard = false):
 		detail = quick_hint(slide_id)
 	elif slide_box == TOUCH_SKILL:
 		headline = SKILL[hero]
+		if skill_bond() >= 0:
+			detail = skill_hint()
 	elif slide_box == TOUCH_SPELL:
 		headline = SPELL[hero]
 	if headline:
@@ -2142,6 +2213,7 @@ func trial_panel():
 	mid(TRIAL_NAMES[trial], 1131, 377, 26, GOLD, true)
 	mid(objective, 1131, 413, 18, WHITE)
 	mid("受击 %d   /   擦弹 %d" % [trial_hits, trial_grazes], 1131, 458, 22, WHITE)
+	mid("左弧容错 · 右弧时间" if trial == Trial.SAFE else "左弧擦弹 · 右弧时间", 1131, 492, 17, MUTED)
 	mid("射击、援助与羁绊封印", 1131, 527, 19, MUTED)
 	mid("技能与符卡封印", 1131, 556, 19, MUTED)
 	var slow = stick.concentrated() or focus

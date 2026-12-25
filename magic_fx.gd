@@ -199,13 +199,11 @@ static func draw_graze(v):
 	var alpha = minf(1.0, m.graze_time * 6)
 	var x = clampf(v.player.x, 95, 885)
 	var y = v.player.y + (78 if v.player.y < 140 else -52) - 14 * (1 - m.graze_time / m.GRAZE_TIME)
-	if v.player.y < 140 or v.player.y > 575:
-		# Leave the local health and endurance readouts clear at both edges.
-		x = v.player.x + (121 if v.player.x < 492 else -121)
-		y = v.player.y + (40 if v.player.y < 140 else -24)
 	var caption = "擦弹  +%d" % m.graze_count
 	var ink = MINT
-	if not v.trial_active and v.counter_flash > 0.45:
+	if v.trial_active and v.trial == v.Trial.BOLD:
+		caption = "擦弹 %d/%d" % [v.trial_grazes, v.TRIAL_GRAZES]
+	elif not v.trial_active and v.counter_flash > 0.45:
 		caption = "擦弹反击"
 		ink = v.GOLD
 	v.draw_string_outline(

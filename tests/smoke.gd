@@ -1090,6 +1090,67 @@ func dummy(pos):
 	return {p = pos, hp = 1000, big = false, r = 12, blink = 0.0}
 
 
+func check_skill_bonds():
+	var g = Game.new()
+	for allies in [[2], [3], [2, 3]]:
+		g.hero = 0
+		g.start_run()
+		for ally in allies:
+			g.levels[ally] = 1
+		var enemy = dummy(g.player + Vector2.UP * 210)
+		g.enemies = [enemy]
+		g.field.fan(g.player, 0, 9, 0, 0)
+		g.activate()
+		g.activate()
+		var active = allies.size() == 2
+		check(g.barrier_left > 0 and g.skill_cd == 8, "Lost base barrier")
+		check(
+			enemy.hp == (960 if active else 1000) and g.reactions[1] == int(active),
+			"Barrier slash gating"
+		)
+		check(
+			g.link_damage[1] == (40 if active else 0) and g.erase(135) == 0,
+			"Duplicate barrier damage"
+		)
+		g.skill_cd = 0
+		g.activate()
+		check(g.reactions[1] == int(active), "Slash without clearing")
+	for partner in [-1, 0, 4]:
+		g.hero = 1
+		g.start_run()
+		g.levels[1] = 1
+		if partner >= 0:
+			g.levels[partner] = 1
+		var aim = dummy(g.player + Vector2.UP * 110)
+		var splash = dummy(g.player + Vector2(293, -240))
+		g.enemies = [aim, splash]
+		g.ignite(g.player + Vector2(200, -240))
+		g.ignite(g.player + Vector2(210, -240))
+		g.ignite(g.player + Vector2(200, 170))
+		g.activate()
+		g.magic.step(g, 0.12)
+		check(not g.pools[0].spent and splash.hp == 1000, "Distant circle triggered")
+		g.player.x += 200
+		g.magic.step(g, 0.6)
+		var active = partner >= 0
+		check(g.pools[0].spent == active and not g.pools[2].spent, "Wrong circle triggered")
+		check(
+			splash.hp == (964 if active else 1000) and aim.hp == 981,
+			"Explosion damage or repeated pulse"
+		)
+		if active:
+			var link = 0 if partner == 0 else 2
+			check(g.link_damage[link] == 36 and g.reactions[link] == 1, "Fire attribution")
+		g.magic.clear()
+		g.ignite(splash.p)
+		g.sp = 100
+		g.spell()
+		g.magic.step(g, 0.24)
+		check(not g.pools.back().spent, "Spell consumed skill combo")
+	g.field.free()
+	g.free()
+
+
 func check_magic():
 	var g = Game.new()
 	g.hero = 1
@@ -1569,23 +1630,40 @@ func check_tuning(g):
 func check_local_status():
 	var g = preload("res://main.gd").new()
 	g.start_run()
-	for radius in [55.0, 61.0, 73.0]:
-		for x in [34, 65, 492, 918, 950]:
-			for y in [34, 575, 576, 686]:
-				g.player = Vector2(x, y)
-				var center = g.status_arc_angle(radius)
-				for i in range(-5, 6):
-					var pos = (
-						g.player + Vector2.from_angle(center + g.STATUS_HALF_ARC * i / 5.0) * radius
-					)
-					check(g.AREA.grow(-5).has_point(pos), "Local arc clipped at edge")
-	g.trial = g.Trial.SAFE
+	for x in [34, 492, 950]:
+		for y in [34, 575, 576, 686]:
+			g.player = Vector2(x, y)
+			for f in [0.0, 0.5, 1.0]:
+				var l = Vector2.from_angle(g.meter_angle(-1, f)) * g.METER_RADIUS
+				var r = Vector2.from_angle(g.meter_angle(1, f)) * g.METER_RADIUS
+				check(
+					l.x < 0 and r.x > 0 and is_equal_approx(l.x, -r.x) and absf(l.y - r.y) < 0.001,
+					"Meter sides shifted"
+				)
+				check(is_equal_approx(r.angle(), (1 - 2 * f) * g.METER_HALF_ANGLE), "Meter rotated")
+	g.update_meters(0)
+	g.hp = 4
+	g.sp = 55
+	g.update_meters(0.1)
+	check(
+		g.left_value() == 4 and g.left_slots() == 5 and g.lost_segment == 4 and g.left_flash > 0,
+		"Life loss flash"
+	)
+	check(g.right_value() == 2.75 and g.right_flash > 0, "Partial spirit segment")
+	g.update_meters(1)
+	check(g.left_flash == 0 and g.right_flash == 0, "Stuck meter highlight")
+	g.practice_trial(g.Trial.SAFE)
+	check(g.left_value() == 1 and g.left_slots() == 1 and g.left_flash == 0, "Safe trial allowance")
 	g.trial_hits = 1
-	check(g.local_trial_goal() == "受击 1 / 1", "Safe trial hit allowance")
-	g.trial = g.Trial.BOLD
-	g.trial_hits = 0
+	g.trial_time = 6.25
+	check(g.left_value() == 0 and g.right_value() == 6.25, "Safe trial hit and elapsed")
+	g.practice_trial(g.Trial.BOLD)
 	g.trial_grazes = 6
-	check(g.local_trial_goal() == "无伤  擦弹 6 / 8", "Bold trial graze count")
+	check(g.left_value() == 6 and g.left_slots() == 8, "Bold trial graze count")
+	g.trial_grazes = 10
+	check(g.left_value() == 8, "Bold meter overflow")
+	g.start_run()
+	check(g.left_value() == 5 and g.right_value() == 0 and g.lost_segment == -1, "Meter reset")
 	g.hud.free()
 	g.field.free()
 	g.free()
@@ -1709,6 +1787,7 @@ func _initialize():
 	check_score()
 	check_patterns()
 	check_magic()
+	check_skill_bonds()
 	check_spell_clock()
 	check_pause_offers()
 	check_encounters()

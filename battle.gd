@@ -413,18 +413,21 @@ func erase(radius, reward = true, watch = false):
 func activate():
 	if skill_cd > 0:
 		return
+	var caption = SKILL[hero]
 	if hero == 0:
 		cue("shield")
 		barrier_left = BARRIER_TIME
 		inv = maxf(inv, BARRIER_TIME)
-		erase(135)
+		var cleared = erase(135)
 		effect(player, player, Color("ff81ab"), 135, 0.6)
+		if cleared and skill_bond() == 1 and time_slash(nearest(player)):
+			caption += " · 时停斩"
 	else:
 		if not magic.fire(self, false):
 			return
 		inv = maxf(inv, 0.85)
 	skill_cd = 8
-	announce(SKILL[hero])
+	announce(caption)
 
 
 func spell():
@@ -767,9 +770,67 @@ func volley(target):
 		pulse()
 
 
+# One copy of each partner is enough. An originating pool keeps its own bond.
+func skill_bond(upgrade = -1):
+	for i in [1] if hero == 0 else [0, 2]:
+		var bond = BONDS[i]
+		if upgrade != -1 and upgrade not in bond:
+			continue
+		if (levels[bond[0]] or bond[0] == upgrade) and (levels[bond[1]] or bond[1] == upgrade):
+			return i
+	return -1
+
+
+func time_slash(target):
+	if not target or target.hp <= 0:
+		return false
+	effect(target.p - Vector2(50, 50), target.p + Vector2(50, 50), HUES[3], 18)
+	cue("slash")
+	linked_hit(target, 40 * levels[3], 3, 1)
+	reaction(1)
+	return true
+
+
+func sweep_fire(beam, end):
+	var fallback = skill_bond()
+	if fallback < 0:
+		return
+	var fired = false
+	for pool in pools:
+		if pool.spent or pool.t <= 0 or (pool.p - player).dot(beam.axis) < 0:
+			continue
+		var contact = Geometry2D.get_closest_point_to_segment(pool.p, player, end)
+		if contact.distance_to(pool.p) > beam.radius + pool.r:
+			continue
+		pool.spent = true
+		fired = true
+		var radius = pool.r * 1.5
+		var link = pool.link if pool.link >= 0 else fallback
+		effect(pool.p, pool.p, Color("ffbb55"), radius, 0.36)
+		effect(pool.p, pool.p, HUES[1], radius * 0.78, 0.22)
+		var before = beam.blast_hits.size()
+		for e in enemies:
+			if e.hp > 0 and e not in beam.blast_hits and e.p.distance_to(pool.p) <= radius + e.r:
+				beam.blast_hits.append(e)
+				linked_hit(e, 36 if levels[1] == 1 else 48, 1, link)
+		if before < beam.blast_hits.size():
+			reaction(link)
+	if fired:
+		cue("breaks", 0.8)
+		announce("星光炮 · 引爆火圈")
+
+
 func ignite(pos, link = -1):
 	pools.append(
-		{link = link, p = pos, bursts = 0, t = 2.6, cd = 0.0, r = 86 if levels[1] == 1 else 115}
+		{
+			link = link,
+			p = pos,
+			spent = false,
+			bursts = 0,
+			t = 2.6,
+			cd = 0.0,
+			r = 86 if levels[1] == 1 else 115
+		}
 	)
 
 
@@ -917,10 +978,8 @@ func attacks(dt):
 	if levels[2] and timers[2] <= 0:
 		var radius = watch_radius()
 		var count = erase(radius, true, true)
-		if count and levels[3] and target and target.hp > 0:
-			effect(target.p - Vector2(50, 50), target.p + Vector2(50, 50), HUES[3], 18)
-			linked_hit(target, 40 * levels[3], 3, 1)
-			reaction(1)
+		if count and levels[3]:
+			time_slash(target)
 		contrib[2] += count
 		stats.record_cancel(self, count, false)
 		effect(player, player, HUES[2], radius, 0.5)
