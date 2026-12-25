@@ -68,7 +68,8 @@ const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
 var fast_finger := -1
-var fast_origin := Vector2.ZERO
+var action_offset := Vector2.ZERO
+var action_origin := Vector2.ZERO
 var fast_drag := false
 var fast_card := -1
 const DRAG_THRESHOLD := 18.0
@@ -88,8 +89,8 @@ func reset_slide():
 
 
 func aim_slide(pos):
-	# The thumb already owns focus. Use wide lanes including the gaps between buttons.
-	if pos.y >= TOUCH_SLOW.position.y:
+	action_offset = pos - action_origin
+	if action_offset.length() < 30:
 		reset_slide()
 		return
 	if slide_used:
@@ -97,12 +98,15 @@ func aim_slide(pos):
 	var box = Rect2()
 	var id = -1
 	var slot = -1
-	if pos.x >= 850 and pos.y >= 498:
-		box = TOUCH_SKILL if pos.x < 1132 else TOUCH_SPELL
-	elif pos.x >= 850 and pos.y >= 210 and offers and not trial_active:
-		slot = clampi(floori((pos.y - 290) / 69), 0, 2)
-		box = quick_box(slot)
-		id = offers[slot]
+	# Fan centred on up. The bottom sector cancels without firing.
+	var angle = rad_to_deg(Vector2.UP.angle_to(action_offset))
+	if action_offset.length() >= 52 and abs(angle) <= 125:
+		if abs(angle) >= 54:
+			box = TOUCH_SKILL if angle < 0 else TOUCH_SPELL
+		elif offers and not trial_active:
+			slot = clampi(roundi(angle / 36) + 1, 0, 2)
+			box = quick_box(slot)
+			id = offers[slot]
 	if box != slide_box or id != slide_id:
 		slide_box = box
 		slide_id = id
@@ -359,19 +363,25 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 				pause_game()
 			elif practice and practice_switch().has_point(mouse):
 				switch_counter()
-			elif touch_ui and TOUCH_SLOW.has_point(mouse) and fast_finger == -1:
+			elif (
+				touch_ui
+				and fast_finger == -1
+				and not stick.concentrated()
+				and (
+					TOUCH_SLOW.has_point(mouse)
+					or (pointer >= 0 and mouse.x >= 640 and mouse.y >= 606)
+				)
+			):
+				action_origin = point
+				action_offset = Vector2.ZERO
 				stick.press_slow(pointer)
 			elif touch_ui and not trial_active and offers and TOUCH_DETAIL.has_point(mouse):
 				read_offers()
-			elif (
-				pointer >= 0
-				and mouse.x >= stick.SIDEBAR_X
-				and fast_finger == -1
-				and not stick.concentrated()
-			):
+			elif pointer >= 0 and mouse.x >= 640 and fast_finger == -1 and not stick.concentrated():
 				# Delay direct taps so starting a swipe on a card doesn't spend it.
 				fast_finger = pointer
-				fast_origin = point
+				action_origin = point
+				action_offset = Vector2.ZERO
 				fast_drag = false
 				fast_card = -1
 				if offers and not trial_active:
@@ -421,26 +431,30 @@ func _input(event):
 					not event.canceled
 					and not fast_drag
 					and mode == Mode.PLAY
-					and event.position.distance_to(fast_origin) < DRAG_THRESHOLD
+					and event.position.distance_to(action_origin) < DRAG_THRESHOLD
 				):
-					if TOUCH_SKILL.has_point(fast_origin):
+					if TOUCH_SKILL.has_point(action_origin):
 						activate()
-					elif TOUCH_SPELL.has_point(fast_origin):
+					elif TOUCH_SPELL.has_point(action_origin):
 						spell()
 					elif fast_card >= 0 and offers and not trial_active:
 						for i in 3:
-							if quick_box(i).has_point(fast_origin) and offers[i] == fast_card:
+							if quick_box(i).has_point(action_origin) and offers[i] == fast_card:
 								pick(i)
 								break
 			elif event.index == stick.slow_finger:
 				reset_slide()
 			stick.release(event.index)
-		elif mode != Mode.PLAY or not stick.begin(event.index, event.position):
+		elif (
+			mode != Mode.PLAY
+			or event.position.x >= 640
+			or not stick.begin(event.index, event.position)
+		):
 			tap(event.position, event.index)
 		return
 	if event is InputEventScreenDrag:
 		if mode == Mode.PLAY and event.index == fast_finger:
-			if fast_drag or event.position.distance_to(fast_origin) >= DRAG_THRESHOLD:
+			if fast_drag or event.position.distance_to(action_origin) >= DRAG_THRESHOLD:
 				fast_drag = true
 				aim_slide(event.position)
 		elif mode == Mode.PLAY and event.index == stick.slow_finger:
@@ -937,7 +951,7 @@ func render_hud():
 				mid("暂时休息", 640, 193, 52, GOLD, true)
 				mid(
 					(
-						"战场任意处拖动，右手按住低速，松开高速"
+						"左手移动，右手推杆选技能，右下起杆低速"
 						if touch_ui
 						else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
 					),
@@ -987,10 +1001,10 @@ func guide_screen():
 		"暂停或继续"
 	]
 	if touch_ui:
-		keys = ["战场内拖动", "右下低速键", "技能", "符卡", "援助", "右上角"]
+		keys = ["左半屏", "右半屏", "技能", "符卡", "援助", "右上角"]
 		desc[0] = "按下处就是摇杆中心，轻推微调，松手停下"
-		desc[1] = "按住低速，上滑停留选技能、符卡或援助"
-		desc[4] = "点卡快选，点待选栏暂停查看或暂存"
+		desc[1] = "右下起杆低速，其他位置高速，回中重选"
+		desc[4] = "左上、正上、右上推杆选卡，也可点卡"
 	for i in keys.size():
 		label(keys[i], 332, 206 + i * 46, 19, SKY)
 		label(desc[i], 522, 206 + i * 46, 19)
@@ -1430,9 +1444,9 @@ func touch_panel():
 				label(level_name(i), 1208, y + 27, 18, MUTED)
 				row += 1
 		if row == 0:
-			mid("战场任意处拖动", 1131, 339, 23, WHITE, true)
-			mid("轻推微调，推远加速", 1131, 380, 20, SKY)
-			mid("右下按住低速，松开高速", 1131, 419, 19, MUTED)
+			mid("左手移动 · 右手选招", 1131, 339, 23, WHITE, true)
+			mid("左推技能，右推符卡", 1131, 380, 20, SKY)
+			mid("上推援助，右下起杆低速", 1131, 419, 19, MUTED)
 	else:
 		hud.draw_rect(TOUCH_DETAIL, Color(GOLD, 0.14 + maxf(0, assist_flash) * 0.15))
 		label("援助 × %d" % pending(), 1007, 262, 21, GOLD)
@@ -1467,7 +1481,7 @@ func touch_panel():
 		diamond(tip.x, tip.y, 4, ink)
 	var title = "低速集中" if slow else "高速散射"
 	var hint = (
-		("滑回此处再次选择" if slide_used else "上滑停留，滑回取消") if slow or fast_finger != -1 else "按住低速 · 侧栏滑选"
+		("回中再次选择" if slide_used else "推杆停留 · 回中取消") if slow or fast_finger != -1 else "底部低速 · 右手摇杆"
 	)
 	mid(title, center.x + 22, center.y - 3, 25, ink, true)
 	mid(hint, center.x + 22, center.y + 27, 17, WHITE)
@@ -1481,6 +1495,44 @@ func touch_panel():
 			slide_hold / slide_duration(),
 			GOLD
 		)
+
+	if slow or fast_finger != -1:
+		draw_action_stick()
+
+
+func draw_action_stick():
+	var p = action_origin.clamp(Vector2(110, 134), Vector2(1150, 668))
+	var ink = SKY if stick.concentrated() else WHITE
+	var thumb = p + action_offset.limit_length(61)
+	hud.draw_circle(p, 63, Color(DARK, 0.38))
+	hud.draw_arc(p, 63, 0, TAU, 48, Color(ink, 0.7), 2, true)
+	hud.draw_line(p, thumb, Color(ink, 0.45), 8, true)
+	hud.draw_circle(thumb, 26, Color(ink, 0.36))
+	hud.draw_arc(thumb, 26, 0, TAU, 40, ink, 2, true)
+	if slide_used:
+		return
+	for i in 5:
+		if i > 0 and i < 4 and (not offers or trial_active):
+			continue
+		var angle = deg_to_rad([-90, -36, 0, 36, 90][i])
+		var target = p + Vector2.UP.rotated(angle) * 101
+		var box = TOUCH_SKILL if i == 0 else (TOUCH_SPELL if i == 4 else quick_box(i - 1))
+		var selected = slide_box == box
+		var color = GOLD if selected else ink
+		hud.draw_circle(target, 25, Color(DARK, 0.86))
+		hud.draw_arc(target, 25, 0, TAU, 40, color, 2, true)
+		mid(["技能", "1", "2", "3", "符卡"][i], target.x, target.y + 7, 19, color)
+		if selected and slide_hold > 0:
+			hud.draw_arc(
+				target,
+				30,
+				-PI / 2,
+				-PI / 2 + TAU * minf(1, slide_hold / slide_duration()),
+				40,
+				GOLD,
+				4,
+				true
+			)
 
 
 func crystal(p, t, blink):

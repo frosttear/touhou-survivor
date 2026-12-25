@@ -194,9 +194,9 @@ func check_stick_resume():
 		Vector2(221, -55),
 		Vector2(322, 790),
 		Vector2.ZERO,
-		Vector2(640, 360),
-		Vector2(979, 1),
-		Vector2(979, 719)
+		Vector2(639, 360),
+		Vector2(639, 1),
+		Vector2(639, 719)
 	]:
 		touch(g, 2, point)
 		check(
@@ -210,7 +210,7 @@ func check_stick_resume():
 		touch(g, 2, point, false)
 	var drag = InputEventScreenDrag.new()
 	drag.index = 2
-	touch(g, 2, Vector2(720, 640))
+	touch(g, 2, Vector2(520, 640))
 	drag.position = Vector2(920, 640)
 	g._input(drag)
 	g._physics_process(0.05)
@@ -251,9 +251,9 @@ func check_stick_resume():
 	drag.position = Vector2(805, 335)
 	g._input(drag)
 	check(g.stick.finger == -1, "Released finger reclaimed stick")
-	touch(g, 1, Vector2(910, 420))
+	touch(g, 1, Vector2(610, 420))
 	check(
-		g.stick.finger == 1 and g.stick.center == Vector2(910, 420),
+		g.stick.finger == 1 and g.stick.center == Vector2(610, 420),
 		"Fresh touch missed after pause"
 	)
 	g.pause_game()
@@ -348,38 +348,48 @@ func check_clock_and_slide():
 	g.draft()
 	var drag = InputEventScreenDrag.new()
 	drag.index = 5
-	touch(g, 5, g.TOUCH_SLOW.get_center())
-	drag.position = Vector2(934, 550)
-	g._input(drag)
-	g._physics_process(0.19)
-	check(g.focus and g.skill_cd > 0, "Slide skill missed")
-	drag.position = Vector2(1130, 645)
-	g._input(drag)
-	drag.position = Vector2(950, 370)
-	g._input(drag)
-	g._physics_process(0.1)
-	check(g.upgrades == 0, "Accidental slide pick")
-	g._physics_process(0.3)
-	g._physics_process(0.5)
-	check(g.focus and g.upgrades == 1, "Slide spent multiple picks")
-	touch(g, 5, drag.position, false)
-	check(not g.stick.concentrated() and not g.slide_used, "Slide stuck")
-	g.skill_cd = 0
-	g.sp = 100
-	touch(g, 5, g.quick_box(0).get_center())
-	for target in [Vector2(940, 550), Vector2(1150, 600), Vector2(945, 380)]:
-		drag.position = g.TOUCH_SLOW.get_center()
-		g._input(drag)
-		g._physics_process(0.03)
-		check(not g.focus and g.upgrades == 1, "Crossing slow changed speed or spent card")
-		drag.position = target
-		g._input(drag)
-		for frame in 30:
-			g._physics_process(1.0 / 60)
-		check(not g.focus, "Fast slide changed speed")
-	check(g.skill_cd > 0 and g.cast_count == 1 and g.upgrades == 2, "Fast slide missed action")
-	touch(g, 5, drag.position, false)
-	check(g.fast_finger == -1 and not g.slide_used, "Fast slide stuck")
+	touch(g, 2, Vector2(240, 420))
+	for slow in [true, false]:
+		var origin = Vector2(785, 655 if slow else 390)
+		g.skill_cd = 0
+		g.sp = 100
+		var casts = g.cast_count
+		var picks = g.upgrades
+		var chosen = g.offers[1]
+		var level = g.levels[chosen]
+		touch(g, 5, origin)
+		for side in [-1, 1]:
+			drag.position = origin + Vector2(side * 54, -60)
+			g._input(drag)
+			g._physics_process(0.1)
+			check(g.slide_slot == side + 1, "Wrong aid direction")
+			drag.position = origin
+			g._input(drag)
+			g._physics_process(0.4)
+			check(g.upgrades == picks, "Return to center failed")
+		for offset in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP]:
+			drag.position = origin
+			g._input(drag)
+			drag.position = origin + offset * 75
+			g._input(drag)
+			g._physics_process(0.08)
+			check(g.upgrades == picks and g.stick.finger == 2, "Premature pick or lost stick")
+			for frame in 32:
+				g._physics_process(1.0 / 60)
+			check(g.focus == slow, "Right stick changed speed")
+		check(
+			(
+				g.skill_cd > 0
+				and g.cast_count == casts + 1
+				and g.upgrades == picks + 1
+				and g.levels[chosen] == level + 1
+			),
+			"Right stick missed action"
+		)
+		touch(g, 5, drag.position, false)
+		check(
+			not g.stick.concentrated() and g.fast_finger == -1 and not g.slide_used, "Stick stuck"
+		)
 	g.hud.free()
 	g.field.free()
 	g.free()
