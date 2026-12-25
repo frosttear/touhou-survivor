@@ -72,6 +72,8 @@ var aid_feedback := -1
 var aid_time := 0.0
 var skill_flash := 0.0
 var spell_flash := 0.0
+var fixed_wheel := true
+const WHEEL_CENTER = Vector2(1131, 550)
 var action_started := 0
 var action_offset := Vector2.ZERO
 var action_origin := Vector2.ZERO
@@ -276,7 +278,16 @@ func choice_box(i):
 	return Rect2(164 + i * 324, 168, 304, 393)
 
 
+func action_hit(box, point):
+	if fixed_wheel:
+		var side = -1 if box == TOUCH_SKILL else 1
+		return point.distance_to(WHEEL_CENTER + Vector2(94 * side, 0)) <= 45
+	return box.has_point(point)
+
+
 func quick_box(i):
+	if touch_ui and fixed_wheel:
+		return Rect2(1000 + 89 * i, 396 if i != 1 else 375, 84, 102)
 	if touch_ui:
 		return Rect2(998, 292 + 69 * i, 266, 64)
 	return Rect2(998, 510 + 59 * i, 264, 54)
@@ -414,9 +425,9 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 					for i in 3:
 						if quick_box(i).has_point(point):
 							tapped_card = offers[i]
-			elif touch_ui and TOUCH_SKILL.has_point(mouse):
+			elif touch_ui and action_hit(TOUCH_SKILL, mouse):
 				activate()
-			elif touch_ui and TOUCH_SPELL.has_point(mouse):
+			elif touch_ui and action_hit(TOUCH_SPELL, mouse):
 				spell()
 			elif not trial_active and not offers.is_empty():
 				if (TOUCH_DETAIL if touch_ui else DETAIL).has_point(mouse):
@@ -468,9 +479,9 @@ func _input(event):
 					and mode == Mode.PLAY
 					and event.position.distance_to(action_origin) < DRAG_THRESHOLD
 				):
-					if TOUCH_SKILL.has_point(action_origin):
+					if action_hit(TOUCH_SKILL, action_origin):
 						activate()
-					elif TOUCH_SPELL.has_point(action_origin):
+					elif action_hit(TOUCH_SPELL, action_origin):
 						spell()
 					elif tapped_card >= 0 and offers and not trial_active:
 						for i in 3:
@@ -1490,16 +1501,89 @@ func touch_panel():
 		hud.draw_rect(TOUCH_DETAIL, Color(GOLD, 0.14 + maxf(0, assist_flash) * 0.15))
 		label("援助 × %d" % pending(), 1007, 262, 21, GOLD)
 		label("暂停查看  ›", 1151, 262, 20)
-		for i in 3:
-			var r = quick_box(i)
-			var y = r.position.y
-			var id = offers[i]
-			var c = HUES[id]
-			hud.draw_rect(r, Color(c, 0.12))
-			portrait(ALLY[id], Rect2(1005, y + 7, 50, 50))
-			label(CARDS[id], 1065, y + 26, 21, c)
-			label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1216, y + 25, 17, GOLD)
-			label(quick_hint(id), 1065, y + 52, 15, WHITE)
+		if fixed_wheel:
+			draw_fixed_offers()
+		else:
+			draw_vertical_offers()
+	if fixed_wheel:
+		draw_fixed_wheel()
+	else:
+		draw_action_buttons()
+	draw_speed_panel()
+
+
+func draw_fixed_offers():
+	if slide_id >= 0 and offers[slide_slot] == slide_id:
+		var id = slide_id
+		mid(CARDS[id] + " · " + ["1阶 初鸣", "2阶 共鸣"][levels[id]], 1131, 313, 21, GOLD, true)
+		mid(HELP[id][levels[id]], 1131, 339, 17, WHITE)
+		var hint = quick_hint(id)
+		if hint != HELP[id][levels[id]]:
+			mid(hint, 1131, 363, 16, SKY)
+	else:
+		mid("上推预览援助", 1131, 325, 22, WHITE, true)
+		mid("松开确认 · 回中取消", 1131, 355, 18, MUTED)
+	for i in 3:
+		var id = offers[i]
+		var box = quick_box(i)
+		var active = slide_box == box
+		var color = GOLD if active else HUES[id]
+		var p = box.position
+		var x = box.get_center().x
+		hud.draw_rect(box, Color(color, 0.23 if active else 0.08))
+		portrait(ALLY[id], Rect2(x - 25, p.y + 5, 50, 50))
+		mid(CARDS[id], x, p.y + 75, 18, color)
+		var tier = "%d阶" % (levels[id] + 1)
+		if new_bonds(id):
+			tier += "觉醒"
+		mid(tier, x, p.y + 96, 17, GOLD if new_bonds(id) else WHITE)
+		if active:
+			trim(box, GOLD)
+
+
+func draw_fixed_wheel():
+	var p = WHEEL_CENTER
+	var active = stick.concentrated()
+	var ink = SKY if active else MUTED
+	hud.draw_circle(p, 46, Color(ink, 0.15 if active else 0.06))
+	hud.draw_arc(p, 46, 0, TAU, 48, Color(ink, 0.95 if active else 0.55), 2, true)
+	for degrees in [-90, -36, 0, 36, 90]:
+		var dir = Vector2.UP.rotated(deg_to_rad(degrees))
+		diamond(p.x + dir.x * 40, p.y + dir.y * 40, 3, ink)
+	var thumb = p + (action_offset.limit_length(31) if active else Vector2.ZERO)
+	hud.draw_line(p, thumb, Color(ink, 0.55), 6, true)
+	hud.draw_circle(thumb, 16, Color(ink, 0.48 if active else 0.22))
+	hud.draw_arc(thumb, 16, 0, TAU, 32, ink, 2, true)
+	for side in [-1, 1]:
+		var skill = side < 0
+		var box = TOUCH_SKILL if skill else TOUCH_SPELL
+		var center = p + Vector2(side * 94, 0)
+		var selected = slide_box == box
+		var ready = skill_cd <= 0 if skill else sp >= 100
+		var color = GOLD if skill else ROSE
+		var flash = skill_flash if skill else spell_flash
+		var edge = GOLD if selected else (color if ready or flash > 0 else RULE)
+		var status = ("可用" if ready else "%.1fs" % skill_cd) if skill else "%d%%" % sp
+		hud.draw_circle(center, 40, Color(color, (0.25 if selected else 0.09) + flash))
+		hud.draw_arc(center, 40, 0, TAU, 48, edge, 4 if selected else 2, true)
+		mid("技能" if skill else "符卡", center.x, p.y - 2, 21, WHITE, true)
+		mid(status, center.x, p.y + 21, 17, color if ready else MUTED)
+
+
+func draw_vertical_offers():
+	for i in 3:
+		var r = quick_box(i)
+		var y = r.position.y
+		var id = offers[i]
+		var c = HUES[id]
+		hud.draw_rect(r, Color(c, 0.12))
+		portrait(ALLY[id], Rect2(1005, y + 7, 50, 50))
+		label(CARDS[id], 1065, y + 26, 21, c)
+		label("觉醒" if new_bonds(id) else ("强化" if levels[id] else "新"), 1216, y + 25, 17, GOLD)
+		label(quick_hint(id), 1065, y + 52, 15, WHITE)
+
+
+func draw_action_buttons():
 	touch_action(
 		TOUCH_SKILL,
 		"技能",
@@ -1508,6 +1592,9 @@ func touch_panel():
 		skill_cd <= 0
 	)
 	touch_action(TOUCH_SPELL, "符卡", SPELL[hero] if sp >= 100 else "%d%%" % sp, ROSE, sp >= 100)
+
+
+func draw_speed_panel():
 	var center = TOUCH_SLOW.get_center()
 	var slow = stick.concentrated()
 	var ink = SKY if slow else MUTED
@@ -1529,10 +1616,11 @@ func touch_panel():
 		label(CARDS[aid_feedback], 1084, 647, 23, GOLD)
 		label("已选 · " + ["1阶 初鸣", "2阶 共鸣"][levels[aid_feedback] - 1], 1084, 678, 20, WHITE)
 		hud.draw_rect(TOUCH_SLOW, Color(GOLD, maxf(0, aid_time - 1.12)))
-	if slide_box.has_area():
-		trim(slide_box, GOLD)
-	if slow:
-		draw_action_stick()
+	if not fixed_wheel:
+		if slide_box.has_area():
+			trim(slide_box, GOLD)
+		if slow:
+			draw_action_stick()
 
 
 func aid_preview(id):

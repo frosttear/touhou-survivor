@@ -16,7 +16,7 @@ func menu(g):
 
 
 func option(i, side):
-	return Rect2(617 + side * 270, 186 + i * 89, 86, 66)
+	return Rect2(617 + side * 270, 139 + i * 82, 86, 66)
 
 
 func training(i):
@@ -46,6 +46,8 @@ func change(g, i, side):
 			g.shake_enabled = not g.shake_enabled
 		3:
 			g.full_effects = not g.full_effects
+		4:
+			g.fixed_wheel = not g.fixed_wheel
 	g.book.settings(g)
 
 
@@ -63,7 +65,7 @@ func tap(g, pos):
 		if RETURN.has_point(pos):
 			g.mode = g.Mode.MENU
 		elif g.mode == g.Mode.OPTIONS:
-			for i in 4:
+			for i in 5:
 				for side in 2:
 					if option(i, side).has_point(pos):
 						row = i
@@ -94,9 +96,9 @@ func key(g, k):
 			select(g, k - KEY_1)
 		elif g.mode == g.Mode.OPTIONS:
 			if k == KEY_UP:
-				row = (row + 3) % 4
+				row = (row + 4) % 5
 			if k == KEY_DOWN:
-				row = (row + 1) % 4
+				row = (row + 1) % 5
 			if k in [KEY_LEFT, KEY_RIGHT]:
 				change(g, row, k == KEY_RIGHT)
 	else:
@@ -108,7 +110,7 @@ func hover(g):
 	if g.mode == g.Mode.MENU:
 		return SETTINGS.has_point(g.mouse) or TRAIN.has_point(g.mouse) or ARCHIVE.has_point(g.mouse)
 	if g.mode == g.Mode.OPTIONS:
-		for i in 4:
+		for i in 5:
 			for side in 2:
 				if option(i, side).has_point(g.mouse):
 					return true
@@ -124,22 +126,37 @@ func draw(g):
 	var context = g.HERO[g.hero] + ("   /   困难" if g.hard else "   /   普通")
 	match g.mode:
 		g.Mode.OPTIONS:
-			g.mid("声音与画面", 640, 112, 40, g.GOLD, true)
+			g.mid("游戏设置", 640, 94, 40, g.GOLD, true)
 			var choices = [
 				"%d%%" % roundi(g.music.volume * 100) if g.music_enabled else "静音",
 				"%d%%" % roundi(g.sounds.volume * 100),
 				"开" if g.shake_enabled else "关",
-				"完整" if g.full_effects else "精简"
+				"完整" if g.full_effects else "精简",
+				"固定" if g.fixed_wheel else "浮动"
 			]
-			for i in 4:
+			for i in 5:
 				var y = option(i, 0).get_center().y + 8
 				g.label(
-					["背景音乐", "战斗音效", "受击震动", "战斗特效"][i], 333, y, 25, g.GOLD if row == i else g.WHITE
+					["背景音乐", "战斗音效", "受击震动", "战斗特效", "右手轮盘"][i],
+					333,
+					y,
+					25,
+					g.GOLD if row == i else g.WHITE
 				)
 				for j in 2:
 					g.button(option(i, j), ">" if j else "<", false)
 				g.mid(choices[i], 795, y, 24, g.WHITE)
-			g.mid("按左右键调整，上下键选项" if not g.touch_ui else "点击两侧箭头调整", 640, 563, 19, g.MUTED)
+			g.mid(
+				(
+					"固定在右侧栏，或浮动在指尖上方"
+					if row == 4
+					else ("按左右键调整，上下键选项" if not g.touch_ui else "点击两侧箭头调整")
+				),
+				640,
+				563,
+				19,
+				g.MUTED
+			)
 		g.Mode.TRAINING:
 			g.mid("符卡练习", 640, 95, 40, g.GOLD, true)
 			g.mid(context + "   /   一次受击结束，满灵力起步，无援助", 640, 151, 21)

@@ -376,6 +376,15 @@ func check_clock_and_slide():
 	drag.index = 5
 	touch(g, 2, Vector2(240, 420))
 	for origin in [Vector2(785, 655), Vector2(785, 390)]:
+		g.fixed_wheel = origin.y > 600
+		check(
+			(g.quick_box(0).position.x < g.quick_box(1).position.x) == g.fixed_wheel,
+			"Wrong offer layout"
+		)
+		check(
+			not g.fixed_wheel or not g.action_hit(g.TOUCH_SKILL, g.WHEEL_CENTER),
+			"Wheel hub casts skill"
+		)
 		g.skill_cd = 0
 		g.sp = 100
 		var casts = g.cast_count
@@ -1214,6 +1223,9 @@ func check_records():
 	key_press(g, KEY_LEFT)
 	g.tap(g.journal.option(1, 0).get_center())
 	g.tap(g.journal.option(2, 1).get_center())
+	check(g.fixed_wheel, "Fixed wheel should be default")
+	g.tap(g.journal.option(4, 1).get_center())
+	check(not g.fixed_wheel, "Wheel setting failed")
 	key_press(g, KEY_ESCAPE)
 	key_press(g, KEY_L)
 	key_press(g, KEY_1)
@@ -1276,7 +1288,9 @@ func check_records():
 	g.mode = g.Mode.RESULT
 	g.book.finish(g)
 	g.book = preload("res://chronicle.gd").new()
+	g.fixed_wheel = true
 	g.book.open(g, location)
+	check(not g.fixed_wheel, "Wheel preference lost")
 	check(
 		g.book.history().size() == 1 and g.book.best(g) > 0 and g.book.seen(14),
 		"History load failed"
