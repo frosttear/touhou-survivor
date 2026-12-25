@@ -349,8 +349,7 @@ func check_clock_and_slide():
 	var drag = InputEventScreenDrag.new()
 	drag.index = 5
 	touch(g, 2, Vector2(240, 420))
-	for slow in [true, false]:
-		var origin = Vector2(785, 655 if slow else 390)
+	for origin in [Vector2(785, 655), Vector2(785, 390)]:
 		g.skill_cd = 0
 		g.sp = 100
 		var casts = g.cast_count
@@ -376,7 +375,7 @@ func check_clock_and_slide():
 			check(g.upgrades == picks and g.stick.finger == 2, "Premature pick or lost stick")
 			for frame in 32:
 				g._physics_process(1.0 / 60)
-			check(g.focus == slow, "Right stick changed speed")
+			check(g.focus, "Right stick changed speed")
 		check(
 			(
 				g.skill_cd > 0
@@ -387,9 +386,14 @@ func check_clock_and_slide():
 			"Right stick missed action"
 		)
 		touch(g, 5, drag.position, false)
-		check(
-			not g.stick.concentrated() and g.fast_finger == -1 and not g.slide_used, "Stick stuck"
-		)
+		check(not g.stick.concentrated() and not g.slide_used, "Stick stuck")
+		g._physics_process(0.05)
+		check(not g.focus, "Release failed to restore full speed")
+	g.skill_cd = 0
+	touch(g, 5, g.TOUCH_SKILL.get_center())
+	g.action_started -= 500
+	touch(g, 5, g.TOUCH_SKILL.get_center(), false)
+	check(g.skill_cd <= 0, "Long hold cast on release")
 	g.hud.free()
 	g.field.free()
 	g.free()
