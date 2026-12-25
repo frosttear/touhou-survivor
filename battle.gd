@@ -66,6 +66,7 @@ var counter_flash := 0.0
 var magic = preload("res://player_magic.gd").new()
 var field := Field.new()
 var mode := Mode.MENU
+var choice_origin := Mode.PLAY
 var hero := 0
 var time := 0.0
 var player := Vector2.ZERO
@@ -127,6 +128,7 @@ var flash := 0.0
 
 func start_run():
 	mode = Mode.PLAY
+	choice_origin = Mode.PLAY
 	magic.clear()
 	lines.clear()
 	departing.clear()
@@ -235,8 +237,8 @@ func pick(index):
 	timers[id] = 0
 	offers.clear()
 	draft()
-	if offers.is_empty():
-		mode = Mode.PLAY
+	if mode == Mode.CHOICE and offers.is_empty():
+		mode = choice_origin
 	announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
 
 

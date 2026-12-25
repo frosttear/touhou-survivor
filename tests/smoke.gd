@@ -365,6 +365,61 @@ func key_press(g, code):
 	g._input(event)
 
 
+func check_pause_offers():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	g.kills = 17
+	g.draft()
+	g.skill_cd = 4
+	g.sp = 100
+	g.field.fan(Vector2(150, 150), 0, 1, 0, 120)
+	var saved = g.offers.duplicate()
+	key_press(g, KEY_ESCAPE)
+	key_press(g, KEY_F)
+	check(g.mode == g.Mode.CHOICE and g.offers == saved, "Pause rerolled aid")
+	g._physics_process(1.0)
+	key_press(g, KEY_ESCAPE)
+	check(g.mode == g.Mode.PAUSE and g.pending() == 2, "Cancel did not return to pause")
+	touch(g, 1, g.PAUSE_OFFERS.get_center())
+	touch(g, 1, g.TOUCH_BACK.get_center())
+	check(g.mode == g.Mode.PAUSE and g.offers == saved, "Lost held aid on touch")
+	touch(g, 1, g.PAUSE_OFFERS.get_center())
+	touch(g, 1, g.choice_box(1).get_center())
+	check(g.mode == g.Mode.CHOICE and g.pending() == 1 and g.levels[saved[1]] == 1, "Queued aid")
+	key_press(g, KEY_RIGHT)
+	key_press(g, KEY_ENTER)
+	check(
+		g.mode == g.Mode.PAUSE and g.upgrades == 2 and g.offers.is_empty(), "Auto-resumed after aid"
+	)
+	key_press(g, KEY_F)
+	g._physics_process(1.0)
+	check(
+		g.mode == g.Mode.PAUSE and g.time == 0 and g.skill_cd == 4 and g.sp == 100, "Pause leaked"
+	)
+	check(g.field.bullets[0].pos == Vector2(150, 150), "Bullet moved during draft")
+	key_press(g, KEY_P)
+	g.kills = 40
+	g.draft()
+	key_press(g, KEY_Q)
+	key_press(g, KEY_3)
+	check(g.upgrades == 3 and g.mode == g.Mode.PLAY, "Regular choice returned to pause")
+	g.kills = 80
+	g.draft()
+	g.trial_active = true
+	g.pause_game()
+	key_press(g, KEY_F)
+	check(g.mode == g.Mode.PAUSE and g.pending() == 1, "Spent aid in trial")
+	g.trial_active = false
+	g.mode = g.Mode.DECLARE
+	g.pause_game()
+	key_press(g, KEY_F)
+	key_press(g, KEY_ENTER)
+	check(g.mode == g.Mode.DECLARE, "Aid skipped spell declaration")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
 func check_encounters():
 	var g = preload("res://main.gd").new()
 	for hero in 2:
@@ -769,6 +824,7 @@ func _initialize():
 	check_patterns()
 	check_magic()
 	check_spell_clock()
+	check_pause_offers()
 	check_encounters()
 	check_practice()
 	check_modes()

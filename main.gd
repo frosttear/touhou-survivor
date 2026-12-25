@@ -58,6 +58,7 @@ var canvas: Node2D
 var music_enabled := true
 var music: Soundtrack
 const MENU_MUSIC = Rect2(75, 40, 208, 60)
+const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
 
@@ -94,9 +95,19 @@ func quick_box(i):
 	return Rect2(998, 510 + 59 * i, 264, 54)
 
 
+func can_read_offers():
+	return (
+		not practice
+		and not trial_active
+		and not offers.is_empty()
+		and (mode == Mode.PLAY or (mode == Mode.PAUSE and resume_mode == Mode.PLAY))
+	)
+
+
 func read_offers():
-	if trial_active or offers.is_empty():
+	if not can_read_offers():
 		return
+	choice_origin = mode
 	stick.clear()
 	card_select = 0
 	mode = Mode.CHOICE
@@ -180,14 +191,16 @@ func tap(point: Vector2):
 							pick(i)
 							break
 		Mode.CHOICE:
-			if touch_ui and TOUCH_BACK.has_point(mouse):
-				mode = Mode.PLAY
+			if (touch_ui or choice_origin == Mode.PAUSE) and TOUCH_BACK.has_point(mouse):
+				mode = choice_origin
 				return
 			for i in 3:
 				if choice_box(i).has_point(mouse):
 					pick(i)
 		Mode.PAUSE, Mode.RESULT:
-			if HOME.has_point(mouse):
+			if mode == Mode.PAUSE and PAUSE_OFFERS.has_point(mouse):
+				read_offers()
+			elif HOME.has_point(mouse):
 				mode = Mode.MENU
 			elif AGAIN.has_point(mouse):
 				if mode == Mode.PAUSE:
@@ -264,13 +277,15 @@ func _input(event):
 			if k == KEY_E:
 				activate()
 		Mode.PAUSE:
-			if enter or k in [KEY_P, KEY_ESCAPE]:
+			if k == KEY_F:
+				read_offers()
+			elif enter or k in [KEY_P, KEY_ESCAPE]:
 				mode = resume_mode
 			if k == KEY_Q:
 				mode = Mode.MENU
 		Mode.CHOICE:
 			if k in [KEY_Q, KEY_ESCAPE]:
-				mode = Mode.PLAY
+				mode = choice_origin
 			if k in [KEY_LEFT, KEY_A]:
 				card_select = (card_select + 2) % 3
 			if k in [KEY_RIGHT, KEY_D]:
@@ -336,6 +351,7 @@ func _process(dt):
 				for i in 3:
 					hand = hand or quick_box(i).has_point(mouse)
 		Mode.CHOICE:
+			hand = (touch_ui or choice_origin == Mode.PAUSE) and TOUCH_BACK.has_point(mouse)
 			for i in 3:
 				hand = hand or choice_box(i).has_point(mouse)
 		Mode.GUIDE:
@@ -344,6 +360,7 @@ func _process(dt):
 			hand = intermission_hover(mouse)
 		_:
 			hand = AGAIN.has_point(mouse) or HOME.has_point(mouse)
+			hand = hand or (can_read_offers() and PAUSE_OFFERS.has_point(mouse))
 	Input.set_default_cursor_shape(
 		Input.CURSOR_POINTING_HAND if hand or music_hover() else Input.CURSOR_ARROW
 	)
@@ -615,7 +632,7 @@ func render_hud():
 				choice_screen()
 			if mode == Mode.PAUSE:
 				hud.draw_rect(FULL, Color("040920d8"))
-				mid("暂时休息", 640, 273, 52, GOLD, true)
+				mid("暂时休息", 640, 193, 52, GOLD, true)
 				mid(
 					(
 						"左手拖动，右手轻点切换，长按临时切换"
@@ -623,12 +640,29 @@ func render_hud():
 						else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
 					),
 					640,
-					353,
+					264,
 					21
 				)
-				mid("擦弹可回复灵力，攒满后释放符卡清屏。", 640, 406, 19, MUTED)
+				pause_offers()
 				music_button(PAUSE_MUSIC)
 				nav("继续战斗")
+
+
+func pause_offers():
+	if practice or trial_active or resume_mode != Mode.PLAY:
+		mid("擦弹可回复灵力，攒满后释放符卡清屏。", 640, 365, 19, MUTED)
+		return
+	if not can_read_offers():
+		mid("暂无待选援助", 640, 365, 22, MUTED)
+		return
+	var r = PAUSE_OFFERS
+	hud.draw_rect(r, Color("29496c") if r.has_point(mouse) else Color("172e50"))
+	trim(r.grow(-4), GOLD)
+	for i in 3:
+		portrait(ALLY[offers[i]], Rect2(r.position + Vector2(20 + i * 55, 19), Vector2(52, 52)))
+	var title = "选择援助  × %d" % pending()
+	label(title if touch_ui else title + "    [ F ]", 610, 367, 25, GOLD, 241, CENTER, true)
+	label("›", 850, 367, 28, GOLD)
 
 
 func nav(action):
@@ -910,7 +944,9 @@ func choice_screen():
 		mid(HELP[id][levels[id]], x, 486, 17, WHITE)
 		draw_bonds(id, x, 523)
 		mid("[ %d ]" % (i + 1), x, 608, 21, GOLD)
-	if touch_ui:
+	if choice_origin == Mode.PAUSE:
+		button(TOUCH_BACK, "返回暂停菜单" if touch_ui else "返回暂停菜单   [ Esc ]", false)
+	elif touch_ui:
 		button(TOUCH_BACK, "暂存并返回", false)
 	else:
 		mid("数字键或点击选择    /    Q 或 Esc 暂存返回", 640, 672, 17, MUTED)
