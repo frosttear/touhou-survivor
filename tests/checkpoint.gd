@@ -122,6 +122,7 @@ static func check_fixture(t):
 
 
 static func run(t):
+	manor_knives(t)
 	check_visitor_resume(t)
 	legacy_final_loan(t)
 	check_fixture(t)
@@ -342,3 +343,23 @@ static func check_visitor_resume(t):
 				"Lost handoff after timeout"
 			)
 			dispose(g)
+
+
+static func manor_knives(t):
+	var g = Game.new()
+	g.checkpoint.load_fixture(g, false, false, false, true)
+	g.Manor.knives(g, Vector2(492, 100), 1, 0.9)
+	var b = g.field.bullets.back()
+	var p = b.pos
+	g.field.advance(0.4, g.AREA)
+	t.check(b.pos == p and b.hold > 0, "Knife not suspended")
+	g.checkpoint.pending = g.checkpoint.decode(
+		g, g.checkpoint.encode(g.checkpoint.capture(g, g.Mode.PLAY))
+	)
+	g.checkpoint.resume(g)
+	var resumed = g.field.bullets.back()
+	t.check(resumed.pos == p and is_equal_approx(resumed.hold, b.hold), "Knife delay lost")
+	g.field.advance(1.0, g.AREA)
+	t.check(resumed.pos != p and resumed.hold == 0, "Knife stopped permanently")
+	t.check([0, 12, 26, 40, 65].map(g.Manor.location) == [0, 1, 2, 3, 4], "Manor route sequence")
+	dispose(g)

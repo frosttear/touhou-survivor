@@ -43,6 +43,10 @@ static func volley(g, e):
 
 static func draw_visitor(g, e, p):
 	var id = visitor(g.incident, g.act)
+	if g.incident == 0 and e.has("guest"):
+		g.Manor.aura(g, e)
+		g.Manor.actor(g, p, id)
+		return
 	var ink = g.HUES[id]
 	var points = PackedVector2Array()
 	var uv = PackedVector2Array()
@@ -67,6 +71,11 @@ static func draw_spirit(g, e, p):
 	if e.role == g.director.ELITE:
 		size = 1.55
 	var flutter = sin((g.time - e.born) * 7)
+	if k == 0 and e.get("route", 0) in [1, 2, 3, 5]:
+		g.Manor.maid(g, p, size, flutter)
+		if e.fairy:
+			g.diamond(p.x, p.y - 24 * size, 4, g.director.COLORS[e.role])
+		return
 	g.draw_set_transform(p, 0, Vector2.ONE * size)
 	var o = Vector2.ZERO
 	g.draw_circle(o, 16, Color(ink, 0.16))
@@ -208,10 +217,12 @@ static func finish(g):
 		g.treasures.on_kill(g)
 		g.stats.on_kill(g)
 	g.boss.leaving = true
+	g.lines.clear()
 	g.lines = [
 		[3, RED_LINES[g.act][1] if g.incident == 0 else "听，前面又有谁在重复我的招式。"],
 		[g.hero, "这回听清了。前面那道回声，才是异变的源头。"]
 	]
+	g.lines.push_front([3, "能打破我的符卡，看来可以把调查交给你了。" if won else "时间到了。能躲过这招，前面的路也能走。"])
 	g.line_index = 0
 	g.intro_elapsed = 0
 	g.mode = g.Mode.DIALOGUE
@@ -255,7 +266,10 @@ static func shoot(g):
 				[s.BLOOM, s.ARCH, s.CURL, s.WING, s.COCOON, s.THREAD, s.LACE, s.BLOOM]
 			]
 		][g.act][e.part]
-		s.fire(g, e.p, actions[n], e.part, n)
+		if n in [2, 5]:
+			g.Manor.signature(g, n)
+		else:
+			s.fire(g, e.p, actions[n], e.part, n)
 	else:
 		g.Incidents.motif(g, g.incident, e.p, n, e.part, true)
 		if e.part:

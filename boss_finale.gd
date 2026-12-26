@@ -64,7 +64,20 @@ func draw(v):
 		var b = a + (Vector2.UP if timeout else p.direction_to(a)) * (25 + 8 * (i % 5)) * k * k
 		v.draw_line(a, b, Color(ICE, (1 - k) * 0.56), 2)
 		v.diamond(b.x, b.y, 6 * (1 - k), v.WHITE)
-	if timeout:
+	if v.visiting() and v.incident == 0:
+		var wing = 1 if timeout else -1
+		var rise = pow(u, 2)
+		for j in 3:
+			var t2 = maxf(0, rise - 0.055 * j)
+			v.Manor.actor(
+				v,
+				p + Vector2(wing * 260, -390) * t2,
+				v.boss.guest,
+				(1 - u) * (1.0 if j == 0 else 0.18)
+			)
+		if not timeout and t >= BREAK_AT:
+			burst(v, p, t - BREAK_AT, (t - BREAK_AT) / (duration - BREAK_AT), true, accent)
+	elif timeout:
 		thaw(v, p, u, core)
 	else:
 		var age = maxf(0, t - BREAK_AT)

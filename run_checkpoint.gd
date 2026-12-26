@@ -149,7 +149,8 @@ func capture(g, mode):
 				b.age,
 				b.spin,
 				b.bend,
-				b.direction
+				b.direction,
+				b.hold
 			]
 		)
 	return {
@@ -224,7 +225,7 @@ func decode(g, raw):
 	if not data.get("bullets") is Array or data.bullets.size() > g.Field.LIMIT:
 		return {}
 	for b in data.bullets:
-		if not b is Array or b.size() != 12:
+		if not b is Array or b.size() not in [12, 13]:
 			return {}
 	if not data.has_all(["boss", "highlights", "rng_state", "finale"]):
 		return {}
@@ -405,6 +406,7 @@ func resume(g):
 		b.spin = row[9]
 		b.bend = row[10]
 		b.direction = row[11]
+		b.hold = row[12] if row.size() > 12 else 0.0
 		g.field.bullets.append(b)
 	g.field.queue_redraw()
 	g.mode = g.Mode[data.mode]

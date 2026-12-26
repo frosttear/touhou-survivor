@@ -1,5 +1,6 @@
 extends "res://expedition.gd"
 
+const Manor = preload("res://manor.gd")
 const Scarlet = preload("res://scarlet.gd")
 const Incidents = preload("res://incidents.gd")
 const AID_KILLS = [[5, 35, 80, 125], [23, 60, 105, 150], [23, 60, 105, 150]]
@@ -309,7 +310,7 @@ func waves(dt):
 	director.dispatch(self, elapsed, false)
 	if elapsed >= 8 + beat * 4 and (elapsed < 40 or elapsed > 48):
 		if incident == 0 and elapsed >= 26 and elapsed < 40:
-			Scarlet.seam(self, beat, true)
+			Manor.knives(self, Vector2(492, 92), beat, 0.48)
 		elif elapsed < 48:
 			Incidents.motif(self, incident, Vector2(492, 126), beat, 0, true)
 		beat += 1

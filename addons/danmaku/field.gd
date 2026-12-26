@@ -18,6 +18,7 @@ class Bullet:
 	var ink := Color.TRANSPARENT
 	var origin: Vector2
 	var age := 0.0
+	var hold := 0.0
 	var spin := 0.0
 	var bend := 0.0
 	var direction: Vector2
@@ -76,6 +77,10 @@ func advance(dt: float, bounds: Rect2, center := Vector2.ZERO, outer := 0.0, inn
 			var d = b.pos.distance_squared_to(center)
 			if d >= inner * inner and d < outer * outer:
 				advance_time = 0.0
+		if b.hold > 0:
+			var wait = minf(advance_time, b.hold)
+			advance_time -= wait
+			b.hold -= wait
 		if b.ink.a == 0:
 			b.pos += b.velocity * advance_time
 		elif advance_time > 0:

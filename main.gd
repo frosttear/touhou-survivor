@@ -1416,7 +1416,10 @@ func _draw():
 	if RouteUI.active(self):
 		return
 	if act >= 0 and mode not in [Mode.MENU, Mode.ARCHIVE, Mode.OPTIONS, Mode.GUIDE, Mode.TRAINING]:
-		Incidents.scene(self, incident, Rect2(0, 0, 984, 720))
+		if incident == 0 and not in_ex:
+			Manor.backdrop(self)
+		else:
+			Incidents.scene(self, incident, Rect2(0, 0, 984, 720))
 	if mode == Mode.FINALE:
 		finale.draw(self)
 		return
@@ -2148,6 +2151,8 @@ func road_status():
 		return
 	var section = clampi(director.section, 0, director.STARTS.size() - 1)
 	var step = ["先锋", "两翼夹击", "纵队推进", "收尾", "收尾", "最后攻势"][section]
+	if incident == 0:
+		step = Manor.PLACES[Manor.location(elapsed)]
 	var ink = Incidents.INK[incident]
 	mid(
 		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  关底还有 %d 秒" % remaining,
