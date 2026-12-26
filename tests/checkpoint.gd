@@ -21,7 +21,64 @@ static func reload_game(t, g, location):
 	return next
 
 
+static func check_fixture(t):
+	var g = Game.new()
+	g.checkpoint.load_fixture(g)
+	t.check(
+		g.checkpoint.fixture and g.mode == g.Mode.PAUSE and g.resume_mode == g.Mode.PLAY,
+		"Test save did not pause"
+	)
+	t.check(
+		(
+			g.act == 2
+			and not g.in_ex
+			and g.director.section == 0
+			and g.director.wave == 3
+			and is_equal_approx(g.time - g.stage_origin, 3.0)
+		),
+		"Wrong fixture wave"
+	)
+	t.check(
+		g.enemies.filter(func(e): return is_equal_approx(e.born - g.stage_origin, 3.0)).size() == 5,
+		"Missing third formation"
+	)
+	t.check(
+		g.upgrades == 8 and g.treasures.held.size() == 3 and g.inv <= 0 and g.hp == 5,
+		"Test rewards or hit protection"
+	)
+	var initial = g.time
+	g.tap(g.AGAIN.get_center())
+	for i in 100:
+		g.step(1.0 / 60, Vector2.ZERO, false)
+	t.check(g.director.wave == 4, "Test save did not advance")
+	g.pause_game()
+	g.tap(g.RESET_TEST.get_center())
+	t.check(
+		g.mode == g.Mode.PAUSE and g.time == initial and g.director.wave == 3,
+		"Failed to rewind test"
+	)
+	t.check(
+		not g.book.path and not g.checkpoint.active and not g.checkpoint.path,
+		"Test storage is writable"
+	)
+	g.mode = g.Mode.RESULT
+	g.retry()
+	t.check(g.mode == g.Mode.PAUSE and g.time == initial, "Result retry lost test")
+	g.tap(g.HOME.get_center())
+	t.check(
+		(
+			g.mode == g.Mode.MENU
+			and not g.checkpoint.fixture
+			and not g.checkpoint.pending
+			and not g.book.history()
+		),
+		"Test leaked into normal profile"
+	)
+	dispose(g)
+
+
 static func run(t):
+	check_fixture(t)
 	var path = "user://test-continue-%d.dat" % Time.get_ticks_usec()
 	var g = Game.new()
 	g.checkpoint.open(g, path)

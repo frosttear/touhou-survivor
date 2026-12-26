@@ -48,6 +48,8 @@ var player_magic_keys = ("beams seal graze_time graze_count sparks").split(" ")
 var stage_director_keys = ("section wave next").split(" ")
 var boss_finale_keys = ("origin remnants timeout short_form duration").split(" ")
 
+const FIXTURE_PATH = "res://fixtures/act3-wave3.save"
+var fixture = false
 var path = ""
 var web
 var pending = {}
@@ -335,6 +337,16 @@ func link_targets(g, targets):
 		targets[i] = target(g, targets[i])
 
 
+# Test runs have neither a writable profile nor an autosave location.
+func load_fixture(g):
+	pending = decode(g, FileAccess.get_file_as_string(FIXTURE_PATH))
+	if not pending:
+		warning = "测试存档版本不兼容，请重新生成"
+		return
+	fixture = true
+	resume(g)
+
+
 func resume(g):
 	if not pending:
 		return
@@ -379,7 +391,7 @@ func resume(g):
 		g.field.bullets.append(b)
 	g.field.queue_redraw()
 	g.mode = g.Mode[data.mode]
-	active = true
+	active = not fixture
 	last_mode = g.mode
 	last_time = g.time
 	saved_trial = g.trial_active

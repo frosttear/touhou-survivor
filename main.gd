@@ -113,6 +113,8 @@ var music: Soundtrack
 var sounds: Node
 const MENU_MUSIC = Rect2(75, 40, 208, 60)
 const PAUSE_OFFERS = Rect2(399, 313, 482, 90)
+const RESET_TEST = Rect2(399, 449, 233, 60)
+const TEST_MUSIC = Rect2(648, 449, 233, 60)
 const PAUSE_MUSIC = Rect2(536, 449, 208, 60)
 
 var background_callback
@@ -419,6 +421,9 @@ func clear_controls(keep_thumb := false):
 
 
 func retry():
+	if checkpoint.fixture:
+		checkpoint.resume(self)
+		return
 	book.finish(self)
 	if act >= 0:
 		plan()
@@ -540,9 +545,17 @@ func _ready():
 	audio_cue.connect(sounds.play)
 	music = Soundtrack.new()
 	add_child(music)
-	book.open(self)
-	if get_tree().current_scene == self:
-		checkpoint.open(self)
+	var live = get_tree().current_scene == self
+	var test_slot = "--test=3-3" in OS.get_cmdline_user_args()
+	if OS.has_feature("web"):
+		var loc = JavaScriptBridge.get_interface("location")
+		test_slot = loc.search == "?test=3-3" or loc.hash == "#test=3-3"
+	if live and test_slot:
+		checkpoint.load_fixture(self)
+	else:
+		book.open(self)
+		if live:
+			checkpoint.open(self)
 	touch_ui = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(clear_controls)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -667,10 +680,32 @@ func switch_counter():
 	counter_flash = 0
 
 
+func return_home():
+	book.finish(self)
+	if checkpoint.fixture:
+		if OS.has_feature("web"):
+			var loc = JavaScriptBridge.get_interface("location")
+			if loc.protocol in ["https:", "http:"]:
+				JavaScriptBridge.get_interface("history").replaceState(null, "", loc.pathname)
+		checkpoint = preload("res://run_checkpoint.gd").new()
+		book = preload("res://chronicle.gd").new()
+		journal = preload("res://journal_ui.gd").new()
+		start_run()
+		hero = 0
+		if is_inside_tree() and get_tree().current_scene == self:
+			book.open(self)
+			checkpoint.open(self)
+	mode = Mode.MENU
+
+
+func pause_music_box():
+	return TEST_MUSIC if checkpoint.fixture else PAUSE_MUSIC
+
+
 func music_hover():
 	return (
 		(mode == Mode.MENU and MENU_MUSIC.has_point(mouse))
-		or (mode == Mode.PAUSE and PAUSE_MUSIC.has_point(mouse))
+		or (mode == Mode.PAUSE and pause_music_box().has_point(mouse))
 	)
 
 
@@ -721,6 +756,9 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 		damage_tab = tab
 		return
 	if RouteUI.tap(self, point) or journal.tap(self, point):
+		return
+	if mode == Mode.PAUSE and checkpoint.fixture and RESET_TEST.has_point(point):
+		checkpoint.resume(self)
 		return
 	if music_hover():
 		toggle_music()
@@ -796,8 +834,7 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 			elif mode == Mode.PAUSE and pause_offer_box().has_point(mouse):
 				read_offers()
 			elif HOME.has_point(mouse):
-				book.finish(self)
-				mode = Mode.MENU
+				return_home()
 			elif AGAIN.has_point(mouse):
 				if mode == Mode.PAUSE:
 					mode = resume_mode
@@ -941,12 +978,14 @@ func handle_input(event):
 			if k == KEY_E:
 				activate()
 		Mode.PAUSE:
-			if k == KEY_F:
+			if k == KEY_R and checkpoint.fixture:
+				checkpoint.resume(self)
+			elif k == KEY_F:
 				read_offers()
 			elif enter or k in [KEY_P, KEY_ESCAPE]:
 				mode = resume_mode
 			if k == KEY_Q:
-				mode = Mode.MENU
+				return_home()
 		Mode.CHOICE:
 			if k in [KEY_Q, KEY_ESCAPE]:
 				mode = choice_origin
@@ -966,8 +1005,7 @@ func handle_input(event):
 			if enter or k == KEY_R:
 				retry()
 			if k == KEY_ESCAPE:
-				book.finish(self)
-				mode = Mode.MENU
+				return_home()
 
 
 func _physics_process(dt):
@@ -1103,7 +1141,13 @@ func _process(dt):
 	Input.set_default_cursor_shape(
 		(
 			Input.CURSOR_POINTING_HAND
-			if hand or RouteUI.hover(self) or music_hover() or journal.hover(self)
+			if (
+				hand
+				or (checkpoint.fixture and mode == Mode.PAUSE and RESET_TEST.has_point(mouse))
+				or RouteUI.hover(self)
+				or music_hover()
+				or journal.hover(self)
+			)
 			else Input.CURSOR_ARROW
 		)
 	)
@@ -1666,7 +1710,9 @@ func render_hud():
 			if mode == Mode.PAUSE:
 				hud.draw_rect(FULL, Color("040920d8"))
 				mid("暂时休息", 640, 193, 52, GOLD, true)
-				if checkpoint.active:
+				if checkpoint.fixture:
+					mid("测试起点 · 第三幕道中第三批   /   不写入正式存档", 640, 226, 17, GOLD)
+				elif checkpoint.active:
 					var message = "已保存本局，返回选角后可继续调查" if not trial_active else "已保存本局，重新载入将从耐久宣告开始"
 					mid(
 						checkpoint.warning if checkpoint.warning else message,
@@ -1696,7 +1742,9 @@ func render_hud():
 						pause_bonds()
 				if investigating:
 					mid(evidence_text(), 640, 542, 17, GOLD)
-				music_button(PAUSE_MUSIC)
+				if checkpoint.fixture:
+					button(RESET_TEST, "重置测试" if touch_ui else "重置测试  [ R ]", false)
+				music_button(pause_music_box())
 				nav("继续战斗")
 				if not practice and not spell_lab and upgrades:
 					draw_lineup(628)
@@ -1745,7 +1793,7 @@ func pause_offers():
 
 
 func nav(action):
-	button(HOME, "返回选角", false)
+	button(HOME, "退出测试" if checkpoint.fixture else "返回选角", false)
 	button(AGAIN, action)
 
 
@@ -2442,7 +2490,7 @@ func result_screen(data = null, history_tab = -1):
 		mid("珍宝触发    " + "    /    ".join(items), 640, 78, 16, GOLD)
 	journal.result(self, data, archive)
 	if not archive:
-		nav("再来一局")
+		nav("重置测试" if checkpoint.fixture else "再来一局")
 
 
 func draw_stick():
