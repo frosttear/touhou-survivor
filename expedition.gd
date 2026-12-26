@@ -591,3 +591,9 @@ func step(dt, direction, slow):
 		night_stop = beat >= 3.2 and beat < 4
 		bullet_speed = 0.0 if night_stop else (1.45 if beat >= 4.0 else 1.0)
 	super.step(dt, direction, slow)
+
+
+func trial_summary():
+	if trial == Trial.SKIP:
+		return "跳过试炼"
+	return TRIAL_NAMES[trial] + " · " + ("评级 " if trial_success else "") + trial_grade()

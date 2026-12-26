@@ -2059,6 +2059,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_history_pages()
 	check_damage_sources()
 	check_reserve_wheel()
 	check_mastery()
@@ -2676,6 +2677,111 @@ func check_damage_sources():
 	check(
 		g.stats.breakdown(g)[0] == 40 and g.stats.breakdown(g)[3] == 960 - enemy.hp,
 		"Treasure mixed into pilot"
+	)
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_history_pages():
+	var g = preload("res://main.gd").new()
+	var j = g.journal
+	var location = "user://pages-%d.cfg" % Time.get_ticks_usec()
+	var b = g.book
+	b.path = location
+	key_press(g, KEY_J)
+	key_press(g, KEY_RIGHT)
+	check(
+		g.mode == g.Mode.ARCHIVE and not j.entry and j.history_index == 0,
+		"Empty history navigation"
+	)
+	key_press(g, KEY_ESCAPE)
+	b.file.set_value("history", "runs", [[1, false, false, 230, 1, "旧记录", [1, 0, 1, 0, 0, 0], 0]])
+	g.start_run()
+	g.hero = 1
+	g.hard = true
+	g.kills = 12
+	g.time = 64
+	g.levels[2] = 1
+	g.levels[3] = 2
+	g.stats.direct[g.Origin.SHOT] = 810
+	g.link_damage[1] = 120
+	g.reactions[1] = 3
+	g.treasures.take(g)
+	var item = g.treasures.held[0]
+	g.treasures.uses[item] = 5
+	g.mode = g.Mode.RESULT
+	b.finish(g)
+	g.plan()
+	g.hero = 0
+	g.hard = false
+	g.time = 300
+	g.kills = 125
+	g.levels[0] = 3
+	g.stats.direct[0] = 1000
+	g.mode = g.Mode.RESULT
+	b.finish(g)
+	g.damage_tab = 2
+	touch(g, 1, j.RESULT_HISTORY.get_center())
+	check(
+		g.mode == g.Mode.ARCHIVE and j.from_results and j.history_tab == 2 and j.entry.kills == 125,
+		"Result to history"
+	)
+	key_press(g, KEY_RIGHT)
+	check(
+		(
+			j.history_tab == 2
+			and j.entry.hero == 1
+			and j.entry.levels[3] == 2
+			and j.entry.links == [1]
+			and j.entry.totals == [810, 0, 120, 0]
+		),
+		"Previous run changed"
+	)
+	touch(g, 1, g.damage_box(0).get_center())
+	check(j.history_tab == 0 and g.damage_tab == 2, "Archive changed live tab")
+	touch(g, 1, j.OLDER.get_center())
+	key_press(g, KEY_RIGHT)
+	check(j.entry.legacy and j.history_index == 2 and not j.entry.has("direct"), "Legacy record")
+	key_press(g, KEY_P)
+	check(j.gallery, "Missing gallery")
+	key_press(g, KEY_P)
+	touch(g, 1, j.NEWER.get_center())
+	check(j.entry.kills == 12 and not j.gallery, "History lost position")
+	key_press(g, KEY_ESCAPE)
+	check(
+		(
+			g.mode == g.Mode.RESULT
+			and g.kills == 125
+			and g.damage_tab == 2
+			and b.history().size() == 3
+		),
+		"Return to live result"
+	)
+	var saved = ConfigFile.new()
+	check(saved.load(location) == OK, "Save history")
+	var restored = b.report(saved.get_value("history", "runs")[1])
+	check(
+		(
+			restored.hard
+			and restored.direct[g.Origin.SHOT] == 810
+			and restored.treasures[item] == 5
+			and restored.time == 64
+			and restored.link_damage[1] == 120
+			and restored.date.length() == 16
+		),
+		"Reload detailed history"
+	)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(location))
+	b.path = ""
+	for i in b.HISTORY_LIMIT + 2:
+		g.start_run()
+		g.kills = i
+		g.mode = g.Mode.RESULT
+		b.finish(g)
+	check(
+		b.history().size() == b.HISTORY_LIMIT and b.report(b.history().back()).kills == 2,
+		"History retention"
 	)
 	g.hud.free()
 	g.field.free()

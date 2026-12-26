@@ -6,6 +6,8 @@ var failed := false
 var pages := [1, 2, 4]
 var selected := 0
 var resolved := false
+const HISTORY_LIMIT = 30
+var last_result: Dictionary = {}
 
 
 func open(g, location = "user://mist-v1.cfg"):
@@ -125,6 +127,80 @@ func history():
 	return file.get_value("history", "runs", [])
 
 
+# Preserve the original nine fields. Older records have no combat details.
+func report(row):
+	var data = {
+		hero = row[0],
+		hard = row[1],
+		won = row[2],
+		score = row[3],
+		peak = row[4],
+		title = row[5],
+		levels = row[6],
+		captures = row[7],
+		kind = row[8] if row.size() > 8 else "",
+		legacy = row.size() < 10
+	}
+	if not data.legacy:
+		data.merge(row[9])
+	return data
+
+
+func snapshot(g):
+	var s = g.stats
+	var details = {
+		date = Time.get_datetime_string_from_system(false, true).left(16),
+		time = int(g.time),
+		kills = g.kills,
+		grazes = g.grazes,
+		survived = g.survived_spells.size(),
+		act = g.act,
+		in_ex = g.in_ex,
+		lake_clear = g.lake_clear,
+		core = 4 in g.survived_spells,
+		route = g.route_name() if g.act >= 0 else "",
+		itinerary = g.itinerary if g.act >= 0 else [],
+		note = g.evidence_text() if g.act >= 0 else "",
+		treasures = g.treasures.uses,
+		totals = s.breakdown(g),
+		direct = s.direct,
+		aids = s.damage_order(g),
+		links = [],
+		link_damage = g.link_damage,
+		reactions = g.reactions,
+		triggers = g.triggers,
+		combos = g.combos,
+		cleaned = g.cleaned,
+		counters = g.counters,
+		thaw_count = g.thaw_count,
+		contrib = g.contrib,
+		best_kills = s.best_kills,
+		best_grazes = s.best_grazes,
+		close_calls = s.close_calls,
+		best_clean = s.best_clean,
+		best_rank_time = s.best_rank_time,
+		hits = s.hits,
+		cause = s.cause,
+		advice = s.advice,
+		best = maxi(best(g), s.score(g)),
+		lead = s.lead(g),
+		highlight = s.defense if s.best_cancel >= 20 or not s.highlight else s.highlight
+	}
+	if g.act < 0 and g.lake_clear:
+		details.note = g.trial_summary() + "    /    " + g.PACT_NAMES[g.pact]
+		if g.pact != g.Pact.NONE:
+			details.note += " × %d" % g.pact_uses
+	for i in g.BONDS.size():
+		if g.reactions[i] or g.triggers[i] or g.link_damage[i] or g.bond_stage(i) != g.Link.MISSING:
+			details.links.append(i)
+	details.links.sort_custom(func(a, b): return g.link_damage[a] > g.link_damage[b])
+	var kind = ("真结局" if g.won else "EX 止步") if g.in_ex else ("三幕" if g.act >= 0 else "短篇")
+	return (
+		[g.hero, g.hard, g.won, s.score(g), g.peak, s.title(g), g.levels, g.captures, kind, details]
+		. duplicate(true)
+	)
+
+
 func finish(g):
 	if resolved or g.practice or g.mode not in [g.Mode.RESULT, g.Mode.ENDING]:
 		return
@@ -141,20 +217,10 @@ func finish(g):
 		var score = g.stats.score(g)
 		file.set_value("best", key(g, 0), maxi(best(g), score))
 		var runs = history()
-		runs.push_front(
-			[
-				g.hero,
-				g.hard,
-				g.won,
-				score,
-				g.peak,
-				g.stats.title(g),
-				g.levels.duplicate(),
-				g.captures,
-				("真结局" if g.won else "EX 止步") if g.in_ex else ("三幕" if g.act >= 0 else "短篇")
-			]
-		)
-		if runs.size() > 6:
+		var entry = snapshot(g)
+		last_result = report(entry)
+		runs.push_front(entry)
+		while runs.size() > HISTORY_LIMIT:
 			runs.pop_back()
 		file.set_value("history", "runs", runs)
 	flush()
@@ -191,6 +257,7 @@ func count_at_least(target):
 
 func begin_run():
 	resolved = false
+	last_result = {}
 	highlights.clear()
 	var active = []
 	for i in IDS.size():

@@ -1297,7 +1297,7 @@ func _draw():
 		or mode in [Mode.DIALOGUE, Mode.DECLARE, Mode.ARCHIVE, Mode.TRAINING, Mode.OPTIONS]
 	):
 		return
-	if mode in [Mode.MENU, Mode.GUIDE, Mode.RESULT]:
+	if mode in [Mode.MENU, Mode.GUIDE, Mode.RESULT, Mode.ARCHIVE]:
 		for i in 90:
 			var opacity = 0.70 * pow(i / 90.0, 2)
 			draw_rect(Rect2(0, i * 8, 1280, 8), Color(0.01, 0.03, 0.11, opacity))
@@ -1309,7 +1309,7 @@ func _draw():
 			draw_set_transform(p, i + clock, Vector2(1, 0.46))
 			draw_circle(Vector2.ZERO, 2.5 + i % 4, Color("ffb5daaa"), true, -1, true)
 		draw_set_transform(Vector2.ZERO)
-		if mode != Mode.RESULT:
+		if mode not in [Mode.RESULT, Mode.ARCHIVE]:
 			menu()
 	else:
 		draw_rect(FULL, Color("050c24a8"))
@@ -2188,12 +2188,11 @@ func current_damage_tab():
 	return DamageGroup.AID if levels.count(0) < levels.size() else DamageGroup.PILOT
 
 
-func draw_damage_chart():
-	var totals = stats.breakdown(self)
+func draw_damage_chart(data, tab):
+	var totals = data.totals
 	var total = 0
 	for amount in totals:
 		total += amount
-	var tab = current_damage_tab()
 	label("总伤害  %d" % total, 280, 324, 19, WHITE, -1, 0, true)
 	label("点选查看明细" if touch_ui else "点击或按 1 至 4 查看明细", 619, 323, 16, MUTED, 378, RIGHT)
 	for i in totals.size():
@@ -2211,22 +2210,19 @@ func draw_damage_chart():
 	var ids = []
 	match tab:
 		DamageGroup.AID:
-			ids = stats.damage_order(self)
+			ids = data.aids
 		DamageGroup.BOND:
-			for i in BONDS.size():
-				if reactions[i] or triggers[i] or link_damage[i] or bond_stage(i) != Link.MISSING:
-					ids.append(i)
-			ids.sort_custom(func(a, b): return link_damage[a] > link_damage[b])
+			ids = data.links
 		DamageGroup.PILOT:
 			ids = [Origin.SHOT, Origin.SKILL, Origin.SPELL, Origin.COUNTER]
 		DamageGroup.EXTRA:
 			for id in [Origin.PETAL, Origin.COMET, Origin.PACT]:
-				if stats.direct.has(id):
+				if data.direct.has(id):
 					ids.append(id)
 	var bond = tab == DamageGroup.BOND
 	var high = 1
 	for id in ids:
-		high = maxi(high, link_damage[id] if bond else stats.direct.get(id, 0))
+		high = maxi(high, data.link_damage[id] if bond else data.direct.get(id, 0))
 	var rows = (ids.size() + 1) / 2 if ids.size() > 6 else maxi(1, ids.size())
 	var width = 352 if ids.size() > 6 else 714
 	var pitch = mini(34, 138 / rows)
@@ -2235,27 +2231,33 @@ func draw_damage_chart():
 		var x = 280 + 368 * (i / rows)
 		var y = 412 + (i % rows) * pitch
 		var ink = DAMAGE_COLORS[tab]
-		var amount = link_damage[id] if bond else stats.direct.get(id, 0)
+		var amount = data.link_damage[id] if bond else data.direct.get(id, 0)
 		var offset = 145
 		if bond:
 			pair_portraits(id, x, y - 10, 20)
 			var name_text = BONDS[id][2]
-			if triggers[id] and width > 400:
+			if data.triggers[id] and width > 400:
 				name_text += " · " + AWAKEN[id]
 			label(name_text, x + 48, y + 6, 16, ink)
 			offset = 338 if width > 400 else 180
 			var count_x = 248 if width > 400 else 132
-			label("×%d" % reactions[id], x + count_x, y + 5, 14, MUTED)
+			label("×%d" % data.reactions[id], x + count_x, y + 5, 14, MUTED)
 		elif tab == DamageGroup.AID:
 			ink = HUES[id]
 			portrait(id, Rect2(x, y - 10, 20, 20))
 			label(CARDS[id], x + 26, y + 6, 16, ink, 79)
-			label(level_name(id), x + 105, y + 5, 14, GOLD if levels[id] == 3 else MUTED)
+			label(
+				AID_STAGES[data.levels[id] - 1],
+				x + 105,
+				y + 5,
+				14,
+				GOLD if data.levels[id] == 3 else MUTED
+			)
 		else:
 			var names = {
 				Origin.SHOT: "普通射击",
-				Origin.SKILL: SKILL[hero],
-				Origin.SPELL: SPELL[hero],
+				Origin.SKILL: SKILL[data.hero],
+				Origin.SPELL: SPELL[data.hero],
 				Origin.COUNTER: "擦弹反击",
 				Origin.PETAL: Treasures.NAMES[Treasures.PETAL],
 				Origin.COMET: Treasures.NAMES[Treasures.COMET],
@@ -2271,48 +2273,54 @@ func draw_damage_chart():
 		label(str(amount), x + width - 73, y + 6, 16, GOLD if amount == high else WHITE, 73, RIGHT)
 	if not ids:
 		mid(["", "暂无输出援护", "本局尚未形成羁绊", "珍宝和契约未直接造成伤害"][tab], 640, 467, 19, MUTED)
-	var notes = ["符卡消弹 %d" % cleaned, "反击 %d" % counters, "联动 %d" % combos]
-	if levels[2]:
-		notes.append("怀表消弹 %d" % contrib[2])
-	if levels[5]:
-		notes.append("冻结 %d 次" % contrib[5])
+	var notes = ["符卡消弹 %d" % data.cleaned, "反击 %d" % data.counters, "联动 %d" % data.combos]
+	if data.levels[2]:
+		notes.append("怀表消弹 %d" % data.contrib[2])
+	if data.levels[5]:
+		notes.append("冻结 %d 次" % data.contrib[5])
 	if bond:
-		notes = ["联动 %d 次" % combos]
-		if thaw_count:
-			notes.append("碎冰消弹 %d 发" % thaw_count)
-		if reactions[6]:
-			notes.append("冷却缩短 %.1f 秒" % (1.5 * reactions[6]))
+		notes = ["联动 %d 次" % data.combos]
+		if data.thaw_count:
+			notes.append("碎冰消弹 %d 发" % data.thaw_count)
+		if data.reactions[6]:
+			notes.append("冷却缩短 %.1f 秒" % (1.5 * data.reactions[6]))
 	mid("    /    ".join(notes), 640, 553, 16, SKY)
 
 
-func result_screen():
+func result_screen(data = null, history_tab = -1):
+	var archive = data != null
+	if not archive:
+		data = book.last_result if book.last_result else book.report(book.snapshot(self))
+	var tab = history_tab if archive else current_damage_tab()
+	if tab < 0:
+		tab = DamageGroup.AID if data.levels.count(0) < data.levels.size() else DamageGroup.PILOT
 	hud.draw_rect(FULL, Color("060d26b5"))
-	hud.draw_rect(Rect2(249, 45, 782, 630), DARK)
-	trim(Rect2(258, 54, 764, 612))
+	hud.draw_rect(Rect2(249, 45, 782, 553 if archive else 630), DARK)
+	trim(Rect2(258, 54, 764, 535 if archive else 612))
 	mid(
 		(
-			(("山谷初声  ·  真结局" if in_ex else "三幕调查完成") if won else route_name() + "止步")
-			if act >= 0
-			else "雾之湖调查完成" if won else ("回廊止步" if lake_clear else "未能突破")
+			(("山谷初声  ·  真结局" if data.in_ex else "三幕调查完成") if data.won else data.route + "止步")
+			if data.act >= 0
+			else "雾之湖调查完成" if data.won else ("回廊止步" if data.lake_clear else "未能突破")
 		),
 		640,
 		131,
 		47,
-		GOLD if won else WHITE,
+		GOLD if data.won else WHITE,
 		true
 	)
 	mid(
 		(
 			(
-				("  ›  ".join(itinerary.map(func(id): return Incidents.NAMES[id])) + "   /   ")
-				if act >= 0
+				("  ›  ".join(data.itinerary.map(func(id): return Incidents.NAMES[id])) + "   /   ")
+				if data.act >= 0
 				else (
 					"撑过冰晶核心   /   "
-					if 4 in survived_spells
-					else ("雾之湖已通关   /   " if lake_clear else "雾之湖   /   ")
+					if data.core
+					else ("雾之湖已通关   /   " if data.lake_clear else "雾之湖   /   ")
 				)
 			)
-			+ "%s   /   %02d:%02d" % [HERO[hero], int(time) / 60, int(time) % 60]
+			+ "%s   /   %02d:%02d" % [HERO[data.hero], int(data.time) / 60, int(data.time) % 60]
 		),
 		640,
 		174,
@@ -2324,11 +2332,14 @@ func result_screen():
 		mid(["最高评价", "击破", "擦弹", "完美收取", "撑过时限"][i], x, 244, 17, MUTED)
 		mid(
 			[
-				RANKS[peak],
-				str(kills),
-				str(grazes),
-				str(captures) + (" / 15" if in_ex else " / 9" if act >= 0 else " / 3"),
-				str(survived_spells.size())
+				RANKS[data.peak],
+				str(data.kills),
+				str(data.grazes),
+				(
+					str(data.captures)
+					+ (" / 15" if data.in_ex else " / 9" if data.act >= 0 else " / 3")
+				),
+				str(data.survived)
 			][i],
 			x,
 			276,
@@ -2337,29 +2348,17 @@ func result_screen():
 			true
 		)
 	line(331, 300, 949, 300)
-	draw_damage_chart()
-	if act >= 0:
-		mid(evidence_text(), 640, 206, 16, SKY)
-	elif lake_clear:
-		mid(
-			(
-				trial_summary()
-				+ "    /    "
-				+ PACT_NAMES[pact]
-				+ (" × %d" % pact_uses if pact != Pact.NONE else "")
-			),
-			640,
-			206,
-			16,
-			SKY
-		)
+	draw_damage_chart(data, tab)
+	if data.note:
+		mid(data.note, 640, 206, 16, SKY)
 	var items = []
-	for item in treasures.held:
-		items.append(Treasures.NAMES[item] + " ×%d" % treasures.uses[item])
+	for item in data.treasures:
+		items.append(Treasures.NAMES[item] + " ×%d" % data.treasures[item])
 	if items:
 		mid("珍宝触发    " + "    /    ".join(items), 640, 78, 16, GOLD)
-	journal.result(self)
-	nav("再来一局")
+	journal.result(self, data, archive)
+	if not archive:
+		nav("再来一局")
 
 
 func draw_stick():
@@ -3117,12 +3116,6 @@ func crystal(p, t, blink):
 
 func intermission():
 	return mode in [Mode.FORK, Mode.GIFT, Mode.NOMINATE, Mode.CONTRACT]
-
-
-func trial_summary():
-	if trial == Trial.SKIP:
-		return "跳过试炼"
-	return TRIAL_NAMES[trial] + " · " + ("评级 " if trial_success else "") + trial_grade()
 
 
 func draw_trial_ice():

@@ -7,18 +7,48 @@ const RETURN = Rect2(488, 601, 304, 65)
 var row := 0
 
 const BOND_BUTTON = Rect2(75, 186, 428, 58)
+const RESULT_HISTORY = Rect2(1048, 616, 212, 76)
 const FINDINGS = Rect2(20, 616, 212, 76)
 const TAB = Rect2(899, 601, 275, 65)
 var bonds := false
 var second = false
 const MORE = Rect2(106, 601, 275, 65)
 var from_results := false
+const NEWER = Rect2(20, 24, 212, 64)
+const OLDER = Rect2(1048, 24, 212, 64)
+var gallery = false
+var history_index = 0
+var history_tab = -1
+var entry = {}
+
+
+func turn_page(g, index):
+	var runs = g.book.history()
+	history_index = clampi(index, 0, maxi(0, runs.size() - 1))
+	entry = g.book.report(runs[history_index]) if runs else {}
+
+
+func history_hit(g, pos):
+	if gallery:
+		return -1
+	if history_index > 0 and NEWER.has_point(pos):
+		return 4
+	if history_index + 1 < g.book.history().size() and OLDER.has_point(pos):
+		return 5
+	if entry and not entry.legacy:
+		for i in 4:
+			if g.damage_box(i).has_point(pos):
+				return i
+	return -1
 
 
 func show_archive(g, show_bonds):
 	from_results = g.mode == g.Mode.RESULT
 	bonds = show_bonds
 	second = false
+	gallery = false
+	history_tab = g.current_damage_tab() if from_results else -1
+	turn_page(g, 0)
 	g.mode = g.Mode.ARCHIVE
 
 
@@ -93,6 +123,7 @@ func discoveries(g):
 
 
 func result_link(g):
+	g.button(RESULT_HISTORY, "历史战绩" if g.touch_ui else "历史战绩  [ J ]", false)
 	var r = FINDINGS
 	var n = g.book.highlights.size()
 	g.hud.draw_rect(r, Color("442137") if n else g.DARK)
@@ -114,7 +145,7 @@ func menu(g):
 		false
 	)
 	g.button(SETTINGS, "设置" if g.touch_ui else "设置   [ O ]", false)
-	g.button(ARCHIVE, "战绩图鉴" if g.touch_ui else "战绩图鉴  [ J ]", false)
+	g.button(ARCHIVE, "历史战绩" if g.touch_ui else "历史战绩  [ J ]", false)
 	g.button(TRAIN, "符卡练习" if g.touch_ui else "符卡练习  [ L ]", false)
 	draw_endurance(g, true)
 	if g.book.failed:
@@ -192,16 +223,33 @@ func change(g, i, side):
 
 
 func tap(g, pos):
-	if g.mode == g.Mode.RESULT and not g.spell_lab and FINDINGS.has_point(pos):
+	if (
+		g.mode == g.Mode.RESULT
+		and not g.spell_lab
+		and (FINDINGS.has_point(pos) or RESULT_HISTORY.has_point(pos))
+	):
 		g.book.finish(g)
-		show_archive(g, true)
+		show_archive(g, FINDINGS.has_point(pos))
 		return true
-	if g.mode == g.Mode.ARCHIVE and bonds and MORE.has_point(pos):
-		second = not second
-		return true
-	if g.mode == g.Mode.ARCHIVE and TAB.has_point(pos):
-		bonds = not bonds
-		return true
+	if g.mode == g.Mode.ARCHIVE:
+		if MORE.has_point(pos):
+			if bonds:
+				second = not second
+			else:
+				gallery = not gallery
+			return true
+		if TAB.has_point(pos):
+			bonds = not bonds
+			gallery = false
+			return true
+		if not bonds:
+			var hit = history_hit(g, pos)
+			if hit >= 4:
+				turn_page(g, history_index + (-1 if hit == 4 else 1))
+				return true
+			if hit >= 0:
+				history_tab = hit
+				return true
 	if g.mode in [g.Mode.MENU, g.Mode.TRAINING]:
 		for i in 2:
 			if endurance_box(i, g.mode == g.Mode.MENU).has_point(pos):
@@ -237,16 +285,28 @@ func tap(g, pos):
 
 
 func key(g, k):
-	if g.mode == g.Mode.RESULT and not g.spell_lab and k == KEY_B:
+	if g.mode == g.Mode.RESULT and not g.spell_lab and k in [KEY_B, KEY_J]:
 		g.book.finish(g)
-		show_archive(g, true)
+		show_archive(g, k == KEY_B)
 		return true
-	if g.mode == g.Mode.ARCHIVE and bonds and k == KEY_P:
-		second = not second
-		return true
-	if g.mode == g.Mode.ARCHIVE and k in [KEY_J, KEY_B, KEY_TAB]:
-		bonds = not bonds if k == KEY_TAB else k == KEY_B
-		return true
+	if g.mode == g.Mode.ARCHIVE:
+		if k == KEY_P:
+			if bonds:
+				second = not second
+			else:
+				gallery = not gallery
+			return true
+		if k in [KEY_J, KEY_B, KEY_TAB]:
+			bonds = not bonds if k == KEY_TAB else k == KEY_B
+			gallery = false
+			return true
+		if not bonds and not gallery:
+			if k in [KEY_LEFT, KEY_RIGHT]:
+				turn_page(g, history_index + (-1 if k == KEY_LEFT else 1))
+				return true
+			if entry and not entry.legacy and k >= KEY_1 and k <= KEY_4:
+				history_tab = k - KEY_1
+				return true
 	if g.mode in [g.Mode.MENU, g.Mode.TRAINING] and k in [KEY_4, KEY_5]:
 		select(g, k - KEY_1)
 		return true
@@ -278,8 +338,17 @@ func key(g, k):
 
 func hover(g):
 	if g.mode == g.Mode.RESULT:
-		return not g.spell_lab and FINDINGS.has_point(g.mouse)
-	if g.mode == g.Mode.ARCHIVE and (TAB.has_point(g.mouse) or (bonds and MORE.has_point(g.mouse))):
+		return (
+			not g.spell_lab and (FINDINGS.has_point(g.mouse) or RESULT_HISTORY.has_point(g.mouse))
+		)
+	if (
+		g.mode == g.Mode.ARCHIVE
+		and (
+			TAB.has_point(g.mouse)
+			or MORE.has_point(g.mouse)
+			or (not bonds and history_hit(g, g.mouse) >= 0)
+		)
+	):
 		return true
 	if g.mode in [g.Mode.MENU, g.Mode.TRAINING]:
 		for i in 2:
@@ -307,13 +376,20 @@ func hover(g):
 func draw(g):
 	g.hud.draw_rect(g.FULL, Color("060f27db"))
 	if g.mode == g.Mode.ARCHIVE:
-		var title = "战绩图鉴" if bonds else "羁绊图鉴"
+		var title = "历史战绩" if bonds else "羁绊图鉴"
+		if not bonds:
+			if gallery:
+				draw_gallery(g)
+			else:
+				draw_history(g)
+			var action = "历史战绩" if gallery else "人物图鉴"
+			g.button(MORE, action if g.touch_ui else action + "   [ P ]", false)
 		g.button(TAB, title if g.touch_ui else title + "   [ Tab ]", false)
 		var back = "返回结算" if from_results else "返回选角"
 		g.button(RETURN, back if g.touch_ui else back + "   [ Esc ]", false)
 		if bonds:
 			discoveries(g)
-			return
+		return
 	var context = g.HERO[g.hero] + ("   /   困难" if g.hard else "   /   普通")
 	match g.mode:
 		g.Mode.OPTIONS:
@@ -378,101 +454,142 @@ func draw(g):
 				)
 			g.mid("正关符卡无伤且不用大招击破可收取，撑过时限也算通过", 640, 374, 16, g.MUTED)
 			draw_endurance(g, false)
-		g.Mode.ARCHIVE:
-			g.mid("战绩与图鉴", 640, 76, 37, g.GOLD, true)
-			g.mid(
-				(
-					context
-					+ (
-						"    /    三幕最高  %d    /    短篇最高  %d"
-						% [g.book.best(g, true), g.book.best(g, false)]
-					)
-				),
-				640,
-				119,
-				20
-			)
-			var runs = g.book.history()
-			if not runs:
-				g.mid("完成一局后，这里会保留最近六局的战绩", 640, 252, 22, g.MUTED)
-			for i in runs.size():
-				var a = runs[i]
-				var y = 165 + i * 39
-				g.label(g.HERO[a[0]], 145, y, 18)
-				g.label("困难" if a[1] else "普通", 276, y, 18, g.MUTED)
-				g.label(
-					a[8] if a.size() > 8 and a[8] in ["真结局", "EX 止步"] else ("通关" if a[2] else "止步"),
-					356,
-					y,
-					17,
-					g.SKY if a[2] else g.ROSE
-				)
-				g.label(g.RANKS[a[4]], 441, y, 20, g.GOLD)
-				g.label(str(a[3]), 526, y, 19)
-				g.label(a[5], 657, y, 18, g.GOLD)
-				g.label("收取 %d" % a[7], 784, y, 18, g.MUTED)
-				var slot = 0
-				for j in a[6].size():
-					if a[6][j]:
-						g.portrait(j, Rect2(887 + 27 * slot, y - 22, 25, 25))
-						slot += 1
-			g.line(131, 388, 1149, 388)
-			g.mid("自机与援助    /    招募后点亮", 640, 430, 18, g.SKY)
-			for i in 2 + g.ALLIES.size():
-				var x = 131 + i % 15 * 72
-				var top = 445 + i / 15 * 73
-				if i < 2 or g.book.seen(i + 8):
-					g.portrait(g.ART[i] if i < 2 else i - 2, Rect2(x - 22, top, 44, 44))
-					g.mid(g.HERO[i] if i < 2 else g.ALLIES[i - 2], x, top + 62, 13)
-				else:
-					g.trim(Rect2(x - 22, top, 44, 44), g.RULE)
-					g.mid("?", x, top + 31, 24, g.MUTED)
-
-	if g.mode != g.Mode.ARCHIVE:
-		g.button(RETURN, "返回选角" if g.touch_ui else "返回选角   [ Esc ]", false)
+	g.button(RETURN, "返回选角" if g.touch_ui else "返回选角   [ Esc ]", false)
 
 
-func result(g):
-	result_link(g)
+func draw_gallery(g):
+	g.mid("人物图鉴", 640, 103, 40, g.GOLD, true)
+	g.mid(
+		(
+			"%s   /   %s   /   三幕最高 %d   /   短篇最高 %d"
+			% [
+				g.HERO[g.hero],
+				"困难" if g.hard else "普通",
+				g.book.best(g, true),
+				g.book.best(g, false)
+			]
+		),
+		640,
+		149,
+		19,
+		g.MUTED
+	)
+	for i in 2 + g.ALLIES.size():
+		var x = 163 + i % 10 * 106
+		var y = 184 + i / 10 * 120
+		var box = Rect2(x - 37, y, 74, 74)
+		if i < 2 or g.book.seen(i + 8):
+			g.portrait(g.ART[i] if i < 2 else i - 2, box)
+			g.mid(g.HERO[i] if i < 2 else g.ALLIES[i - 2], x, y + 96, 16)
+		else:
+			g.trim(box, g.RULE)
+			g.mid("?", x, y + 45, 26, g.MUTED)
+	g.mid("正关招募后点亮", 640, 567, 18, g.SKY)
+
+
+func draw_history(g):
+	var count = g.book.history().size()
+	if not entry:
+		g.mid("历史战绩", 640, 213, 44, g.GOLD, true)
+		g.mid("完成一局正关后，这里会保留最近 %d 局的战绩" % g.book.HISTORY_LIMIT, 640, 326, 22)
+		g.mid("练习不计入战绩", 640, 377, 18, g.MUTED)
+		return
+	if entry.legacy:
+		draw_legacy(g)
+	else:
+		g.result_screen(entry, history_tab)
+	g.mid(
+		"历史战绩    %02d / %02d     ·     %s" % [history_index + 1, count, entry.get("date", "旧版记录")],
+		640,
+		30,
+		19,
+		g.GOLD
+	)
+	if history_index > 0:
+		g.button(NEWER, "较新一局" if g.touch_ui else "←  较新一局", false)
+	else:
+		g.mid("最新一局", 126, 63, 19, g.MUTED)
+	if history_index + 1 < count:
+		g.button(OLDER, "较早一局" if g.touch_ui else "较早一局  →", false)
+	else:
+		g.mid("最早一局", 1154, 63, 19, g.MUTED)
+
+
+func draw_legacy(g):
+	var box = Rect2(249, 60, 782, 515)
+	g.hud.draw_rect(box, g.DARK)
+	g.trim(box.grow(-8))
+	var outcome = (
+		entry.kind if entry.kind in ["真结局", "EX 止步"] else entry.kind + ("通关" if entry.won else "止步")
+	)
+	g.mid(outcome, 640, 148, 43, g.GOLD if entry.won else g.WHITE, true)
+	g.mid(
+		"%s   /   %s   /   %s" % [g.HERO[entry.hero], "困难" if entry.hard else "普通", entry.title],
+		640,
+		198,
+		20
+	)
+	g.mid(
+		(
+			"得分 %d     /     最高评价 %s     /     收取 %d"
+			% [entry.score, g.RANKS[entry.peak], entry.captures]
+		),
+		640,
+		246,
+		21,
+		g.GOLD
+	)
+	var n = 0
+	for id in entry.levels.size():
+		if not entry.levels[id]:
+			continue
+		var x = 298 + n % 4 * 175
+		var y = 285 + n / 4 * 49
+		g.portrait(id, Rect2(x, y, 34, 34))
+		g.label(g.CARDS[id] + " %d阶" % entry.levels[id], x + 41, y + 23, 16, g.HUES[id])
+		n += 1
+	g.mid("旧版战绩只保留结算摘要，未记录伤害明细", 640, 524, 18, g.MUTED)
+
+
+func result(g, data, archive):
+	if not archive:
+		result_link(g)
 	for x in [126, 1154]:
-		var r = Rect2(x - 106, 105, 212, 502)
+		var r = Rect2(x - 106, 105, 212, 480 if archive else 502)
 		g.hud.draw_rect(r, g.DARK)
 		g.trim(r, g.RULE)
-	g.mid(g.stats.title(g), 126, 161, 27, g.GOLD, true)
+	g.mid(data.title, 126, 161, 27, g.GOLD, true)
 	var names = ["最长连破", "最多连擦", "极限闪避", "最长无伤", "最高评级保持"]
 	var values = [
-		str(g.stats.best_kills),
-		str(g.stats.best_grazes),
-		str(g.stats.close_calls),
-		"%.1f 秒" % g.stats.best_clean,
-		"%.1f 秒" % g.stats.best_rank_time
+		str(data.best_kills),
+		str(data.best_grazes),
+		str(data.close_calls),
+		"%.1f 秒" % data.best_clean,
+		"%.1f 秒" % data.best_rank_time
 	]
 	for i in 5:
 		g.mid(names[i], 126, 213 + i * 78, 17, g.MUTED)
 		g.mid(values[i], 126, 246 + i * 78, 23)
-	g.mid(("困难" if g.hard else "普通") + "  ·  得分", 1154, 161, 21, g.GOLD)
-	g.mid(str(g.stats.score(g)), 1154, 209, 32, g.WHITE, true)
-	g.mid("最高  %d" % g.book.best(g), 1154, 247, 17, g.MUTED)
-	var highlight = (
-		g.stats.defense if g.stats.best_cancel >= 20 or not g.stats.highlight else g.stats.highlight
-	)
-	if highlight:
-		g.mid(highlight, 640, 648, 16, g.SKY)
-	var id = g.stats.lead(g)
+	g.mid(("困难" if data.hard else "普通") + "  ·  得分", 1154, 161, 21, g.GOLD)
+	g.mid(str(data.score), 1154, 209, 32, g.WHITE, true)
+	g.mid(("当时最高  %d" if archive else "最高  %d") % data.best, 1154, 247, 17, g.MUTED)
+	if data.highlight:
+		g.mid(data.highlight, 640, 582 if archive else 648, 16, g.SKY)
+	var id = data.lead
 	g.mid("输出最高的援助" if id >= 0 else "援助消弹", 1154, 311, 17, g.MUTED)
 	if id >= 0:
 		g.portrait(id, Rect2(1116, 336, 76, 76))
 		g.mid(g.CARDS[id], 1154, 445, 20, g.HUES[id])
 	else:
-		g.mid("%d 发" % g.contrib[2], 1154, 393, 25, g.SKY)
+		g.mid("%d 发" % data.contrib[2], 1154, 393, 25, g.SKY)
 	g.mid(
-		"受击 %d 次" % g.stats.hits if g.won else g.stats.cause,
+		"受击 %d 次" % data.hits if data.won else data.cause,
 		1154,
 		515,
 		21,
-		g.SKY if g.won else g.ROSE
+		g.SKY if data.won else g.ROSE
 	)
-	g.mid("再试另一组搭配" if g.won else g.stats.advice, 1154, 555, 17)
+	g.mid("再试另一组搭配" if data.won else data.advice, 1154, 555, 17)
 
 
 func practice_result(g):
