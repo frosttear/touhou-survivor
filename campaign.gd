@@ -3,6 +3,7 @@ extends "res://expedition.gd"
 const Manor = preload("res://manor.gd")
 const Scarlet = preload("res://scarlet.gd")
 const Incidents = preload("res://incidents.gd")
+const AID_BY = [7, 17, 28, 38]
 const AID_KILLS = [[5, 35, 80, 125], [23, 60, 105, 150], [23, 60, 105, 150]]
 enum Proof { ECHO, FAKE, SOURCE }
 const PROOFS = ["残响之证", "伪物之证", "异源之证"]
@@ -327,6 +328,12 @@ func waves(dt):
 		spell_wave()
 		return
 	var elapsed = time - stage_origin
+	# Lower only outstanding thresholds. Earned offers stay queued across the duel.
+	if not in_ex and limits.size() >= 4:
+		for i in 4:
+			if elapsed >= AID_BY[i]:
+				var index = limits.size() - 4 + i
+				limits[index] = mini(kills, limits[index])
 	if elapsed >= BOSS_AT:
 		prepare_retreat()
 		begin_card()
@@ -360,7 +367,7 @@ func begin_card():
 		spawn_echo()
 		return
 	duration = 26 + act * 5
-	max_health = 1700 + act * 900 + card * 220
+	max_health = roundi((1700 + act * 900 + card * 220) * 1.65)
 	spell_label = Incidents.SIGNS[incident] + "符「" + Incidents.SPELLS[incident][card] + "」"
 	spawn_echo()
 

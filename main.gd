@@ -1907,19 +1907,18 @@ func draw_standby():
 func progress(x, y, w):
 	var prev = 0 if upgrades == 0 else limits[upgrades - 1]
 	var done = upgrades == limits.size()
-	label("援助  Lv. %d" % (upgrades - standby.size()), x, y, 17, GOLD)
+	var title = "援助 %d次" % (upgrades - standby.size())
+	var goal = "已集齐" if done else "%d / %d 击破" % [kills - prev, limits[upgrades] - prev]
+	if act >= 0 and not done and limits.size() >= 4 and upgrades >= limits.size() - 4 and not in_ex:
+		var seconds = ceili(AID_BY[upgrades - limits.size() + 4] - (time - stage_origin))
+		goal = (
+			"待选择" if pending() > 0 else "再击破%d或等%d秒" % [limits[upgrades] - kills, maxi(seconds, 0)]
+		)
+	label(title, x, y, 17, GOLD)
 	if standby:
 		w = 114
 	else:
-		label(
-			"MAX" if done else "%d / %d 击破" % [kills - prev, limits[upgrades] - prev],
-			x,
-			y,
-			16,
-			MUTED,
-			w,
-			RIGHT
-		)
+		label(goal, x, y, 16, MUTED, w, RIGHT)
 	bar(
 		x, y + 12, w, 4, 1 if done else float(kills - prev) / maxi(1, limits[upgrades] - prev), GOLD
 	)
@@ -2169,10 +2168,10 @@ func road_status():
 		if e.get("role", -1) != director.ELITE or e.hp <= 0:
 			continue
 		var warden = e.get("warden", false)
-		var limit = director.WARDEN_HP if warden else director.HP[director.ELITE]
+		var limit = e.get("full_hp", 840 if warden else director.HP[director.ELITE])
 		var goal = "强化精英  ·  击破取得异源之证" if warden else "精英  ·  击破恢复两格生命"
 		if e.get("detour", false):
-			limit = director.WARDEN_HP
+			limit = e.get("full_hp", 840)
 			goal = "岔路精英 · 击破回两格生命并加8000分"
 		if director.Road.is_visitor(self, e):
 			var name = ALLIES[director.Road.visitor(incident, act)]

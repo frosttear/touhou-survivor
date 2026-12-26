@@ -194,7 +194,16 @@ static func draw(g):
 			)
 		g.mid(g.evidence_text() + "    /    集齐三证并通关可进入隐藏关 EX", 640, 681, 18, g.GOLD)
 		if g.Proof.SOURCE not in g.evidence:
-			g.mid("本幕可选  ·  道中两张符卡各 420 → 840 生命，每轮追加 7 发瞄准弹", 640, 86, 17, g.ROSE)
+			g.mid(
+				(
+					"道中每张 %d → %d 生命，每轮追加7发瞄准弹"
+					% [g.director.VISITOR_HP[g.act], g.director.PROOF_HP[g.act]]
+				),
+				640,
+				86,
+				17,
+				g.ROSE
+			)
 			g.mid("第 40 秒交手，击破第二张取得异源之证  /  撑过时限仍可前进", 640, 112, 17, g.SKY)
 		else:
 			g.mid("异源之证已取得    /    本幕道中首领恢复普通状态", 640, 102, 18, g.SKY)
@@ -243,14 +252,7 @@ static func draw(g):
 		g.trim(r, g.GOLD if i == g.act else g.RULE)
 		if i == g.act:
 			g.diamond(x + 188, 408, 8, g.GOLD)
-	g.mid(
-		"选择本幕契约" + ("    ·    出发恢复两格生命" if g.act else "    ·    下一步从三件珍宝中借一件"),
-		640,
-		466,
-		23,
-		g.GOLD,
-		true
-	)
+	g.mid("选择本幕契约" + (" · 出发恢复两格生命" if g.act else " · 下一步借一件珍宝"), 640, 466, 23, g.GOLD, true)
 	for i in 3:
 		var r = path(i)
 		var x = r.get_center().x

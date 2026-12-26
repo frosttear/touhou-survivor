@@ -8,6 +8,7 @@ static func run(t):
 	links(t, g)
 	planning(t, g)
 	events(t, g)
+	tempo(t, g)
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -214,11 +215,11 @@ static func events(t, g):
 			g.time = g.stage_origin + 26
 			g.director.dispatch(g, 26, false)
 			var elite = g.enemies.filter(func(e): return e.get("detour", false))
-			t.check(elite.size() == 1 and elite[0].hp == 840, "elite spawn")
+			t.check(elite.size() == 1 and elite[0].hp == 2400, "elite spawn")
 			g.time = g.stage_origin + 40
 			t.check(not g.detour.active(g, d.ELITE), "late reward")
 			g.time -= 0.01
-			g.damage(elite[0], 1000)
+			g.damage(elite[0], 2400)
 			t.check(g.detour.points == 8000, "elite points")
 		var state = [g.levels.duplicate(), g.treasures.held.duplicate(), g.sp, g.stats.score(g)]
 		reload_game(g)
@@ -227,3 +228,28 @@ static func events(t, g):
 			g.detour.departed and state == [g.levels, g.treasures.held, g.sp, g.stats.score(g)],
 			"event repeated"
 		)
+
+
+static func tempo(t, g):
+	for act in 3:
+		g.plan()
+		g.act = act
+		g.preview()
+		g.depart(2)
+		if g.opening:
+			g.pick_gift(0)
+		for i in 4:
+			g.time = g.stage_origin + [7, 17, 28, 38][i]
+			g.waves(0)
+			t.check(g.pending() == i + 1, "aid guarantee without kills")
+		for role in [0, 1, 5]:
+			g.director.place(g, role, Vector2(492, 170), 1)
+			t.check(
+				(
+					g.enemies.back().hp
+					== [[14, 18, 22], [45, 70, 110], [800, 1200, 1800]][[0, 1, 5].find(role)][act]
+				),
+				"road health"
+			)
+		g.begin_card()
+		t.check(g.max_health == [2805, 4290, 5775][act], "boss health")

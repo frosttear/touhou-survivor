@@ -180,7 +180,7 @@ static func begin(g, index):
 	g.line_index = 0
 	g.perfect = true
 	g.duration = 12 + index
-	g.max_health = g.director.WARDEN_HP if g.enhanced else g.director.HP[g.director.ELITE]
+	g.max_health = g.director.PROOF_HP[g.act] if g.enhanced else g.director.VISITOR_HP[g.act]
 	g.spell_label = RED_NAMES[g.act][index] if g.incident == 0 else SIGNS[g.incident][index]
 	g.boss = {
 		p = Vector2(492, 162),

@@ -129,7 +129,7 @@ func lines(g, id):
 		ELITE:
 			return [
 				"第26秒出现强化精英" if chapter < 2 else "第26秒的精英生命翻倍",
-				"840生命，每轮追加7发瞄准弹",
+				"%d生命，每轮追加7发瞄准弹" % (g.director.ELITE_HP[chapter] * 2),
 				"40秒前击破回两格生命",
 				"另得8000分，超时照常前进"
 			]

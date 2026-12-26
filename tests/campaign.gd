@@ -124,7 +124,7 @@ static func proof_run(t, g):
 	g.advance_dialogue(true)
 	for i in 2:
 		g.tick_intro(3)
-		t.check(g.boss.hp == 840, "No enhanced visitor")
+		t.check(g.boss.hp == 1176, "No enhanced visitor")
 		g.damage(g.boss, 1000)
 		g.damage(g.boss, 1000)
 		g.step(0.02, Vector2.ZERO, false)
@@ -554,13 +554,22 @@ static func road_visitors(t):
 					g.phase_time = 0.7
 					g.spell_wave()
 					var shots = g.field.bullets.size()
-					t.check(shots > 0 and g.boss.hp == (840 if boosted else 420), "Silent visitor")
+					t.check(
+						(
+							shots > 0
+							and (
+								g.boss.hp
+								== ([1176, 1764, 2352][act] if boosted else [840, 1260, 1680][act])
+							)
+						),
+						"Silent visitor"
+					)
 					if part == 0:
 						if boosted:
 							t.check(shots == normal + 7, "Missing challenge shots")
 						else:
 							normal = shots
-					g.damage(g.boss, 999)
+					g.damage(g.boss, g.max_health)
 					g.step(0.01, Vector2.ZERO, false)
 					g.tick_intro(2)
 					if part == 0:

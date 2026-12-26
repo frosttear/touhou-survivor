@@ -2,7 +2,11 @@ extends RefCounted
 const Road = preload("res://road_encounter.gd")
 
 enum { SCOUT, FAN, DASH, SNIPER, RING, ELITE }
-const WARDEN_HP = 840
+const VISITOR_HP = [840, 1260, 1680]
+const PROOF_HP = [1176, 1764, 2352]
+const ELITE_HP = [800, 1200, 1800]
+const SCOUT_HP = [14, 18, 22]
+const FAIRY_HP = [45, 70, 110]
 const HP = [18, 32, 23, 28, 36, 420]
 const COLORS = [
 	Color("76c1ff"),
@@ -158,7 +162,8 @@ func lake_wave(g):
 			elite.expiry = 14
 			if challenge:
 				elite.detour = true
-				elite.hp = WARDEN_HP
+				elite.hp = ELITE_HP[g.act] * 2
+				elite.full_hp = elite.hp
 				g.cue("alert")
 				g.announce("强化精英 · 40秒前击破加8000分")
 	if g.act >= 2:
@@ -176,7 +181,14 @@ func place(g, role, slot, side):
 	e.slot = slot
 	e.born = next + g.stage_origin
 	e.cd = 1.65
-	if role == SCOUT:
+	if g.act >= 0:
+		e.hp = (
+			ELITE_HP[g.act]
+			if role == ELITE
+			else (SCOUT_HP[g.act] if role == SCOUT else FAIRY_HP[g.act])
+		)
+		e.full_hp = e.hp
+	elif role == SCOUT:
 		e.hp = 14
 
 
@@ -350,14 +362,7 @@ func warning(g, e, p):
 			p.y - 49,
 			70,
 			5,
-			(
-				e.hp
-				/ (
-					float(WARDEN_HP)
-					if (e.get("warden", false) or e.get("detour", false))
-					else float(HP[ELITE])
-				)
-			),
+			e.hp / float(e.get("full_hp", 840 if e.get("detour", false) else HP[ELITE])),
 			c
 		)
 	if e.aim == Vector2.ZERO or e.dash > 0 or e.role == SCOUT:
