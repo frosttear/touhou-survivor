@@ -32,11 +32,13 @@ var duration = 0.0
 var spell_label = ""
 var page_guard = 0.0
 
+var planner = preload("res://planner.gd").new()
 var drill = null
 var watch_scarlet = false
 
 
 func start_run():
+	planner = preload("res://planner.gd").new()
 	card = 0
 	drill = null
 	watch_scarlet = false
@@ -176,6 +178,12 @@ func draft():
 			offers.append(id)
 			if offers.size() == 3:
 				break
+
+	var slot = planner.choice(self)
+	if slot >= 0:
+		planner.busy = true
+		pick(slot)
+		planner.busy = false
 
 
 func blossom(pos, radius, power, link = -1):

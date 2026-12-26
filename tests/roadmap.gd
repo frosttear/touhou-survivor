@@ -6,6 +6,7 @@ static func run(t):
 	var g = Scene.new()
 	drills(t, g)
 	links(t, g)
+	planning(t, g)
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -102,3 +103,53 @@ static func links(t, g):
 				t.check(g.thaw_count == 4, "shatter")
 			else:
 				t.check(g.link_damage[i] > 0, "missing damage " + str(i))
+
+
+static func planning(t, g):
+	g.plan()
+	g.itinerary = [0, 1, 2]
+	g.preview()
+	g.page_guard = 0
+	g.RouteUI.key(g, KEY_P)
+	var p = g.planner
+	g.tap(p.box(0).get_center())
+	g.RouteUI.key(g, KEY_A)
+	g.tap(p.BACK.get_center())
+	t.check(p.order == [0] and p.automatic and not p.opened, "planning inputs")
+	g.mode = g.Mode.PLAY
+	g.offers = [0, 1, 2]
+	t.check(p.choice(g) == -1, "tie")
+	g.offers = [2, 3, 4]
+	t.check(p.choice(g) == -1, "miss")
+	g.offers.clear()
+	g.roster = [0, 2, 3]
+	g.kills = 5
+	g.limits = [5]
+	g.draft()
+	t.check(g.levels[0] == 1 and g.upgrades == 1 and not g.offers, "auto pick")
+	var tr = g.treasures
+	for id in [tr.WATCH, tr.BELL, tr.LOTUS]:
+		tr.take(g, tr.deck.find(id))
+	g.timers[0] = 3.5
+	g.apply_aid(1)
+	t.check(g.timers[0] == 1.5, "resonance")
+	g.sp = 0
+	for i in 6:
+		g.director.spawn(g, g.director.ELITE, 0)
+		g.damage(g.enemies.back(), 9999)
+	t.check(tr.benefits.get("chain", 0) == 12, "chain")
+	g.director.spawn(g, g.director.ELITE, 0)
+	var e = g.enemies.back()
+	g.freeze = 1
+	g.damage(e, 100)
+	var hp = e.hp
+	tr.release(g)
+	t.check(hp == e.hp, "early release")
+	g.freeze = 0
+	tr.release(g)
+	tr.release(g)
+	t.check(e.hp == hp - 30, "release once")
+	var c = g.checkpoint
+	c.pending = c.decode(g, c.encode(c.capture(g, g.mode)))
+	c.resume(g)
+	t.check(g.planner.automatic and g.planner.order == [0], "planning restore")

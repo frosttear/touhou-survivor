@@ -2534,6 +2534,8 @@ func draw_damage_chart(data, tab):
 		for id in data.benefits:
 			var amount = data.benefits[id]
 			match id:
+				"chain":
+					notes.append("连破回灵 %.1f" % amount)
 				Treasures.BELL, Treasures.SASH:
 					notes.append(("神铃" if id == Treasures.BELL else "羽衣") + "减冷却 %.1f 秒" % amount)
 				Treasures.LOTUS:

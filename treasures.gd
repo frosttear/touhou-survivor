@@ -24,14 +24,14 @@ const COST = {
 	MIRROR: "技能每次充能耗时增加 30%", COMET: "可转化的消弹半径缩小 20%", DEW: "获得的灵力减少 25%", PEARL: "击破敌人不再回复灵力"
 }
 const GUIDE = [
-	"先用技能，再主动擦弹",
+	"冻结或时停蓄伤，恢复时追加三成",
 	"可连续施放，逐次恢复",
 	"对周围敌人造成 108 点伤害",
 	"每次最多 12 发，不含全屏消弹",
-	"适合多名定时攻击的援护",
+	"羁绊成型或觉醒时也触发",
 	"优先于残机生效，保留一格生命",
 	"每次施放消耗 100 点灵力",
-	"击破进度可跨幕保留",
+	"每连破6人再回灵12，潮盈之珠除外",
 	"先等援护出招，再释放符卡",
 	"主动擦弹代替击破回灵",
 	"击破进度可跨幕保留"
@@ -150,6 +150,10 @@ func on_clear(g, count):
 
 func on_skill(g):
 	cast_before = true
+	resonate(g)
+
+
+func resonate(g):
 	if BELL in held:
 		var changed = false
 		for i in g.timers.size():
@@ -229,3 +233,26 @@ func on_kill(g):
 			record(LOTUS, g.erase(radius, false, false, null, true))
 			g.effect(g.player, g.player, Color("ffe6a1"), radius)
 			mark(g, LOTUS)
+
+
+func on_chain(g):
+	if LOTUS in held and PEARL not in held and g.sp < g.sp_limit():
+		var before = g.sp
+		g.gain_sp(12)
+		record("chain", g.sp - before)
+		mark(g, LOTUS)
+
+
+func release(g):
+	if WATCH not in held or g.freeze > 0 or g.stop_left > 0 or g.bullet_speed == 0:
+		return
+	var triggered = false
+	for e in g.enemies:
+		if e.hp > 0 and e.has("stored_hit"):
+			var n = ceili(e.stored_hit * 0.3)
+			e.erase("stored_hit")
+			g.effect(e.p, e.p, Color("a4caff"), 96, 0.34)
+			g.damage(e, n, g.Origin.ECHO)
+			triggered = true
+	if triggered:
+		mark(g, WATCH)

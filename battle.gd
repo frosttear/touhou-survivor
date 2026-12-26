@@ -501,6 +501,7 @@ func apply_aid(id):
 	# bond_changes lists awakenings first. Multiple links share one pulse.
 	entry_tier = levels[id] - 1
 	if changed_links:
+		treasures.resonate(self)
 		entry_tier = 3 if awakened(changed_links[0]) else 2
 	entry_origin = player
 	entry_start = time
@@ -542,6 +543,8 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 	if practice:
 		return
 	var actual = mini(e.hp, amount)
+	if Treasures.WATCH in treasures.held and (freeze > 0 or stop_left > 0 or bullet_speed == 0):
+		e.stored_hit = e.get("stored_hit", 0) + actual
 	if link >= 0:
 		link_damage[link] += actual
 		link_until[link] = time + 1.6
@@ -566,6 +569,8 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 			gain_sp(1.2)
 		effect(e.p, e.p, Color("ffd689"), 28)
 		stats.on_kill(self)
+		if stats.kill_chain % 6 == 0:
+			treasures.on_chain(self)
 
 
 func beam(origin, target, power, color, source = -1, radius = 32, link = -1):
@@ -1499,6 +1504,7 @@ func step(dt, direction, slow):
 	waves(dt)
 	if mode != Mode.PLAY:
 		return
+	treasures.release(self)
 	magic.step(self, dt)
 	attacks(dt)
 	if boss and boss.hp <= 0:

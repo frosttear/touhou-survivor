@@ -18,6 +18,8 @@ static func active(g):
 
 
 static func hover(g):
+	if g.mode == g.Mode.ROUTE and g.planner.ENTRY.has_point(g.mouse):
+		return true
 	if g.mode == g.Mode.ENDING:
 		return CONTINUE.has_point(g.mouse)
 	if g.can_inspect() and FAKE.has_point(g.mouse):
@@ -49,6 +51,8 @@ static func tap(g, pos):
 		return false
 	if g.page_guard > 0:
 		return true
+	if g.mode == g.Mode.ROUTE and g.planner.tap(g, pos):
+		return true
 	if g.mode == g.Mode.ENDING:
 		if CONTINUE.has_point(pos):
 			g.mode = g.Mode.RESULT
@@ -74,6 +78,8 @@ static func tap(g, pos):
 
 
 static func key(g, k):
+	if g.mode == g.Mode.ROUTE and (g.page_guard > 0 or g.planner.key(g, k)):
+		return true
 	if g.mode == g.Mode.ENDING:
 		if k in [KEY_ENTER, KEY_KP_ENTER]:
 			tap(g, CONTINUE.get_center())
@@ -103,6 +109,15 @@ static func key(g, k):
 
 static func draw(g):
 	g.hud.draw_rect(g.FULL, Color("061025d9"))
+	if g.mode == g.Mode.ROUTE:
+		if g.planner.opened:
+			g.planner.draw(g)
+			return
+		g.button(
+			g.planner.ENTRY,
+			("自动招募" if g.planner.automatic else "羁绊规划") + ("" if g.touch_ui else " [P]"),
+			g.planner.automatic
+		)
 	if g.mode == g.Mode.ENDING:
 		ending(g)
 		return

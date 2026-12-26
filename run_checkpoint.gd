@@ -155,6 +155,8 @@ func capture(g, mode):
 		)
 	return {
 		format = FORMAT,
+		goals = g.planner.order,
+		auto_aid = g.planner.automatic,
 		link_saved = g.link_saved,
 		link_sp = g.link_sp,
 		gate_before_loan = true,
@@ -239,6 +241,11 @@ func decode(g, raw):
 		return {}
 	if data.mode == "FINALE" and not data.finale:
 		return {}
+	if not data.get("goals", []) is Array or not data.get("auto_aid", false) is bool:
+		return {}
+	for i in data.get("goals", []):
+		if not i is int or i not in range(g.BONDS.size()):
+			return {}
 	var s = data.state
 	if s.hero not in [0, 1] or s.act not in [-1, 0, 1, 2] or s.hp <= 0:
 		return {}
@@ -373,6 +380,8 @@ func resume(g):
 			g.book.file.set_value("bonds", g.book.IDS[i], data.highlights[i])
 	g.start_run()
 	apply_values(g, state_keys, data.state)
+	g.planner.order = data.get("goals", [])
+	g.planner.automatic = data.get("auto_aid", false)
 	g.link_saved = data.get("link_saved", 0.0)
 	g.link_sp = data.get("link_sp", 0.0)
 	apply_values(g.treasures, treasures_keys, data.treasures)
