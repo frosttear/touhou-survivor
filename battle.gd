@@ -206,7 +206,9 @@ var line_index := 0
 var intro_elapsed := 0.0
 var spell_lab := false
 # Positive IDs and zero are reserved for aid characters.
-enum Origin { SHOT = -1, SKILL = -2, SPELL = -3, COUNTER = -4, PETAL = -5, COMET = -6, PACT = -7 }
+enum Origin {
+	SHOT = -1, SKILL = -2, SPELL = -3, COUNTER = -4, PETAL = -5, COMET = -6, PACT = -7, ECHO = -8
+}
 var stats = preload("res://run_stats.gd").new()
 var practice := false
 var practice_hits := 0
@@ -548,11 +550,10 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 		kills += 1
 		treasures.on_kill(self)
 		if e.get("role", -1) == director.ELITE:
-			if act < 0:
-				treasures.take(self)
 			hp = mini(5, hp + 2)
 			announce("精英击破  ·  恢复两点生命")
-		sp = minf(100, sp + 1.2)
+		if Treasures.PEARL not in treasures.held:
+			gain_sp(1.2)
 		effect(e.p, e.p, Color("ffd689"), 28)
 		stats.on_kill(self)
 
@@ -583,7 +584,7 @@ func watch_period():
 
 
 func watch_radius():
-	return 210 if levels[2] >= 2 else 154
+	return local_radius(210 if levels[2] >= 2 else 154)
 
 
 func hit_radius():
@@ -599,7 +600,23 @@ func watch_target(pos, radius):
 	return d < radius * radius and (d < bullet_contact() ** 2 or d >= WATCH_INNER * WATCH_INNER)
 
 
-func erase(radius, reward = true, watch = false, sparks = null):
+func sp_limit():
+	return 200 if Treasures.DEW in treasures.held else 100
+
+
+func gain_sp(value):
+	sp = minf(sp_limit(), sp + value * (0.75 if Treasures.DEW in treasures.held else 1.0))
+
+
+func local_radius(radius):
+	return radius * (0.8 if Treasures.COMET in treasures.held else 1.0)
+
+
+func skill_ready():
+	return skill_cd <= 0 or (Treasures.MIRROR in treasures.held and treasures.extra_ready)
+
+
+func erase(radius, reward = true, watch = false, sparks = null, convert = false):
 	var n := 0
 	for b in field.bullets:
 		if (
@@ -610,13 +627,15 @@ func erase(radius, reward = true, watch = false, sparks = null):
 				sparks.append(b.pos)
 			b.alive = false
 			n += 1
+	if n and radius < 1000 and (reward or convert):
+		treasures.on_clear(self, n)
 	if reward and n >= 5:
 		rate(6, "消弹  ×  %d" % n)
 	return n
 
 
 func activate():
-	if skill_cd > 0:
+	if not skill_ready():
 		return
 	var caption = SKILL[hero]
 	if hero == 0:
@@ -624,22 +643,34 @@ func activate():
 		barrier_left = BARRIER_TIME
 		inv = maxf(inv, BARRIER_TIME)
 		barrier_origin = player
-		var cleared = erase(BARRIER_RADIUS)
+		var cleared = erase(local_radius(BARRIER_RADIUS))
 		if cleared and skill_bond() == 1 and time_slash(nearest(player)):
 			caption += " · 时停斩"
 	else:
 		if not magic.fire(self, false):
 			return
 		inv = maxf(inv, 0.85)
-	skill_cd = 8
+	if skill_cd > 0:
+		treasures.extra_ready = false
+		treasures.mark(self, Treasures.MIRROR)
+	else:
+		skill_cd = skill_period()
 	treasures.on_skill(self)
 	announce(caption)
 
 
+func skill_period():
+	return 10.4 if Treasures.MIRROR in treasures.held else 8.0
+
+
+func spell_ready():
+	return sp >= 100 and magic.seal.is_empty()
+
+
 func spell():
-	if sp < 100:
+	if not spell_ready():
 		return
-	sp = 0
+	sp -= 100
 	perfect = false
 	inv = maxf(inv, magic.SPELL_TIME)
 	cast_count += 1
@@ -688,7 +719,7 @@ func graze():
 	cue("graze", 1.0 + 0.09 * mini(6, magic.graze_count + stack))
 	grazes += 1
 	stats.on_graze(self)
-	sp = minf(100, sp + 4)
+	gain_sp(4)
 	if graze_cd > 0:
 		return
 	graze_cd = 0.1
@@ -849,8 +880,6 @@ func waves(dt):
 		if time >= BOSS_AT:
 			next_phase()
 			return
-		if treasures.held.is_empty():
-			treasures.take(self)
 		director.dispatch(self, time, false)
 	move_enemies(dt)
 
@@ -1295,12 +1324,12 @@ func attacks(dt):
 		if freeze <= 0 and levels[2]:
 			if awakened(3):
 				reflect_ice()
-			var shattered = erase(195, true, true)
+			var shattered = erase(local_radius(195), true, true)
 			thaw_count += shattered
 			contrib[2] += shattered
 			stats.record_cancel(self, shattered, true)
 			if shattered:
-				effect(player, player, HUES[5], 195)
+				effect(player, player, HUES[5], local_radius(195))
 				reaction(3)
 				link_until[3] = time + 1.6
 	var target = nearest(player)
@@ -1359,7 +1388,7 @@ func attacks(dt):
 		contrib[2] += count
 		stats.record_cancel(self, count, false)
 		effect(player, player, HUES[2], radius, 0.5)
-		sp = minf(100, sp + count * 2)
+		gain_sp(count * 2)
 		timers[2] = watch_period()
 	for pool in pools:
 		pool.t -= dt
@@ -1422,6 +1451,9 @@ func step(dt, direction, slow):
 	entry_left = maxf(0, entry_left - dt)
 	barrier_left = maxf(0, barrier_left - dt)
 	skill_cd -= dt
+	if skill_cd <= 0 and not treasures.extra_ready:
+		treasures.extra_ready = true
+		skill_cd = skill_period()
 	graze_cd -= dt
 	counter_flash -= dt
 	reason_t -= dt

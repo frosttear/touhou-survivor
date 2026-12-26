@@ -162,6 +162,7 @@ func snapshot(g):
 		itinerary = g.itinerary if g.act >= 0 else [],
 		note = g.evidence_text() if g.act >= 0 else "",
 		treasures = g.treasures.uses,
+		benefits = g.treasures.benefits,
 		totals = s.breakdown(g),
 		direct = s.direct,
 		aids = s.damage_order(g),

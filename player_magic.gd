@@ -23,7 +23,7 @@ func clear():
 	graze_count = 0
 
 
-func fire(g, ultimate):
+func fire(g, ultimate, echo = false):
 	var target = g.nearest(g.player)
 	if not target and not ultimate:
 		return false
@@ -34,9 +34,10 @@ func fire(g, ultimate):
 		{
 			axis = Vector2.UP if direction.is_zero_approx() else direction,
 			wide = ultimate,
+			echo = echo,
 			blast_hits = [],
 			radius = 91.0 if ultimate else 52.0,
-			duration = SPELL_TIME if ultimate else SKILL_TIME,
+			duration = 0.48 if echo else (SPELL_TIME if ultimate else SKILL_TIME),
 			age = 0.0,
 			pulses = 0,
 			rated = false
@@ -58,7 +59,7 @@ func start_spell(g):
 
 func pulse(g, b):
 	var end = g.player + b.axis * 1400
-	if not b.wide and not g.pools.is_empty():
+	if not b.echo and not b.wide and not g.pools.is_empty():
 		g.sweep_fire(b, end)
 	var count = 0
 	for e in g.enemies:
@@ -66,7 +67,11 @@ func pulse(g, b):
 			continue
 		var contact = Geometry2D.get_closest_point_to_segment(e.p, g.player, end)
 		if contact.distance_to(e.p) < b.radius + e.r:
-			g.damage(e, 16 if b.wide else 19, g.Origin.SPELL if b.wide else g.Origin.SKILL)
+			g.damage(
+				e,
+				16 if b.wide else 19,
+				g.Origin.ECHO if b.echo else (g.Origin.SPELL if b.wide else g.Origin.SKILL)
+			)
 			count += 1
 	if count >= 3 and not b.rated:
 		b.rated = true

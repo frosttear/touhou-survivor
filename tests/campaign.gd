@@ -47,6 +47,13 @@ static func run(t):
 			t.check(g.act == i and g.mode == g.Mode.ROUTE, "Act order")
 			g._physics_process(0.6)
 			g.tap(g.RouteUI.path(2).get_center())
+			if i == 0:
+				t.check(
+					g.opening and g.mode == g.Mode.GIFT and not g.can_inspect(),
+					"Opening treasure choice missing"
+				)
+				g._physics_process(0.45)
+				t.key_press(g, KEY_1)
 			t.check(g.card_count == i + 2 and g.mode == g.Mode.PLAY, "Depart failed")
 			g.waves(0.01)
 			var first = g.enemies[0]
@@ -60,7 +67,7 @@ static func run(t):
 				play_card(t, g, j == 0)
 			if g.mode == g.Mode.FORK:
 				g.choose_trial(g.Trial.SKIP)
-			t.check(g.mode == g.Mode.GIFT and g.offers.size() == 3, "Missing gift")
+			t.check(g.mode == g.Mode.GIFT and g.treasures.choices.size() == 3, "Missing gift")
 			g.pick_gift(0)
 		t.check(
 			g.won and g.mode == g.Mode.ENDING and g.captures == 6 and g.survived_spells.size() == 3,
@@ -69,7 +76,7 @@ static func run(t):
 		g._physics_process(1)
 		t.key_press(g, KEY_ENTER)
 		t.check(g.mode == g.Mode.RESULT, "No ending exit")
-		t.check(g.upgrades == 3 and g.treasures.held.size() == 4, "Carryover failed")
+		t.check(g.upgrades == 0 and g.treasures.held.size() == 4, "Carryover failed")
 	g.book = preload("res://chronicle.gd").new()
 	t.check(g.book.file.load(slot) == OK, "Missing route flag")
 	t.check(g.book.stamps() == 255 and g.book.earned(0) == 3, "Bad collection after reload")
@@ -98,6 +105,8 @@ static func proof_run(t, g):
 	g.page_guard = 0
 	t.key_press(g, KEY_X)
 	g.depart(2)
+	if g.opening:
+		g.pick_gift(0)
 	g.director.dispatch(g, 48, false)
 	var warden = g.enemies.back()
 	for e in g.enemies:
@@ -122,16 +131,25 @@ static func proof_run(t, g):
 	g.fork_guard = 0
 	g.tap(g.RouteUI.FAKE.get_center())
 	g.pick_gift(1)
+	t.check(g.mode == g.Mode.GIFT and g.can_inspect(), "Authentic treasure used as forgery")
+	g.pick_gift(2)
 	t.check(
-		g.evidence.size() == 3 and g.treasures.held.size() == 1 and g.upgrades == 1,
+		(
+			g.evidence.size() == 3
+			and g.treasures.held.size() == 1
+			and g.upgrades == 0
+			and g.pending() == 1
+		),
 		"Fake trade missing cost"
 	)
 	t.check(g.mode == g.Mode.ROUTE and g.act == 1, "EX opened before act 3")
 	for i in [1, 2]:
 		g.depart(2)
+		if g.opening:
+			g.pick_gift(0)
 		if i == 1:
-			t.check(g.standby.size() == 1, "Investigation lost gift")
-			g.deploy_gift(0)
+			t.check(not g.standby and g.pending() == 1, "Investigation lost road offer")
+			g.pick(0)
 		g.time = g.stage_origin + 65
 		g.step(0.02, Vector2.ZERO, false)
 		for j in i + 2:
@@ -147,7 +165,7 @@ static func proof_run(t, g):
 	var earned = g.limits.duplicate()
 	t.key_press(g, KEY_2)
 	t.check(g.in_ex and g.mimics and not g.won and g.pact == g.Pact.NONE, "EX confirmation missing")
-	t.check(g.standby.size() == 2, "EX lost standby gifts")
+	t.check(not g.standby and g.upgrades == 1, "EX granted an extra aid")
 	for i in 6:
 		if i < 3:
 			t.check(g.incident == g.itinerary[i], "EX route order")
@@ -196,13 +214,16 @@ static func builds(t, g):
 		g.itinerary = [k, (k + 1) % 8, (k + 2) % 8]
 		g.preview()
 		g.depart(2)
+		if g.opening:
+			g.pick_gift(0)
 		t.check(
 			g.roster.size() == 13 and g.roster.all(func(id): return g.roster.count(id) == 1),
 			"Invalid partner pool"
 		)
 		g.limits = [0]
 		g.draft()
-		g.mode = g.Mode.GIFT
+		var held = g.offers.duplicate()
+		g.begin_gift()
 		g.reward_available = true
 		g.trial = g.Trial.SAFE
 		g.reroll(1)
@@ -216,12 +237,15 @@ static func builds(t, g):
 		g.mode = g.Mode.NOMINATE
 		g.trial = g.Trial.BOLD
 		g.reward_available = true
-		g.nominate(g.GROUPS[(k + 3) % 8][0])
-		t.check(g.mode == g.Mode.NOMINATE, "Off-route nomination")
-		var candidate = g.roster.filter(func(id): return id not in g.offers).back()
+		g.nominate(g.treasures.held[0])
+		t.check(g.mode == g.Mode.NOMINATE, "Repeated treasure")
+		var candidate = g.treasures.alternatives(2).back()
 		g.fork_guard = 0
 		g.tap(g.ally_box(candidate).get_center())
-		t.check(g.offers[2] == candidate and g.mode == g.Mode.GIFT, "Nomination lost")
+		t.check(
+			g.treasures.choices[2] == candidate and g.mode == g.Mode.GIFT and g.offers == held,
+			"Nomination lost"
+		)
 		g.mode = g.Mode.PLAY
 		g.director.spawn(g, g.director.ELITE, 0)
 		g.enemies[0].p = g.player + Vector2.UP * 136
@@ -241,6 +265,8 @@ static func builds(t, g):
 		g.act = i
 		g.preview()
 		g.depart(2)
+		if g.opening:
+			g.pick_gift(0)
 		g.card = g.card_count - 1
 		g.begin_card()
 		play_card(t, g)
@@ -249,6 +275,8 @@ static func builds(t, g):
 	g.itinerary = [0, 1, 2]
 	g.preview()
 	g.depart(2)
+	if g.opening:
+		g.pick_gift(0)
 	var base = g.weight(10)
 	for id in [1, 2, 3, 7, 10]:
 		g.levels[id] = 2
@@ -310,7 +338,7 @@ static func simulate(t, g):
 				g.choose_trial(g.Trial.SKIP if g.Proof.ECHO in g.evidence else g.Trial.SAFE)
 			g.Mode.GIFT:
 				g.inspecting = g.can_inspect()
-				g.pick_gift(0)
+				g.pick_gift(2 if g.inspecting else 0)
 			g.Mode.GATE:
 				ex_start = g.time
 				g.enter_ex()
@@ -330,6 +358,8 @@ static func aid_budget(t, g):
 	g.investigating = false
 	for chapter in 3:
 		g.depart(2)
+		if g.opening:
+			g.pick_gift(0)
 		var base = g.kills
 		var steps = [5, 35, 80, 125] if chapter == 0 else [23, 60, 105, 150]
 		for threshold in steps:
@@ -344,10 +374,9 @@ static func aid_budget(t, g):
 		t.check(g.pending() == 0, "Fifth road aid")
 		g.card = g.card_count - 1
 		g.complete_phase()
-		t.check(g.mode == g.Mode.GIFT and g.pending() == 1, "Missing chapter gift")
-		g.pick_gift(0)
 		t.check(
-			g.upgrades == 5 * (chapter + 1) and g.standby.size() == chapter + 1,
-			"Incorrect chapter budget"
+			g.mode == g.Mode.GIFT and g.pending() == 0 and not g.offers, "Clear added a road offer"
 		)
-	t.check(g.limits.size() == 15 and g.pending() == 0, "Incorrect campaign cap")
+		g.pick_gift(0)
+		t.check(g.upgrades == 4 * (chapter + 1) and not g.standby, "Incorrect chapter budget")
+	t.check(g.limits.size() == 12 and g.pending() == 0, "Incorrect campaign cap")

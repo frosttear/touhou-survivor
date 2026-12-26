@@ -1,5 +1,5 @@
 extends SceneTree
-# 每幕取满五次，固定选首张，过关援护立即登场。依次统计人数、二阶人数和三阶人数。
+# 每幕取满四次，固定选首张。依次统计人数、二阶人数和三阶人数。
 const RUNS = 500
 
 
@@ -14,7 +14,7 @@ func _initialize():
 		for i in 3:
 			g.act = i
 			g.incident = g.itinerary[i]
-			for j in 5:
+			for j in 4:
 				g.limits.append(0)
 				g.draft()
 				g.pick(0)

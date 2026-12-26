@@ -8,19 +8,42 @@ const SUBTITLES = [
 	"月下的倒影", "永远的须臾", "幽明的境界", "五色的流星", "神明的回响", "不碎的意志", "永命之泉", "不灭的余烬", "云间漫步", "月海的潮声", "不死的幻梦"
 ]
 const HELP = [
-	"每次擦弹反击减少技能冷却 2 秒",
-	"释放符卡时立即重置技能冷却",
-	"擦弹反击向附近敌人追加一圈剑气",
-	"使用技能后向前方散射七枚星弹",
-	"每次使用技能让援助提前 2 秒",
-	"受击时清除全场敌弹，每幕一次",
-	"符卡每消除 1 发弹返还 1 灵力，最多 30",
+	"反击时复现上次技能的残影",
+	"技能可储存两次",
+	"每两次反击绽放一圈剑气",
+	"局部消弹转化为扇形星弹",
+	"使用技能使援护冷却缩短 2 秒",
+	"每幕抵挡一次致命伤并清屏",
+	"灵力上限增至 200，可存两张符卡",
 	"每击破 12 个敌人，消除身边敌弹",
-	"使用符卡时重置所有援助冷却",
-	"每次擦弹反击回复 8 点灵力",
+	"使用符卡时重置所有援护冷却",
+	"擦弹反击额外回复 20 点灵力",
 	"每击破 35 个敌人回复一点生命"
 ]
+const COST = {
+	MIRROR: "技能每次充能耗时增加 30%", COMET: "可转化的消弹半径缩小 20%", DEW: "获得的灵力减少 25%", PEARL: "击破敌人不再回复灵力"
+}
+const GUIDE = [
+	"先用技能，再主动擦弹",
+	"可连续施放，逐次恢复",
+	"对周围敌人造成 108 点伤害",
+	"每次最多 12 发，不含全屏消弹",
+	"适合多名定时攻击的援护",
+	"优先于残机生效，保留一格生命",
+	"每次施放消耗 100 点灵力",
+	"击破进度可跨幕保留",
+	"先等援护出招，再释放符卡",
+	"主动擦弹代替击破回灵",
+	"击破进度可跨幕保留"
+]
+var choices = []
+var glow = {}
+var petals = 0
+var extra_ready = true
+var cast_before = false
+var rng = RandomNumberGenerator.new()
 var held := []
+var benefits := {}
 var uses := {}
 var deck := []
 var message := ""
@@ -32,9 +55,11 @@ var elixir_kills := 0
 
 func _init():
 	deck = range(NAMES.size())
-	# Keep treasure draws independent of ally drafts.
-	var rng = RandomNumberGenerator.new()
 	rng.randomize()
+	shuffle_pool()
+
+
+func shuffle_pool():
 	for i in range(deck.size() - 1, 0, -1):
 		var j = rng.randi_range(0, i)
 		var swap = deck[i]
@@ -42,41 +67,95 @@ func _init():
 		deck[j] = swap
 
 
+func deal():
+	# Two authentic loans and one imitation. Keep the aid RNG independent.
+	shuffle_pool()
+	choices.clear()
+	for id in deck:
+		if not COST.has(id):
+			choices.append(id)
+			if choices.size() == 2:
+				break
+	for id in deck:
+		if COST.has(id):
+			choices.append(id)
+			break
+
+
+func alternatives(slot):
+	return deck.filter(
+		func(id): return id not in choices and COST.has(id) == COST.has(choices[slot])
+	)
+
+
+func swap_in(id):
+	if id not in deck or id in choices:
+		return false
+	choices[2 if COST.has(id) else 1] = id
+	return true
+
+
+func reroll(slot):
+	var pool = alternatives(slot)
+	if not pool:
+		return false
+	choices[slot] = pool[rng.randi_range(0, pool.size() - 1)]
+	return true
+
+
+func select(g, slot):
+	var id = choices[slot]
+	take(g, deck.find(id))
+	choices.clear()
+	return id
+
+
+static func title(id):
+	return ("赝品 · " if COST.has(id) else "") + NAMES[id]
+
+
 func take(g, index = 0):
 	var id = deck.pop_at(index)
 	held.append(id)
 	uses[id] = 0
-	message = "向辉夜借得「%s」  ·  %s" % [NAMES[id], HELP[id]]
+	message = ("收下赝品「%s」  ·  %s" if COST.has(id) else "向辉夜借得「%s」  ·  %s") % [NAMES[id], HELP[id]]
 	until = g.time + 4
 	g.cue("capture", 1.15)
 
 
+func record(id, amount):
+	benefits[id] = benefits.get(id, 0.0) + amount
+
+
 func mark(g, id):
 	uses[id] += 1
+	glow[id] = g.time + 0.8
 	if g.time >= until:
 		message = "珍宝「%s」  × %d" % [NAMES[id], uses[id]]
 		until = g.time + 1.25
 
 
+func on_clear(g, count):
+	if not count or COMET not in held:
+		return
+	var target = g.nearest(g.player)
+	if not target:
+		return
+	var n = mini(12, count)
+	for i in n:
+		g.shoot(g.player, target, 1, (i - (n - 1) * 0.5) * 0.045, 15, false, g.Origin.COMET)
+	record(COMET, n)
+	mark(g, COMET)
+
+
 func on_skill(g):
-	if COMET in held:
-		for i in range(-3, 4):
-			var angle = -PI / 2 + i * 0.18
-			g.shoot(
-				g.player,
-				{p = g.player + Vector2.from_angle(angle) * 400},
-				1,
-				0,
-				11,
-				false,
-				g.Origin.COMET
-			)
-		mark(g, COMET)
+	cast_before = true
 	if BELL in held:
 		var changed = false
 		for i in g.timers.size():
 			if g.levels[i] and g.timers[i] > 0:
-				g.timers[i] -= 2
+				record(BELL, minf(g.timers[i], 2))
+				g.timers[i] = maxf(0, g.timers[i] - 2)
 				changed = true
 		if changed:
 			mark(g, BELL)
@@ -84,37 +163,55 @@ func on_skill(g):
 
 func on_spell(g, cleared):
 	if SASH in held:
-		g.timers.fill(0)
-		mark(g, SASH)
-	if MIRROR in held and g.skill_cd > 0:
-		g.skill_cd = 0
-		mark(g, MIRROR)
-	if DEW in held and cleared:
-		g.sp = mini(30, cleared)
+		var saved = 0.0
+		for i in g.timers.size():
+			if g.levels[i] and g.timers[i] > 0:
+				saved += g.timers[i]
+				g.timers[i] = 0
+		if saved > 0:
+			record(SASH, saved)
+			mark(g, SASH)
+	if DEW in held and g.sp >= 100:
 		mark(g, DEW)
 
 
 func on_counter(g):
-	if PEARL in held:
-		g.sp = minf(100, g.sp + 8)
+	if PEARL in held and g.sp < g.sp_limit():
+		var before = g.sp
+		g.gain_sp(20)
+		record(PEARL, g.sp - before)
 		mark(g, PEARL)
-	if WATCH in held and g.skill_cd > 0:
-		g.skill_cd = maxf(0, g.skill_cd - 2)
-		mark(g, WATCH)
+	if WATCH in held and cast_before:
+		if g.hero == 0:
+			var radius = g.local_radius(105)
+			g.erase(radius)
+			g.effect(g.player, g.player, Color("ffadbb"), radius, 0.48)
+			g.inv = maxf(g.inv, 0.38)
+			mark(g, WATCH)
+		elif g.magic.fire(g, false, true):
+			mark(g, WATCH)
 	if PETAL in held:
-		g.effect(g.player, g.player, Color("ffa4db"), 240, 0.38)
+		petals += 1
+		if petals < 2:
+			g.effect(g.player, g.player, Color("ffa4db"), 80, 0.4)
+			return
+		petals = 0
+		for ring in [160, 245, 320]:
+			g.effect(g.player, g.player, Color("ffa4db"), ring, 0.45)
 		for e in g.enemies:
-			if e.hp > 0 and e.p.distance_to(g.player) < 240 + e.r:
+			if e.hp > 0 and e.p.distance_to(g.player) < 320 + e.r:
 				g.effect(e.p - Vector2(26, 22), e.p + Vector2(26, 22), Color("ff91cf"), 9)
-				g.damage(e, 36, g.Origin.PETAL)
+				g.damage(e, 108, g.Origin.PETAL)
 		mark(g, PETAL)
 
 
 func on_hit(g):
-	if FAN in held and not ward_used:
+	if FAN in held and not ward_used and g.hp <= 0:
+		g.hp = 1
 		ward_used = true
 		g.erase(1800, false)
 		g.effect(g.player, g.player, Color("a0ffdf"), 490, 0.45)
+		g.announce("佛御石之钵 · 抵挡致命伤")
 		mark(g, FAN)
 
 
@@ -128,6 +225,7 @@ func on_kill(g):
 		lotus_kills += 1
 		if lotus_kills == 12:
 			lotus_kills = 0
-			g.erase(165, false)
-			g.effect(g.player, g.player, Color("ffe6a1"), 165)
+			var radius = g.local_radius(165)
+			record(LOTUS, g.erase(radius, false, false, null, true))
+			g.effect(g.player, g.player, Color("ffe6a1"), radius)
 			mark(g, LOTUS)

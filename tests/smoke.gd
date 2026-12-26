@@ -365,7 +365,7 @@ func arrive_at_fork(g):
 	var first = g.offers.duplicate()
 	g.next_phase()
 	check(g.mode == g.Mode.FORK and g.lake_clear and not g.won, "Lake checkpoint missing")
-	check(g.pending() == 6 and first == g.offers, "Lost queued choice or clear reward")
+	check(g.pending() == 5 and first == g.offers, "Lost queued choice or clear reward")
 
 
 func check_clock_and_slide():
@@ -620,9 +620,12 @@ func check_trials():
 			g.time == 0 and g.style == 31 and g.cast_count == 0 and g.grazes == 0,
 			"Trial polluted stats"
 		)
-		check(g.pending() == 6 and g.offers == first and g.upgrades == 0, "Trial spent a pick")
-		touch(g, 0, g.offer_box(1).get_center())
-		check(g.mode == g.Mode.CONTRACT and g.upgrades == 1 and g.pending() == 5, "Missing gift")
+		check(g.pending() == 5 and g.offers == first and g.upgrades == 0, "Trial spent a pick")
+		g._physics_process(0.5)
+
+		var slot = 1 if g.treasures.choices[1] != g.Treasures.FAN else 0
+		touch(g, 0, g.offer_box(slot).get_center())
+		check(g.mode == g.Mode.CONTRACT and g.upgrades == 0 and g.pending() == 5, "Missing gift")
 		check(
 			g.pact_choices[0] != g.pact_choices[1] and g.pact_choices[2] == g.Pact.NONE,
 			"Contract options"
@@ -636,6 +639,7 @@ func check_trials():
 
 		# Both difficulties can be cleared by movement alone.
 		arrive_at_fork(g)
+		first = g.offers.duplicate()
 		g.choose_trial(path)
 		g.levels[2] = 2
 		g.timers[2] = 0.04
@@ -672,33 +676,39 @@ func check_trials():
 		)
 		check(g.trial_success and g.reward_available and g.trial_grazes >= 8, "Unreachable bonus")
 		g.levels.fill(0)
-		first = g.offers.duplicate()
+		g._physics_process(0.5)
+		var old = g.treasures.choices.duplicate()
 		if path == g.Trial.SAFE:
 			g.intermission_key(KEY_RIGHT, false)
 			g.intermission_key(KEY_R, false)
 			check(
-				g.offers[1] not in first and g.offers[0] == first[0] and g.offers[2] == first[2],
+				g.treasures.choices[1] not in old and g.treasures.choices[0] == old[0],
 				"Single reroll"
 			)
 			g.reroll(0)
-			check(g.offers[0] == first[0], "Rerolled twice")
+			check(g.treasures.choices[0] == old[0], "Rerolled twice")
 		else:
 			touch(g, 1, g.NOMINATE_BUTTON.get_center())
-			touch(g, 1, g.ally_box(first[0]).get_center())
+			touch(g, 1, g.ally_box(old[0]).get_center())
 			check(g.mode == g.Mode.NOMINATE, "Duplicate nominee")
-			touch(g, 1, g.ally_box(5).get_center())
-			check(
-				g.mode == g.Mode.GIFT and g.offers == [first[0], first[1], 5],
-				"Nomination lost candidates"
-			)
+			var candidate = g.treasures.alternatives(2).front()
+			touch(g, 1, g.ally_box(candidate).get_center())
+			check(g.mode == g.Mode.GIFT and g.treasures.choices[2] == candidate, "Nomination lost")
 		check(
-			g.reward_used and not g.reward_available and g.pending() == 6, "Bonus consumed a level"
+			g.reward_used and not g.reward_available and g.pending() == 5, "Bonus consumed a level"
 		)
+		var selected = g.treasures.choices[2]
 		g.decide(2)
 		check(
-			g.upgrades == 1 and g.standby == [g.gift_id] and not g.levels[g.gift_id],
-			"Bonus not held"
+			(
+				g.upgrades == 0
+				and not g.standby
+				and g.offers == first
+				and g.treasures.held == [selected]
+			),
+			"Gift affected aid queue"
 		)
+
 	arrive_at_fork(g)
 	g.choose_trial(g.Trial.BOLD)
 	g.trial_time = g.TRIAL_SECONDS
@@ -714,7 +724,7 @@ func check_pacts(g):
 	for id in [g.Pact.MIST, g.Pact.NIGHT, g.Pact.SNOW]:
 		arrive_at_fork(g)
 		g.choose_trial(g.Trial.SKIP)
-		check(g.mode == g.Mode.GIFT and not g.reward_available and g.pending() == 6, "Skip bonus")
+		check(g.mode == g.Mode.GIFT and not g.reward_available and g.pending() == 5, "Skip bonus")
 		# Use the graze ally so a random opening laser cannot kill the test target.
 		g.offers = [3, 2, 1]
 		g.pick_gift(0)
@@ -980,7 +990,7 @@ func check_encounters():
 		)
 		touch(g, 2, Vector2(320, 555))
 		check(
-			g.mode == g.Mode.FORK and g.captures == 2 and g.pending() == 2,
+			g.mode == g.Mode.FORK and g.captures == 2 and g.pending() == 1,
 			"Duplicate reward or missing fork"
 		)
 		touch(g, 2, Vector2(320, 555), false)
@@ -1114,7 +1124,9 @@ func check_spell_clock():
 			g.advance_dialogue(true)
 		check(g.captures == 0 and g.kills == 0, "Survival counted as capture or kill")
 		if stage == 2:
-			check(g.mode == g.Mode.FORK and g.lake_clear and g.pending() == 1, "No clear reward")
+			check(
+				g.mode == g.Mode.FORK and g.lake_clear and g.pending() == 0, "Unexpected clear aid"
+			)
 			g.choose_trial(g.Trial.SKIP)
 			g.pick_gift(0)
 			g.enter_hall(2)
@@ -1883,61 +1895,78 @@ func check_lake_routes():
 
 func check_treasures():
 	var g = Game.new()
+	for slot in 3:
+		g.start_classic()
+		var t = g.treasures
+		for turn in 4:
+			if turn:
+				g.begin_gift()
+			check(
+				(
+					t.choices.size() == 3
+					and t.choices.filter(func(id): return t.COST.has(id)).size() == 1
+					and t.COST.has(t.choices[2])
+				),
+				"Loan split"
+			)
+			var selected = t.choices[slot]
+			g.pick_gift(slot)
+			check(
+				(
+					t.held.size() == turn + 1
+					and t.held.back() == selected
+					and selected not in t.deck
+					and not g.upgrades
+					and not g.standby
+				),
+				"Independent treasure"
+			)
 	g.start_run()
-	g.step(0.016, Vector2.ZERO, false)
 	var t = g.treasures
-	check(t.held.size() == 1 and t.held[0] not in t.deck, "Opening treasure missing")
-	check("辉夜" in t.message and t.NAMES[t.held[0]] in t.message, "Missing loan notice")
-	check(
-		t.NAMES.size() == t.SUBTITLES.size() and t.HELP.size() == t.NAMES.size(),
-		"Missing treasure caption"
-	)
-	g.director.spawn(g, g.director.ELITE, 0)
-	g.damage(g.enemies.back(), 500)
-	check(t.held.size() == 2 and t.held[0] != t.held[1], "Elite treasure duplicated")
-	g.kills = 5
-	g.draft()
-	g.mode = g.Mode.FORK
-	g.choose_trial(g.Trial.SKIP)
-	var selected = t.deck[2]
-	g.pick_gift(2)
-	check(t.held.back() == selected and selected not in t.deck, "Gift not bound to slot")
-	g.start_run()
-	t = g.treasures
-	check(not t.held and not t.uses, "Treasures leaked to retry")
 	for i in t.NAMES.size():
 		t.take(g)
 	g.levels[0] = 1
 	g.timers[0] = 3
+	g.field.ring(g.player, 16, 0, 0)
+	g.enemies = [dummy(g.player + Vector2.UP * 70)]
 	g.activate()
-	check(g.shots.size() == 7 and g.timers[0] == 1, "Comet or bell")
-	g.director.spawn(g, g.director.ELITE, 0)
-	var e = g.enemies.back()
-	e.p = g.player + Vector2.UP * 95
-	g.stack = 4
-	g.graze()
-	check(e.hp == 420 - 36 - 40 and g.skill_cd == 6, "Watch or petal")
-	g.sp = 100
-	g.field.fan(g.player, 0, 40, 0, 0)
+	check(
+		(
+			g.shots.size() == 12
+			and t.benefits[t.COMET] == 12
+			and t.benefits[t.BELL] == 2
+			and g.timers[0] == 1
+			and is_equal_approx(g.skill_cd, 10.4)
+			and g.skill_ready()
+		),
+		"Comet or double cast"
+	)
+	g.activate()
+	check(not g.skill_ready() and t.uses[t.MIRROR] == 1, "Double charge spent")
+	g.enemies.clear()
+	g.skill_cd = 0.01
+	g.step(0.02, Vector2.ZERO, false)
+	check(g.skill_ready() and g.skill_cd > 10, "Charge recovery")
+	g.gain_sp(300)
 	g.spell()
-	check(g.sp == 30 and g.skill_cd == 0, "Dew or mirror")
-	check(g.timers[0] == 0 and t.uses[t.PEARL] == 1, "Sash or pearl")
+	check(g.sp == 100 and not g.spell_ready() and t.uses[t.DEW] == 1, "Stored spell")
+	g.magic.advance_seal(g, 2)
+	g.spell()
+	check(g.sp == 0 and g.cast_count == 2, "Second seal")
+	g.hp = 1
+	g.inv = 0
+	g.life = 1
+	g.hurt()
+	check(g.hp == 1 and g.life == 1 and t.ward_used, "Ward before life")
+	g.inv = 0
+	g.hurt()
+	check(g.life == 0, "Ward repeated")
 	g.hp = 3
+	t.lotus_kills = 0
+	t.elixir_kills = 0
 	for i in 35:
 		t.on_kill(g)
-	check(g.hp == 4 and t.uses[t.LOTUS] == 2, "Elixir")
-	t.lotus_kills = 0
-	t.uses[t.LOTUS] = 0
-	for i in 2:
-		g.inv = 0
-		g.field.fan(g.player + Vector2.UP * 300, 0, 1, 0, 0)
-		g.hurt()
-		check(g.field.bullets.back().alive == (i == 1), "Fan once per act")
-	g.field.fan(g.player, 0, 1, 0, 0)
-	for i in 12:
-		g.director.spawn(g, g.director.SCOUT, 0)
-		g.damage(g.enemies.back(), 100)
-	check(not g.field.bullets.back().alive and t.uses[t.LOTUS] == 1, "Lotus pulse")
+	check(g.hp == 4 and t.uses[t.LOTUS] == 2, "Elixir or lotus")
 	g.practice_trial(g.Trial.BOLD)
 	check(g.treasures.held.is_empty(), "Practice treasure")
 	g.field.free()
@@ -2063,7 +2092,6 @@ func _initialize():
 	check_damage_sources()
 	check_reserve_wheel()
 	check_mastery()
-	check_standby()
 	check_aid_entry()
 	check_wheel_inspection()
 	check_bond_markers()
@@ -2106,7 +2134,9 @@ func _initialize():
 			var g = Game.new()
 			g.hero = hero
 			g.start_run()
-			g.treasures.deck = range(g.Treasures.NAMES.size())
+			g.treasures.deck.sort()
+			g.treasures.rng.seed = 72
+			g.treasures.take(g, g.treasures.deck.find(g.Treasures.WATCH))
 			for frame in 60 * 160:
 				if g.mode == g.Mode.RESULT:
 					break
@@ -2120,7 +2150,6 @@ func _initialize():
 					g.choose_trial(g.Trial.SKIP)
 					g.pick_gift(0)
 					g.enter_hall(2)
-					g.deploy_gift(0)
 				if not g.offers.is_empty():
 					check(g.offers.size() == 3, "Missing upgrade options")
 					for id in g.offers:
@@ -2146,7 +2175,7 @@ func _initialize():
 			check(g.mode == g.Mode.RESULT and g.won == move, "Unexpected outcome")
 			if g.won:
 				check(
-					g.phase == 4 and g.lake_clear and g.upgrades == 7 and g.cast_count > 0,
+					g.phase == 4 and g.lake_clear and g.upgrades == 6 and g.cast_count > 0,
 					"Missing phase"
 				)
 			g.start_run()
@@ -2350,96 +2379,13 @@ func check_aid_entry():
 	g.free()
 
 
-func check_standby():
-	var g = preload("res://main.gd").new()
-	arrive_at_fork(g)
-	g.choose_trial(g.Trial.SKIP)
-	g.offers = [3, 1, 4]
-	g.levels[3] = 2
-	var treasure = g.treasures.deck[0]
-	g.pick_gift(0)
-	check(
-		(
-			g.treasures.held.back() == treasure
-			and g.levels[3] == 2
-			and g.entry_left == 0
-			and g.standby == [3]
-		),
-		"Treasure and gift timing"
-	)
-	check(not g.has_room(3) and 3 not in g.offers, "Reserved upgrade overdrawn")
-	g.enter_hall(2)
-	g.inv = 0
-	g.levels[2] = 1
-	var saved = g.offers.duplicate()
-	var before = g.pending()
-	g.field.ring(g.player, 4, 0, 0)
-	g.touch_ui = true
-	touch(g, 4, g.standby_box().get_center())
-	touch(g, 4, g.standby_box().get_center(), false)
-	check(
-		g.mode == g.Mode.CHOICE and g.standby_view and g.choice_count() == 1, "Standby not visible"
-	)
-	touch(g, 4, g.TOUCH_BACK.get_center())
-	check(
-		g.mode == g.Mode.PLAY and g.standby == [3] and g.field.bullets[0].alive,
-		"Standby spent early"
-	)
-	g.trial_active = true
-	key_press(g, KEY_V)
-	g.deploy_gift(0)
-	check(g.standby == [3] and g.mode == g.Mode.PLAY, "Trial spent standby")
-	g.trial_active = false
-	g.pause_game()
-	key_press(g, KEY_V)
-	key_press(g, KEY_3)
-	key_press(g, KEY_ENTER)
-	check(
-		g.mode == g.Mode.PAUSE and g.standby.is_empty() and g.levels[3] == 3 and g.awakened(1),
-		"Standby did not reach mastery"
-	)
-	check(
-		(
-			g.inv == 0.5
-			and not g.field.bullets[0].alive
-			and g.entry_tier == 2
-			and g.changed_links.is_empty()
-			and g.aid_feedback == 3
-		),
-		"Missing delayed pulse"
-	)
-	check(
-		g.offers == saved and g.pending() == before and g.treasures.held.back() == treasure,
-		"Redeeming changed draft or treasure"
-	)
-	g.start_run()
-	g.limits = [0, 0]
-	for id in [2, 3]:
-		g.mode = g.Mode.GIFT
-		g.offers = [id, 1, 4]
-		g.pick_gift(0)
-	g.enter_hall(2)
-	check(g.offers.is_empty() and g.standby == [2, 3], "Standby queue lost")
-	key_press(g, KEY_V)
-	key_press(g, KEY_2)
-	key_press(g, KEY_ENTER)
-	check(
-		g.mode == g.Mode.PLAY and g.standby == [2] and g.levels[3] == 1 and not g.levels[2],
-		"Out of order deployment"
-	)
-	g.start_run()
-	check(not g.standby and not g.can_read_offers(true), "Standby carried into retry")
-	g.hud.free()
-	g.field.free()
-	g.free()
-
-
 func check_mastery():
 	var g = preload("res://main.gd").new()
 	g.plan()
 	g.itinerary = [0, 1, 2]
 	g.preview()
 	g.depart(2)
+	g.pick_gift(0)
 	g.bond_enabled.fill(false)
 	for chapter in 3:
 		g.act = chapter
@@ -2662,6 +2608,8 @@ func check_damage_sources():
 	for item in [g.Treasures.COMET, g.Treasures.PETAL]:
 		g.treasures.take(g, g.treasures.deck.find(item))
 	g.attack_cd = 10
+	g.field.ring(g.player, 3, 0, 0)
+	g.treasures.petals = 1
 	g.activate()
 	g.attacks(0.07)
 	g.stack = g.counter_threshold() - 1
@@ -2669,7 +2617,7 @@ func check_damage_sources():
 	check(
 		(
 			g.stats.direct.get(g.Origin.COMET, 0) > 0
-			and g.stats.direct.get(g.Origin.PETAL, 0) == 36
+			and g.stats.direct.get(g.Origin.PETAL, 0) == 108
 			and g.stats.direct.get(g.Origin.COUNTER, 0) == 40
 		),
 		"Treasure and counter attribution"
@@ -2710,6 +2658,7 @@ func check_history_pages():
 	g.treasures.take(g)
 	var item = g.treasures.held[0]
 	g.treasures.uses[item] = 5
+	g.treasures.record(item, 3.25)
 	g.mode = g.Mode.RESULT
 	b.finish(g)
 	g.plan()
@@ -2766,6 +2715,7 @@ func check_history_pages():
 			restored.hard
 			and restored.direct[g.Origin.SHOT] == 810
 			and restored.treasures[item] == 5
+			and restored.benefits[item] == 3.25
 			and restored.time == 64
 			and restored.link_damage[1] == 120
 			and restored.date.length() == 16

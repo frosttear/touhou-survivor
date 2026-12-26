@@ -424,7 +424,7 @@ func retry():
 	elif spell_lab:
 		journal.select(self, book.selected)
 	else:
-		start_run()
+		start_classic()
 
 
 func draft():
@@ -442,11 +442,11 @@ func apply_aid(id):
 
 
 func activate():
-	var ready = skill_cd <= 0
+	var ready = skill_ready()
 	super.activate()
 	if ready and skill_cd > 0:
 		if not trial_active:
-			skill_duration = skill_cd
+			skill_duration = skill_period()
 		skill_flash = 0.45
 		ready_timers[0] = 0.0
 		was_ready[0] = false
@@ -459,6 +459,13 @@ func spell():
 		spell_flash = 0.45
 		ready_timers[1] = 0.0
 		was_ready[1] = false
+
+
+func begin_gift(first = false):
+	super.begin_gift(first)
+	card_select = 0
+	clear_controls()
+	fork_guard = 0.35
 
 
 func choose_trial(index):
@@ -1270,7 +1277,7 @@ func draw_local_status():
 	else:
 		draw_meter(-1, slots, left, ROSE, left_flash, false)
 		meter_notice(-1, "%d/%d" % [left, slots], left_flash, ROSE)
-	draw_meter(1, 5, right_value(), GOLD, right_flash, sp >= 100)
+	draw_meter(1, sp_limit() / 20, right_value(), GOLD, right_flash, sp >= 100)
 	meter_notice(1, "%d%%" % sp, right_flash, GOLD)
 
 
@@ -1614,33 +1621,7 @@ func render_hud():
 
 
 func treasure_list():
-	if act >= 0:
-		for i in treasures.held.size():
-			var id = treasures.held[i]
-			var x = 358 + 568 * (i % 2)
-			var y = 43 + 44 * (i / 2)
-			hud.draw_rect(Rect2(x - 279, y - 29, 558, 39), DARK)
-			mid(
-				"%s ×%d   ·   %s" % [Treasures.NAMES[id], treasures.uses[id], Treasures.HELP[id]],
-				x,
-				y,
-				17,
-				GOLD
-			)
-		return
-	for i in treasures.held.size():
-		var id = treasures.held[i]
-		var x = (
-			640
-			+ (i - (treasures.held.size() - 1) * 0.5) * (310 if treasures.held.size() > 3 else 402)
-		)
-		var w = 302 if treasures.held.size() > 3 else 390
-		var r = Rect2(x - w * 0.5, 15, w, 109)
-		hud.draw_rect(r, DARK)
-		trim(r, Color(GOLD, 0.48))
-		mid("珍宝「%s」  × %d" % [Treasures.NAMES[id], treasures.uses[id]], x, 49, 22, GOLD, true)
-		mid("～ " + Treasures.SUBTITLES[id] + " ～", x, 77, 17, SKY)
-		mid(Treasures.HELP[id], x, 105, 14 if treasures.held.size() > 3 else 17, WHITE)
+	TreasureUI.pause_list(self)
 
 
 func pause_offer_box():
@@ -1882,8 +1863,8 @@ func status():
 		touch_panel()
 	else:
 		desktop_panel()
-	if standby:
-		draw_standby()
+	if treasures.held:
+		TreasureUI.strip(self)
 	if mode != Mode.RETREAT:
 		stage_status()
 		show_links()
@@ -1927,7 +1908,9 @@ func desktop_panel():
 		hud.draw_rect(Rect2(1006 + i * 50, 193, 46, 10), ROSE if i < hp else Color("3c3853"))
 	action_icon(Vector2(1018, 229), false, 15)
 	action_icon(Vector2(1018, 279), true, 15)
-	label("符卡可用" if sp >= 100 else "%d%%" % sp, 1038, 236, 16, READY_SPELL if sp >= 100 else SKY)
+	label(
+		"符卡可用" if spell_ready() else "%d%%" % sp, 1038, 236, 16, READY_SPELL if sp >= 100 else SKY
+	)
 	label("[空格]  " + SPELL[hero], 1100, 236, 16, GOLD if sp >= 100 else MUTED, 150, RIGHT)
 	bar(1006, 247, 246, 6, action_progress(false), READY_SPELL)
 	label("[ E ]   " + SKILL[hero], 1038, 286, 16)
@@ -2042,7 +2025,7 @@ func stage_status():
 			(
 				"强化精英  ·  击破可得异源之证"
 				if enhanced
-				else "精英接近  ·  击破恢复两点生命" if act >= 0 else "精英接近  ·  击破获珍宝，恢复两点生命"
+				else "精英接近  ·  击破恢复两点生命" if act >= 0 else "精英接近  ·  击破恢复两点生命"
 			),
 			492,
 			warning_y,
@@ -2216,7 +2199,7 @@ func draw_damage_chart(data, tab):
 		DamageGroup.PILOT:
 			ids = [Origin.SHOT, Origin.SKILL, Origin.SPELL, Origin.COUNTER]
 		DamageGroup.EXTRA:
-			for id in [Origin.PETAL, Origin.COMET, Origin.PACT]:
+			for id in [Origin.PETAL, Origin.COMET, Origin.PACT, Origin.ECHO]:
 				if data.direct.has(id):
 					ids.append(id)
 	var bond = tab == DamageGroup.BOND
@@ -2259,6 +2242,7 @@ func draw_damage_chart(data, tab):
 				Origin.SKILL: SKILL[data.hero],
 				Origin.SPELL: SPELL[data.hero],
 				Origin.COUNTER: "擦弹反击",
+				Origin.ECHO: Treasures.NAMES[Treasures.WATCH],
 				Origin.PETAL: Treasures.NAMES[Treasures.PETAL],
 				Origin.COMET: Treasures.NAMES[Treasures.COMET],
 				Origin.PACT: PACT_NAMES[Pact.MIST]
@@ -2284,7 +2268,20 @@ func draw_damage_chart(data, tab):
 			notes.append("碎冰消弹 %d 发" % data.thaw_count)
 		if data.reactions[6]:
 			notes.append("冷却缩短 %.1f 秒" % (1.5 * data.reactions[6]))
-	mid("    /    ".join(notes), 640, 553, 16, SKY)
+	if tab == DamageGroup.EXTRA and data.get("benefits", {}):
+		notes = []
+		for id in data.benefits:
+			var amount = data.benefits[id]
+			match id:
+				Treasures.BELL, Treasures.SASH:
+					notes.append(("神铃" if id == Treasures.BELL else "羽衣") + "减冷却 %.1f 秒" % amount)
+				Treasures.LOTUS:
+					notes.append("皮衣消弹 %d 发" % amount)
+				Treasures.COMET:
+					notes.append("龙玉发射 %d 星弹" % amount)
+				Treasures.PEARL:
+					notes.append("潮珠回复 %.1f 灵力" % amount)
+	mid("    /    ".join(notes), 640, 553, 15, SKY)
 
 
 func result_screen(data = null, history_tab = -1):
@@ -2353,7 +2350,12 @@ func result_screen(data = null, history_tab = -1):
 		mid(data.note, 640, 206, 16, SKY)
 	var items = []
 	for item in data.treasures:
-		items.append(Treasures.NAMES[item] + " ×%d" % data.treasures[item])
+		items.append(
+			(
+				(Treasures.title(item) if data.has("benefits") else Treasures.NAMES[item])
+				+ " ×%d" % data.treasures[item]
+			)
+		)
 	if items:
 		mid("珍宝触发    " + "    /    ".join(items), 640, 78, 16, GOLD)
 	journal.result(self, data, archive)
@@ -2381,8 +2383,8 @@ func action_ready(skill):
 	if trial_active:
 		return false
 	if not skill:
-		return sp >= 100
-	return skill_cd <= 0 and (hero == 0 or nearest(player) != null)
+		return spell_ready()
+	return skill_ready() and (hero == 0 or nearest(player) != null)
 
 
 func action_progress(skill):
@@ -2543,7 +2545,7 @@ func touch_panel():
 		line(1217 + i * 16, 35, 1217 + i * 16, 61, WHITE, 5)
 	for i in 5:
 		hud.draw_rect(Rect2(998 + i * 54, 96, 50, 12), ROSE if i < hp else Color("3c3853"))
-	label("灵力", 998, 143, 18, SKY)
+	label("%d" % sp if sp_limit() > 100 else "灵力", 998, 143, 18, SKY)
 	bar(1052, 131, 212, 10, action_progress(false), READY_SPELL)
 	label(RANKS[grade()], 998, 188, 31, GRADE_COLORS[grade()], -1, 0, true)
 	label("受击 %d" % practice_hits if practice else "击破 %d" % kills, 1072, 184, 19)
@@ -3207,10 +3209,7 @@ const SLOT_KEYS = [
 
 
 func ally_box(i):
-	if act >= 0:
-		var n = roster.find(i)
-		return Rect2(64 + n % 5 * 232, 179 + n / 5 * 126, 218, 111)
-	return Rect2(151 + (i % 3) * 337, 202 + (i / 3) * 155, 306, 130)
+	return Rect2(58 + i % 4 * 294, 118 + i / 4 * 141, 282, 130)
 
 
 func block_fork_press():
@@ -3235,19 +3234,33 @@ func intermission_hover(pos):
 	if mode == Mode.FORK and skip_pending and SKIP_CONFIRM.has_point(pos):
 		return true
 	if mode == Mode.NOMINATE:
-		for i in candidates():
+		for i in treasures.deck:
 			if ally_box(i).has_point(pos):
-				return i not in offers and has_room(i)
+				return i not in treasures.choices
 		return RETURN_BUTTON.has_point(pos)
 	for i in 3:
 		if offer_box(i).has_point(pos):
-			return true
-		if reward_available and trial == Trial.SAFE and reroll_box(i).has_point(pos):
-			return true
-	return reward_available and trial == Trial.BOLD and NOMINATE_BUTTON.has_point(pos)
+			return not inspecting or i == 2
+		if (
+			not inspecting
+			and reward_available
+			and trial == Trial.SAFE
+			and reroll_box(i).has_point(pos)
+		):
+			return not treasures.alternatives(i).is_empty()
+	return (
+		reward_available
+		and trial == Trial.BOLD
+		and not inspecting
+		and NOMINATE_BUTTON.has_point(pos)
+	)
 
 
 func intermission_tap(pos):
+	if mode == Mode.GIFT and opening and RouteUI.BACK.has_point(pos):
+		mode = Mode.MENU
+		act = -1
+		return
 	if block_fork_press():
 		return
 	if mode == Mode.FORK and skip_pending and SKIP_CONFIRM.has_point(pos):
@@ -3257,7 +3270,7 @@ func intermission_tap(pos):
 		if RETURN_BUTTON.has_point(pos):
 			mode = Mode.GIFT
 		else:
-			for i in candidates():
+			for i in treasures.deck:
 				if ally_box(i).has_point(pos):
 					nominate(i)
 		return
@@ -3265,12 +3278,13 @@ func intermission_tap(pos):
 		if offer_box(i).has_point(pos):
 			decide(i)
 			return
-		if mode == Mode.GIFT and reroll_box(i).has_point(pos):
+		if mode == Mode.GIFT and not inspecting and reroll_box(i).has_point(pos):
 			reroll(i)
 	if (
 		mode == Mode.GIFT
 		and reward_available
 		and trial == Trial.BOLD
+		and not inspecting
 		and NOMINATE_BUTTON.has_point(pos)
 	):
 		mode = Mode.NOMINATE
@@ -3286,6 +3300,8 @@ func decide(i):
 			skip_pending = false
 			choose_trial(i)
 		Mode.GIFT:
+			if inspecting and i != 2:
+				return
 			pick_gift(i)
 		Mode.CONTRACT:
 			enter_hall(i)
@@ -3310,8 +3326,10 @@ func intermission_key(k, confirm):
 	if mode == Mode.NOMINATE:
 		if k == KEY_ESCAPE:
 			mode = Mode.GIFT
-		elif k in SLOT_KEYS and SLOT_KEYS.find(k) < candidates().size():
-			nominate(candidates()[SLOT_KEYS.find(k)])
+		elif k in SLOT_KEYS and SLOT_KEYS.find(k) < Treasures.NAMES.size():
+			nominate(SLOT_KEYS.find(k))
+		return
+	if inspecting and k in [KEY_A, KEY_D, KEY_LEFT, KEY_RIGHT]:
 		return
 	if k in [KEY_A, KEY_LEFT]:
 		card_select = (card_select + 2) % 3
@@ -3321,7 +3339,10 @@ func intermission_key(k, confirm):
 		decide(k - KEY_1)
 	elif confirm:
 		decide(card_select)
-	elif k == KEY_R and mode == Mode.GIFT and reward_available:
+	elif k == KEY_ESCAPE and mode == Mode.GIFT and opening:
+		mode = Mode.MENU
+		act = -1
+	elif k == KEY_R and mode == Mode.GIFT and reward_available and not inspecting:
 		if trial == Trial.SAFE:
 			reroll(card_select)
 		else:
@@ -3337,7 +3358,7 @@ func draw_lineup(top):
 			active.append(id)
 	var total = active.size() + standby.size()
 	if not total:
-		mid("暂无已登场或待命的援护", 640, top + 55, 21, MUTED)
+		mid("暂无已登场的援护", 640, top + 55, 21, MUTED)
 		return
 	var headers = 2 if active and standby else 1
 	var pitch = minf(100, floorf((1220 - headers * 86.0) / total))
@@ -3372,61 +3393,13 @@ func draw_lineup(top):
 			x += pitch
 
 
-func gift_header(title, subtitle):
-	mid(title, 640, 43, 34, WHITE, true)
-	label(subtitle, 80, 72, 17, GOLD, 1120, CENTER)
-	draw_lineup(84)
+const TreasureUI = preload("res://treasure_ui.gd")
 
 
 func intermission_screen():
 	hud.draw_rect(FULL, Color("040c22ac"))
-	if mode == Mode.NOMINATE:
-		gift_header("指定一名援助", "替换右侧第三张候选，再从三张卡中选择一张")
-		for i in candidates():
-			var box = ally_box(i)
-			var p = box.position
-			var enabled = i not in offers and has_room(i)
-			hud.draw_rect(box, DARK)
-			trim(box, HUES[i] if enabled else RULE)
-			if act >= 0:
-				portrait(i, Rect2(p + Vector2(10, 22), Vector2(64, 64)))
-				label(ALLIES[i], p.x + 86, p.y + 32, 19, HUES[i])
-				label(CARDS[i], p.x + 86, p.y + 61, 18)
-				var tag = "指定" if touch_ui else "指定  [ " + "123456789QWER"[roster.find(i)] + " ]"
-				label(
-					(
-						tag
-						if enabled
-						else (
-							"已满级"
-							if levels[i] >= MAX_AID_LEVEL
-							else ("已待命" if not has_room(i) else "已在候选")
-						)
-					),
-					p.x + 86,
-					p.y + 91,
-					16,
-					GOLD if enabled else MUTED
-				)
-				if not enabled:
-					hud.draw_rect(box, Color("06112870"))
-				continue
-			portrait(i, Rect2(p + Vector2(14, 15), Vector2(100, 100)))
-			label(ALLIES[i], p.x + 128, p.y + 44, 23, HUES[i], -1, 0, true)
-			label(CARDS[i], p.x + 128, p.y + 79, 19)
-			var hint = (
-				"已满级"
-				if levels[i] >= MAX_AID_LEVEL
-				else (
-					"已待命"
-					if not has_room(i)
-					else ("已在候选" if i in offers else "[ %d ]  指定" % (i + 1))
-				)
-			)
-			label(hint, p.x + 128, p.y + 108, 17, GOLD if enabled else MUTED)
-			if not enabled:
-				hud.draw_rect(box, Color("06112870"))
-		button(RETURN_BUTTON, "返回候选", false)
+	if mode in [Mode.GIFT, Mode.NOMINATE]:
+		TreasureUI.draw(self)
 		return
 	var heading = "琪露诺的耐久符卡"
 	var sub = "雾之湖已通关  ·  援助已保留，试炼失败只失去额外奖励"
@@ -3437,121 +3410,60 @@ func intermission_screen():
 			+ ("    /    已取得残响之证" if Proof.ECHO in evidence else "    /    通过任一挑战获得残响之证")
 		)
 	elif 2 in survived_spells:
-		sub = "撑过交错霜华  ·  雾之湖已通关，援助已保留"
+		sub = "撑过交错霜华  ·  雾之湖已通关，待选机会保留"
 	var foot = TRIAL_RULE
-	if mode == Mode.GIFT:
-		heading = "选择援助与辉夜出借的珍宝"
-		sub = route_name() + "    ·    调查完成" if act >= 0 else trial_summary()
-		if can_inspect():
-			button(
-				RouteUI.FAKE,
-				("保留珍宝" if inspecting else "调查赝品") + ("" if touch_ui else " [ X ]"),
-				inspecting
-			)
-			heading = "放弃珍宝，换取伪物之证" if inspecting else "选择援助与珍宝"
-		if investigating:
-			sub = evidence_text()
-		if trial != Trial.SKIP:
-			sub += "    受击 %d 次    擦弹 %d 次" % [trial_hits, trial_grazes]
-		foot = "点击卡面或按 1 / 2 / 3 选择一位待命援护"
-		if reward_used:
-			foot = "额外奖励已使用    /    从当前三张卡中选择一张"
-		if reward_available:
-			foot = "先使用额外奖励，或直接选卡放弃奖励" if touch_ui else "方向键选中，R 使用奖励    /    数字键直接选卡将放弃奖励"
 	if mode == Mode.CONTRACT:
 		heading = "第二幕  ·  冰晶回廊"
-		sub = (ALLIES[gift_id] + " 已待命" + "    /    出发时恢复 2 格生命    /    选择一份契约或直接出发")
+		sub = "珍宝已生效    /    出发时恢复 2 格生命    /    选择一份契约或直接出发"
 		foot = "道中 28 秒    ·    击破核心或撑过 %d 秒    ·    契约持续到本局结束" % SPELL_LIMITS[4]
-	if mode == Mode.GIFT:
-		gift_header(heading, sub)
-	else:
-		mid(heading, 640, 100, 44, WHITE, true)
-		mid(sub, 640, 149, 21, GOLD)
+	mid(heading, 640, 100, 44, WHITE, true)
+	mid(sub, 640, 149, 21, GOLD)
 	for i in 3:
 		var box = offer_box(i)
 		var x = box.get_center().x
-		var c = [SKY, Color("d2a3ff"), GOLD][i]
-		if mode == Mode.GIFT:
-			c = HUES[offers[i]]
-		if mode == Mode.CONTRACT:
-			c = PACT_COLORS[pact_choices[i]]
 		var chosen = fork_guard <= 0 and (not touch_ui or skip_pending) and card_select == i
+		var c = PACT_COLORS[pact_choices[i]] if mode == Mode.CONTRACT else [SKY, ROSE, GOLD][i]
 		hud.draw_rect(box, DARK)
 		hud.draw_rect(box, Color(c, 0.12 if chosen else 0.025))
 		trim(box, GOLD if chosen else Color(c, 0.65))
-		diamond(x, 193, 7, c)
-		if mode == Mode.GIFT:
-			var id = offers[i]
-			portrait(id, Rect2(x - 48, 209, 96, 96))
-			var state = ["初鸣", "1阶 → 共鸣", "2阶 → 极意"][levels[id]]
-			if id in standby:
-				state += " · 待命%d" % standby.count(id)
-			mid(ALLIES[id] + "  ·  " + state, x, 329, 17, c)
-			mid(CARDS[id], x, 361, 24, WHITE, true)
-			mid(aid_help(id), x, 388, 16)
-			draw_bonds(id, x, 412)
-			var item = treasures.deck[i]
-			hud.draw_rect(Rect2(x - 154, 471, 308, 68), Color(GOLD, 0.1))
-			mid(
-				"「%s」～ %s" % [Treasures.NAMES[item], Treasures.SUBTITLES[item]],
-				x,
-				498,
-				18,
-				GOLD,
-				true
-			)
-			mid(Treasures.HELP[item], x, 525, 15)
-			if inspecting:
-				hud.draw_rect(Rect2(x - 154, 471, 308, 68), DARK)
-				mid("放弃珍宝  ·  获得伪物之证", x, 513, 20, GOLD)
-			if reward_available and trial == Trial.SAFE:
-				button(reroll_box(i), "重抽此卡", false)
+		var pact_screen = mode == Mode.CONTRACT
+		var id = pact_choices[i] if pact_screen else i
+		var title = PACT_NAMES[id] if pact_screen else TRIAL_NAMES[i]
+		var tag = ["稳妥  /  12 秒", "冒险  /  12 秒", "跳过试炼"][i]
+		var cost = TRIAL_OBJECTIVES[i] if i < 2 else "照常选择珍宝"
+		var gain = ["可重抽一件同类珍宝", "可指定一件珍宝进入候选", "跳过后不可返回"][i]
+		if pact_screen:
+			tag = "自由出发" if id == Pact.NONE else "异变契约"
+			cost = PACT_COST[id]
+			gain = PACT_GAIN[id]
+		mid(tag, x, 245, 19, c)
+		var p = Vector2(x, 328)
+		hud.draw_circle(p, 54, Color(c, 0.12))
+		hud.draw_arc(p, 54, 0, TAU, 60, c, 1.5, true)
+		if i == 2:
+			yin(p, 32, c)
+		elif pact_screen and id == Pact.NIGHT:
+			hud.draw_circle(p, 33, c, true, -1, true)
+			hud.draw_circle(p + Vector2(12, -9), 29, DARK, true, -1, true)
+			diamond(p.x + 19, p.y + 1, 8, c)
+		elif pact_screen and id == Pact.MIST:
+			for j in 3:
+				var d = Vector2.from_angle(j * TAU / 3 + clock * 0.25)
+				hud.draw_circle(p + d * 20, 19, Color(c, 0.38), true, -1, true)
+				diamond(p.x + d.x * 33, p.y + d.y * 33, 7, c)
+		elif not pact_screen and i == 1:
+			crystal(p, clock, false)
 		else:
-			var pact_screen = mode == Mode.CONTRACT
-			var id = pact_choices[i] if pact_screen else i
-			var title = PACT_NAMES[id] if pact_screen else TRIAL_NAMES[i]
-			var tag = ["稳妥  /  12 秒", "冒险  /  12 秒", "跳过试炼"][i]
-			var cost = TRIAL_OBJECTIVES[i] if i < 2 else "保留普通援助"
-			var gain = ["可重抽一张候选", "可指定一名援助进入候选", "跳过后不可返回"][i]
-			if pact_screen:
-				tag = "自由出发" if id == Pact.NONE else "异变契约"
-				cost = PACT_COST[id]
-				gain = PACT_GAIN[id]
-			mid(tag, x, 245, 19, c)
-			var p = Vector2(x, 328)
-			hud.draw_circle(p, 54, Color(c, 0.12))
-			hud.draw_arc(p, 54, 0, TAU, 60, c, 1.5, true)
-			if i == 2:
-				yin(p, 32, c)
-			elif pact_screen and id == Pact.NIGHT:
-				hud.draw_circle(p, 33, c, true, -1, true)
-				hud.draw_circle(p + Vector2(12, -9), 29, DARK, true, -1, true)
-				diamond(p.x + 19, p.y + 1, 8, c)
-			elif pact_screen and id == Pact.MIST:
-				for j in 3:
-					var d = Vector2.from_angle(j * TAU / 3 + clock * 0.25)
-					hud.draw_circle(p + d * 20, 19, Color(c, 0.38), true, -1, true)
-					diamond(p.x + d.x * 33, p.y + d.y * 33, 7, c)
-			elif not pact_screen and i == 1:
-				crystal(p, clock, false)
-			else:
-				for j in 8:
-					var v = Vector2.from_angle(j * PI / 4 + clock * 0.3)
-					hud.draw_line(p + v * 14, p + v * 41, c, 2, true)
-					diamond(p.x + v.x * 36, p.y + v.y * 36, 6, c)
-				diamond(x, 328, 12, c)
-			mid(title, x, 427, 30, WHITE, true)
-			mid(cost, x, 470, 18)
-			mid(gain, x, 510, 18, c)
+			for j in 8:
+				var v = Vector2.from_angle(j * PI / 4 + clock * 0.3)
+				hud.draw_line(p + v * 14, p + v * 41, c, 2, true)
+				diamond(p.x + v.x * 36, p.y + v.y * 36, 6, c)
+			diamond(x, 328, 12, c)
+		mid(title, x, 427, 30, WHITE, true)
+		mid(cost, x, 470, 18)
+		mid(gain, x, 510, 18, c)
 		if not touch_ui:
 			label(str(i + 1), box.position.x + 16, 225, 18, c)
-	if mode == Mode.GIFT:
-		if reward_available and trial == Trial.BOLD:
-			button(NOMINATE_BUTTON, "指定援助")
-		var notice = ("证据立即获得" if inspecting else "珍宝立即生效") + "  ·  援护待命，战斗中点待命或按 V 登场"
-		if act == 2:
-			notice = "援护留至 EX 手动登场，普通结局后不保留"
-		mid(notice, 640, 661, 19, SKY)
 	if fork_guard > 0 and mode in [Mode.FORK, Mode.GIFT]:
 		for i in 3:
 			hud.draw_rect(offer_box(i), Color(DARK, 0.35))
@@ -3639,7 +3551,9 @@ func draw_barrier():
 	# The pulse stays at the cast point. Only protection follows the player.
 	if age < 0.48:
 		var fade = 1.0 - smoothstep(0.17, 0.48, age)
-		var pulse = BARRIER_RADIUS * lerpf(0.22, 1.0, 1.0 - pow(1.0 - minf(1, age / 0.21), 3))
+		var pulse = (
+			local_radius(BARRIER_RADIUS) * lerpf(0.22, 1.0, 1.0 - pow(1.0 - minf(1, age / 0.21), 3))
+		)
 		draw_circle(barrier_origin, pulse, Color(red, fade * 0.14))
 		draw_arc(barrier_origin, pulse, 0, TAU, 96, Color(red, fade * 0.58), 16, true)
 		draw_arc(barrier_origin, pulse, 0, TAU, 96, Color(WHITE, fade), 4, true)

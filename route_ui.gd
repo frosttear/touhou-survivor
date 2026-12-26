@@ -40,9 +40,10 @@ static func tap(g, pos):
 	if g.can_inspect() and FAKE.has_point(pos):
 		if not g.block_fork_press():
 			g.inspecting = not g.inspecting
+			g.card_select = 2 if g.inspecting else 0
 		return true
 	if g.mode == g.Mode.MENU and CLASSIC.has_point(pos):
-		g.start_run()
+		g.start_classic()
 		return true
 	if not active(g):
 		return false
@@ -87,7 +88,7 @@ static func key(g, k):
 		if g.can_inspect():
 			return tap(g, FAKE.get_center())
 	if g.mode == g.Mode.MENU and k == KEY_C:
-		g.start_run()
+		g.start_classic()
 		return true
 	if not active(g):
 		return false
@@ -123,25 +124,24 @@ static func draw(g):
 				("强化精英  ·  已选" if g.enhanced else "挑战强化精英") + ("" if g.touch_ui else " [ X ]"),
 				g.enhanced
 			)
-		g.mid(g.evidence_text(), 640, 680, 19, g.GOLD)
-		g.mid(
-			"击破强化精英可得异源之证" if g.Proof.SOURCE not in g.evidence else "集齐三证，通关后可选 EX",
-			172,
-			93,
-			16,
-			g.SKY
-		)
+		g.mid(g.evidence_text() + "    /    集齐三证并通关可进入隐藏关 EX", 640, 681, 18, g.GOLD)
+		if g.Proof.SOURCE not in g.evidence:
+			g.mid("本幕可选  ·  后段精英生命 420 → 840，每轮追加 7 发瞄准弹", 640, 86, 17, g.ROSE)
+			g.mid("击破取得异源之证    /    未击破仍可过关", 640, 112, 17, g.SKY)
+		else:
+			g.mid("异源之证已取得    /    本幕精英恢复普通状态", 640, 102, 18, g.SKY)
 	else:
 		g.mid("首次通过三幕后，下一局开放调查取证", 640, 680, 18, g.MUTED)
-	g.mid("异 变 调 查", 640, 64, 38, g.GOLD, true)
+	g.mid("异 变 调 查", 640, 51 if g.investigating else 64, 35, g.GOLD, true)
 	if g.act == 0:
 		g.button(BACK, "返回选角", false)
-	g.mid(
-		g.HERO[g.hero] + ("   /   困难" if g.hard else "   /   普通") + "     ·     本局路线已确定",
-		640,
-		103,
-		19
-	)
+	if not g.investigating:
+		g.mid(
+			g.HERO[g.hero] + ("   /   困难" if g.hard else "   /   普通") + "     ·     本局路线已确定",
+			640,
+			103,
+			19
+		)
 	for i in 3:
 		var id = g.itinerary[i]
 		var x = 60 + i * 392
@@ -161,13 +161,16 @@ static func draw(g):
 			c
 		)
 		g.mid(g.Incidents.PLACES[id] + "  ·  " + g.Incidents.STYLE[id], x + 188, 313, 21, c, true)
-		g.mid("精英 %d    /    符卡 %d" % [2 if i == 2 else 1, i + 2], x + 188, 347, 18)
+		if i == g.act and g.enhanced:
+			g.mid("后段精英已强化  ·  击破取证", x + 188, 347, 18, g.ROSE)
+		else:
+			g.mid("精英 %d    /    符卡 %d" % [2 if i == 2 else 1, i + 2], x + 188, 347, 18)
 		g.mid("援助倾向  ·  " + g.ALLIES[g.Incidents.FAVORS[id]], x + 188, 382, 18, g.MUTED)
 		g.trim(r, g.GOLD if i == g.act else g.RULE)
 		if i == g.act:
 			g.diamond(x + 188, 408, 8, g.GOLD)
 	g.mid(
-		"选择本幕契约" + ("    ·    出发恢复两格生命" if g.act else "    ·    出发时向辉夜借一件珍宝"),
+		"选择本幕契约" + ("    ·    出发恢复两格生命" if g.act else "    ·    下一步从三件珍宝中借一件"),
 		640,
 		466,
 		23,

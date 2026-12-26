@@ -9,7 +9,7 @@ const TRIAL_GRAZES := 8
 const HALL_SECONDS := 28.0
 const CORE_HP := 2600
 const TRIAL_OBJECTIVES = ["受击不超过 1 次", "无伤擦过 8 颗不同的弹"]
-const TRIAL_RULE = "仅可移动、低速和擦弹  ·  射击、援助、羁绊、技能与符卡封印"
+const TRIAL_RULE = "仅可移动、低速和擦弹  ·  射击、援助、羁绊、珍宝、技能与符卡封印"
 const TRIAL_NAMES = ["穿过薄冰", "冰隙穿行", "直接出发"]
 const PACT_NAMES = ["红雾弥漫", "永夜回响", "春雪异变", "不签契约"]
 const PACT_COST = ["小怪倒下时散射 3 发红弹", "敌弹周期性停顿后加速", "小怪倒下时留下减速雪地", "沿用原有的战场规则"]
@@ -37,7 +37,8 @@ var trial_ice := PackedVector2Array()
 var reversed_ice := false
 var reward_available := false
 var reward_used := false
-var gift_id := -1
+var opening = false
+var opening_pact = 2
 var pact := Pact.NONE
 var pact_choices := []
 var hall_time := 0.0
@@ -63,7 +64,7 @@ func start_run():
 	trial_success = false
 	reward_available = false
 	reward_used = false
-	gift_id = -1
+	opening = false
 	pact = Pact.NONE
 	pact_choices.clear()
 	hall_time = 0
@@ -193,9 +194,8 @@ func complete_phase():
 		phase = 3
 		lake_clear = true
 		clear_arena()
-		# Retain any unspent levels. The lake clear always grants one extra pick.
+		# Keep earned road offers independent of the treasure draw.
 		limits = limits.filter(func(n): return n <= kills)
-		limits.append(kills)
 		limits.append(kills + 22)
 		draft()
 		mode = Mode.FORK
@@ -206,7 +206,7 @@ func choose_trial(index):
 		return
 	trial = index
 	if index == Trial.SKIP:
-		mode = Mode.GIFT
+		begin_gift()
 		return
 	# Keep the expedition untouched while the exhibition runs.
 	for key in [
@@ -266,15 +266,18 @@ func finish_trial():
 		won = trial_success
 		mode = Mode.RESULT
 	else:
-		mode = Mode.GIFT
+		begin_gift()
+
+
+func skill_period():
+	return super.skill_period() * (0.625 if pact == Pact.NIGHT else 1.0)
 
 
 func activate():
-	if trial_active or skill_cd > 0:
+	if trial_active or not skill_ready() or (hero == 1 and not nearest(player)):
 		return
 	super.activate()
 	if pact == Pact.NIGHT and skill_cd > 0:
-		skill_cd = 5
 		pact_uses += 1
 
 
@@ -444,37 +447,28 @@ func pick(index):
 		super.pick(index)
 
 
-func reroll_candidate(ids):
-	return ids.pick_random()
-
-
-func reroll(index):
-	if mode != Mode.GIFT or not reward_available or trial != Trial.SAFE:
-		return
-	var other = candidates().filter(func(i): return has_room(i) and i not in offers)
-	if other.is_empty():
-		return
-	offers[index] = reroll_candidate(other)
-	reward_available = false
-	reward_used = true
-
-
-func nominate(id):
-	if mode != Mode.NOMINATE or not reward_available or trial != Trial.BOLD:
-		return
-	if id not in candidates() or not has_room(id) or id in offers:
-		return
-	offers[2] = id
-	reward_available = false
-	reward_used = true
+func begin_gift(first = false):
+	opening = first
+	treasures.deal()
 	mode = Mode.GIFT
 
 
-func store_gift(index):
-	gift_id = offers[index]
-	standby.append(gift_id)
-	spend_offer()
-	reward_available = false
+func start_classic():
+	start_run()
+	begin_gift(true)
+
+
+func reroll(index):
+	if mode == Mode.GIFT and reward_available and trial == Trial.SAFE and treasures.reroll(index):
+		reward_available = false
+		reward_used = true
+
+
+func nominate(id):
+	if mode == Mode.NOMINATE and reward_available and trial == Trial.BOLD and treasures.swap_in(id):
+		reward_available = false
+		reward_used = true
+		mode = Mode.GIFT
 
 
 func deploy_gift(index):
@@ -488,10 +482,14 @@ func deploy_gift(index):
 
 
 func pick_gift(index):
-	if mode != Mode.GIFT or not has_room(offers[index]):
+	if mode != Mode.GIFT or index < 0 or index >= treasures.choices.size():
 		return
-	treasures.take(self, index)
-	store_gift(index)
+	treasures.select(self, index)
+	reward_available = false
+	if opening:
+		opening = false
+		mode = Mode.PLAY
+		return
 	pact_choices = [Pact.MIST, Pact.NIGHT, Pact.SNOW]
 	pact_choices.shuffle()
 	pact_choices[2] = Pact.NONE

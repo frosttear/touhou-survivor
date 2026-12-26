@@ -63,20 +63,18 @@ func run(n, hero, difficulty, plan):
 				if g.reward_available:
 					if g.trial == g.Trial.BOLD:
 						g.mode = g.Mode.NOMINATE
-						for id in LOADOUTS[plan]:
+						for id in g.treasures.deck:
 							g.nominate(id)
 							if g.reward_used:
 								break
 						g.mode = g.Mode.GIFT
 					else:
 						g.reroll(2)
-				g.pick_gift(choose(g, plan))
+				g.pick_gift(0)
 				continue
 			g.Mode.CONTRACT:
 				g.enter_hall(2 if plan in ["stand", "orbit"] or n == 97 else 0)
 				continue
-		if g.standby and not g.trial_active:
-			g.deploy_gift(0)
 		if g.offers and not g.trial_active:
 			g.pick(choose(g, plan))
 		var dir = Vector2.ZERO

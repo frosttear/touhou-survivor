@@ -84,6 +84,10 @@ func preview():
 func depart(index):
 	if mode != Mode.ROUTE:
 		return
+	if act == 0 and treasures.held.is_empty():
+		opening_pact = index
+		begin_gift(true)
+		return
 	super_depart(index)
 	stage_origin = time
 	hall_time = 0
@@ -99,8 +103,6 @@ func depart(index):
 	reward_available = false
 	bullet_speed = 1
 	night_stop = false
-	if act == 0:
-		treasures.take(self)
 	for threshold in AID_KILLS[act]:
 		limits.append(kills + threshold)
 
@@ -149,12 +151,6 @@ func weighted_candidates(ids):
 		for n in weight(id):
 			tickets.append(id)
 	return tickets
-
-
-func reroll_candidate(ids):
-	if act < 0:
-		return super.reroll_candidate(ids)
-	return weighted_candidates(ids).pick_random()
 
 
 func draft():
@@ -266,7 +262,7 @@ func attacks(dt):
 			4:
 				effect(player, target.p, ink, 8)
 				damage(target, power, id)
-				sp = minf(100, sp + (6 if master else 3))
+				gain_sp(6 if master else 3)
 				if master:
 					blast_at(player, 150, 28, id)
 
@@ -389,11 +385,13 @@ func complete_phase():
 		show_ending()
 		return
 	limits = limits.filter(func(n): return n <= kills)
-	limits.append(kills)
 	draft()
 	if act == 2:
 		book.unlock_investigation()
-	mode = Mode.FORK if investigating else Mode.GIFT
+	if investigating:
+		mode = Mode.FORK
+	else:
+		begin_gift()
 	page_guard = 0.4
 
 
@@ -401,14 +399,22 @@ func pick_gift(index):
 	if act < 0:
 		super.pick_gift(index)
 		return
-	if mode != Mode.GIFT or not has_room(offers[index]):
+	if mode != Mode.GIFT or index < 0 or index >= treasures.choices.size():
 		return
 	if inspecting and can_inspect():
+		if not Treasures.COST.has(treasures.choices[index]):
+			return
 		evidence.append(Proof.FAKE)
-		store_gift(index)
+		treasures.choices.clear()
 		inspecting = false
 	else:
-		super.pick_gift(index)
+		treasures.select(self, index)
+	reward_available = false
+	if opening:
+		opening = false
+		mode = Mode.ROUTE
+		depart(opening_pact)
+		return
 	if act == 2:
 		end_investigation()
 	else:
@@ -423,7 +429,7 @@ func route_name():
 
 
 func can_inspect():
-	return mode == Mode.GIFT and investigating and Proof.FAKE not in evidence
+	return mode == Mode.GIFT and not opening and investigating and Proof.FAKE not in evidence
 
 
 func evidence_text():
