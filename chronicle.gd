@@ -154,6 +154,7 @@ func snapshot(g):
 		kills = g.kills,
 		grazes = g.grazes,
 		survived = g.survived_spells.size(),
+		silent_count = g.silent_count,
 		act = g.act,
 		in_ex = g.in_ex,
 		lake_clear = g.lake_clear,
@@ -244,6 +245,7 @@ func finish(g):
 		if g.won:
 			r.clears += 1
 			r.captures += g.captures
+			r.silent = r.get("silent", 0) + g.silent_count
 			if g.captures and (r.best <= 0 or g.phase_time < r.best):
 				r.best = g.phase_time
 		file.set_value("practice", key(g, practice_id(g)), r)

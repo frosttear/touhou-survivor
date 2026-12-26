@@ -155,6 +155,9 @@ func capture(g, mode):
 		)
 	return {
 		format = FORMAT,
+		ceasefire = g.ceasefire,
+		silent_ok = g.silent_ok,
+		silent_count = g.silent_count,
 		detour = extract(g.detour, g.detour.KEYS),
 		goals = g.planner.order,
 		auto_aid = g.planner.automatic,
@@ -269,6 +272,12 @@ func decode(g, raw):
 			and (not data.state.levels is Array or d.partner not in range(data.state.levels.size()))
 		):
 			return {}
+	if (
+		not data.get("ceasefire", false) is bool
+		or not data.get("silent_ok", false) is bool
+		or not data.get("silent_count", 0) is int
+	):
+		return {}
 	var s = data.state
 	if s.hero not in [0, 1] or s.act not in [-1, 0, 1, 2] or s.hp <= 0:
 		return {}
@@ -409,6 +418,9 @@ func resume(g):
 			g.book.file.set_value("bonds", g.book.IDS[i], data.highlights[i])
 	g.start_run()
 	apply_values(g, state_keys, data.state)
+	g.ceasefire = data.get("ceasefire", false)
+	g.silent_ok = data.get("silent_ok", false)
+	g.silent_count = data.get("silent_count", 0)
 	if data.has("detour"):
 		apply_values(g.detour, g.detour.KEYS, data.detour)
 	elif data.mode == "ROUTE":
@@ -466,6 +478,7 @@ func resume(g):
 		save(g, true)
 	if fixture and data.get("scarlet", false):
 		g.watch_scarlet = data.get("watch", false)
+		g.set_ceasefire(g.watch_scarlet)
 		g.aid_time = 0
 		g.time = g.stage_origin + g.BOSS_AT
 		g.hall_time = g.BOSS_AT

@@ -42,6 +42,7 @@ func record(g):
 func resolve(g):
 	var value = record(g)
 	value.tries += 1
+	value.silent = maxi(value.get("silent", 0), g.silent_count)
 	value.best = maxf(value.best, g.time)
 	value.clears += int(g.won)
 	value.captures = maxi(value.captures, g.captures)
@@ -86,7 +87,7 @@ func start(g):
 	g.hp = 1
 	g.life = 0
 	g.sp = 100
-	g.watch_scarlet = not shooting
+	g.set_ceasefire(not shooting)
 	g.stage_origin = -65 if target == 3 else -40
 	g.card_count = 4
 	g.card = maxi(0, single)
@@ -127,6 +128,7 @@ func result(g):
 		23
 	)
 	g.mid("同设置最长生存 %.1f 秒    /    最多收取 %d 张" % [r.best, r.captures], 640, 426, 20, g.GOLD)
+	g.mid("无射击收取 %d 张   /   同设置最多 %d 张" % [g.silent_count, r.get("silent", 0)], 640, 473, 19, g.SKY)
 	g.mid("练习不发奖，不改变正式续玩进度", 640, 521, 18, g.MUTED)
 	g.nav("重试练习")
 
@@ -225,13 +227,16 @@ func draw(g):
 	g.mid("道中每人两张，关底四张 · 无伤且不用大招击破可收取，撑过时限也算通过", 640, 465, 17, g.SKY)
 	g.button(
 		AUTO,
-		("自动射击开启" if shooting else "关闭输出 · 只练躲避") + ("" if g.touch_ui else "  [ F ]"),
+		("开场自动射击" if shooting else "开场停火 · 可用技能符卡") + ("" if g.touch_ui else "  [ F ]"),
 		shooting
 	)
 	g.button(LIFE, ("无限生命" if infinite else "受击一次结束") + ("" if g.touch_ui else "  [ I ]"), infinite)
 	var r = record(g)
 	g.mid(
-		"同设置 · 通过 %d/%d    最长 %.1f 秒    最多收取 %d 张" % [r.clears, r.tries, r.best, r.captures],
+		(
+			"同设置 · 通过 %d/%d    最长 %.1f 秒    最多击破收取 %d 张    无射击收取 %d 张"
+			% [r.clears, r.tries, r.best, r.captures, r.get("silent", 0)]
+		),
 		640,
 		585,
 		19,

@@ -26,6 +26,8 @@ func toggle(i):
 
 
 func choice(g):
+	if g.ceasefire:
+		return -1
 	if not automatic or busy or g.mode != g.Mode.PLAY or g.trial_active or g.spell_lab or g.in_ex:
 		return -1
 	for i in order:

@@ -230,11 +230,20 @@ func graze():
 func spell():
 	var before = cast_count
 	super.spell()
-	if act >= 0 and cast_count > before and not watch_scarlet:
+	if act >= 0 and cast_count > before and not watch_scarlet and not ceasefire:
 		Duo.fire(self, 16, nearest(player))
 
 
 func attacks(dt):
+	if ceasefire:
+		# Continue countdowns without accumulating deferred attacks.
+		for i in timers.size():
+			timers[i] = maxf(0, timers[i] - dt)
+		attack_cd = maxf(0, attack_cd - dt)
+		thread_cd = maxf(0, thread_cd - dt)
+		doll_fire_cd = maxf(0, doll_fire_cd - dt)
+		pact_cd = maxf(0, pact_cd - dt)
+		return
 	if watch_scarlet:
 		return
 	super.attacks(dt)
@@ -552,7 +561,7 @@ func evidence_text():
 
 
 func damage(e, amount, source = Origin.SHOT, link = -1):
-	if watch_scarlet:
+	if watch_scarlet or (ceasefire and source not in [Origin.SKILL, Origin.SPELL]):
 		return
 	var was_alive = e.hp > 0
 	super.damage(e, amount, source, link)

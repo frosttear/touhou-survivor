@@ -757,6 +757,7 @@ func practice_result(g):
 		"尝试 %d     通过 %d     收取 %d" % [record.tries, record.clears, record.captures], 640, 393, 23
 	)
 	g.mid("最快收取 %.2f 秒" % record.best if record.best else "尚未完美收取", 640, 439, 19, g.MUTED)
+	g.mid("无射击收取累计 %d 次" % record.get("silent", 0), 640, 477, 17, g.SKY)
 	g.mid("按 R 快速重试" if not g.touch_ui else "点击重试可直接进入宣告", 640, 520, 18, g.MUTED)
 	g.nav("重试符卡")
 

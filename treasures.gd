@@ -213,7 +213,8 @@ func on_hit(g):
 	if FAN in held and not ward_used and g.hp <= 0:
 		g.hp = 1
 		ward_used = true
-		g.erase(1800, false)
+		if not g.ceasefire:
+			g.erase(1800, false)
 		g.effect(g.player, g.player, Color("a0ffdf"), 490, 0.45)
 		g.announce("佛御石之钵 · 抵挡致命伤")
 		mark(g, FAN)
@@ -229,6 +230,8 @@ func on_kill(g):
 		lotus_kills += 1
 		if lotus_kills == 12:
 			lotus_kills = 0
+			if g.ceasefire:
+				return
 			var radius = g.local_radius(165)
 			record(LOTUS, g.erase(radius, false, false, null, true))
 			g.effect(g.player, g.player, Color("ffe6a1"), radius)

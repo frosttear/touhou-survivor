@@ -11,6 +11,7 @@ static func run(t):
 	tempo(t, g)
 	formations(t, g)
 	duos(t, g)
+	ceasefire_checks(t, g)
 	seasons(t, g)
 	g.field.free()
 	g.hud.free()
@@ -435,3 +436,106 @@ static func seasons(t, g):
 	t.check(g.boss.verse == 2 and g.beat == 1 and g.field.bullets[0].hold == saved, "moon resume")
 	g.spell_wave()
 	t.check(g.beat == 1, "moon duplicated")
+
+
+static func ceasefire_checks(t, g):
+	var key = InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_F
+	var d = g.journal.lab
+	d.preview_all = true
+	d.incident = 1
+	d.target = 3
+	d.single = 0
+	d.shooting = true
+	d.infinite = true
+	g.hero = 0
+	for action in ["clean", "toggle", "skill", "spell", "hit"]:
+		d.start(g)
+		g.handle_input(key)
+		g.tick_intro(3)
+		t.check(g.ceasefire and g.silent_ok, "Declare ceasefire")
+		match action:
+			"toggle":
+				g.handle_input(key)
+				g.tap(g.fire_box().get_center(), 2)
+			"skill":
+				g.inv = 0
+				g.skill_cd = 0
+				g.activate()
+				t.check(g.inv > 0 and g.skill_cd > 0, "Ceasefire skill")
+			"spell":
+				g.inv = 0
+				g.sp = 100
+				g.spell()
+				t.check(g.inv > 0 and g.sp == 0, "Ceasefire spell")
+			"hit":
+				g.inv = 0
+				g.hurt()
+		t.check(g.ceasefire and g.silent_ok == (action == "clean"), "Eligibility " + action)
+		g.phase_time = g.duration - 0.01
+		g.step(0.02, Vector2.ZERO, false)
+		g.tick_intro(3)
+		t.check(
+			g.won and g.silent_count == int(action == "clean") and not g.captures,
+			"Timeout " + action
+		)
+	g.return_home()
+	g.plan()
+	g.depart(2)
+	if g.opening:
+		g.pick_gift(0)
+	g.mode = g.Mode.PLAY
+	g.inv = 0
+	g.sp = 0
+	g.director.place(g, 5, g.player + Vector2.UP * 130, 1)
+	var e = g.enemies.back()
+	var hp = e.hp
+	g.levels.fill(2)
+	g.timers.fill(0)
+	g.pact = g.Pact.MIST
+	g.field.fan(g.player + Vector2.UP * 80, 0, 4, 0, 0)
+	g.set_ceasefire(true)
+	g.attacks(0.1)
+	for i in 12:
+		g.graze_cd = 0
+		g.graze()
+	t.check(
+		g.sp > 0 and not g.counters and g.shots.is_empty() and e.hp == hp, "Passive fire suppressed"
+	)
+	t.check(g.inv == 0 and g.field.bullets[0].alive, "Toggle protection leak")
+	g.apply_aid(2)
+	t.check(g.inv > 0 and not g.field.bullets[0].alive, "Manual aid protection")
+	g.pause_game()
+	g.tap(g.PAUSED_FIRE.get_center())
+	t.check(not g.ceasefire and g.mode == g.Mode.PAUSE, "Pause fire")
+	g.mode = g.Mode.PLAY
+	g.trial_active = true
+	g.handle_input(key)
+	t.check(not g.ceasefire and not g.fire_box().has_area(), "Endurance lock")
+	g.trial_active = false
+	g.set_ceasefire(true)
+	g.silent_count = 2
+	reload_game(g)
+	t.check(g.ceasefire and g.silent_count == 2, "Ceasefire resume")
+	g.begin_card()
+	g.advance_dialogue(true)
+	g.tick_intro(3)
+	reload_game(g)
+	t.check(g.silent_ok and g.ceasefire, "Resume during clean card")
+	g.hero = 1
+	g.skill_cd = 0
+	var before = g.boss.hp
+	g.activate()
+	g.magic.step(g, 0.12)
+	t.check(g.boss.hp < before and g.ceasefire and not g.silent_ok, "Manual laser during ceasefire")
+	var c = g.checkpoint
+	var old = c.capture(g, g.mode)
+	for key_name in ["ceasefire", "silent_ok", "silent_count"]:
+		old.erase(key_name)
+	c.pending = c.decode(g, c.encode(old))
+	c.resume(g)
+	t.check(not g.ceasefire and not g.silent_ok and not g.silent_count, "Legacy fire defaults")
+	g.set_ceasefire(true)
+	g.plan()
+	t.check(not g.ceasefire and not g.silent_count, "Fresh run")

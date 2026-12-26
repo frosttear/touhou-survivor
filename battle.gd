@@ -205,6 +205,9 @@ var lines := []
 var line_index := 0
 var intro_elapsed := 0.0
 var spell_lab := false
+var ceasefire := false
+var silent_ok := false
+var silent_count := 0
 # Positive IDs and zero are reserved for aid characters.
 enum Origin {
 	SHOT = -1, SKILL = -2, SPELL = -3, COUNTER = -4, PETAL = -5, COMET = -6, PACT = -7, ECHO = -8
@@ -388,7 +391,29 @@ var won := false
 var flash := 0.0
 
 
+func set_ceasefire(off):
+	if ceasefire == off:
+		return
+	ceasefire = off
+	if not off:
+		silent_ok = false
+		return
+	shots.clear()
+	pools.clear()
+	blades.clear()
+	echoes.clear()
+	magic.beams = magic.beams.filter(func(b): return not b.echo)
+	freeze = 0
+	stop_left = 0
+	counter_flash = 0
+	for e in enemies:
+		e.erase("stored_hit")
+
+
 func start_run():
+	ceasefire = false
+	silent_ok = false
+	silent_count = 0
 	detour = preload("res://detour.gd").new()
 	bond_enabled = book.begin_run()
 	for i in range(6, BONDS.size()):
@@ -606,7 +631,11 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 	if practice:
 		return
 	var actual = mini(e.hp, amount)
-	if Treasures.WATCH in treasures.held and (freeze > 0 or stop_left > 0 or bullet_speed == 0):
+	if (
+		not ceasefire
+		and Treasures.WATCH in treasures.held
+		and (freeze > 0 or stop_left > 0 or bullet_speed == 0)
+	):
 		e.stored_hit = e.get("stored_hit", 0) + actual
 	if link >= 0:
 		link_damage[link] += actual
@@ -705,7 +734,7 @@ func erase(radius, reward = true, watch = false, sparks = null, convert = false)
 				sparks.append(b.pos)
 			b.alive = false
 			n += 1
-	if n and radius < 1000 and (reward or convert):
+	if not ceasefire and n and radius < 1000 and (reward or convert):
 		treasures.on_clear(self, n)
 	if reward and n >= 5:
 		rate(6, "消弹  ×  %d" % n)
@@ -722,12 +751,13 @@ func activate():
 		inv = maxf(inv, BARRIER_TIME)
 		barrier_origin = player
 		var cleared = erase(local_radius(BARRIER_RADIUS))
-		if cleared and skill_bond() == 1 and time_slash(nearest(player)):
+		if not ceasefire and cleared and skill_bond() == 1 and time_slash(nearest(player)):
 			caption += " · 时停斩"
 	else:
 		if not magic.fire(self, false):
 			return
 		inv = maxf(inv, 0.85)
+	silent_ok = false
 	if skill_cd > 0:
 		treasures.extra_ready = false
 		treasures.mark(self, Treasures.MIRROR)
@@ -749,6 +779,7 @@ func spell():
 	if not spell_ready():
 		return
 	sp -= 100
+	silent_ok = false
 	perfect = false
 	inv = maxf(inv, magic.SPELL_TIME)
 	cast_count += 1
@@ -769,6 +800,7 @@ func hurt(contact = false):
 		stats.on_hit(self, contact)
 		treasures.on_hit(self)
 	impact()
+	silent_ok = false
 	stack = 0
 	rank_delta = -mini(int(style), 20)
 	style = maxf(0, style - 20)
@@ -798,6 +830,8 @@ func graze():
 	grazes += 1
 	stats.on_graze(self)
 	gain_sp(4)
+	if ceasefire:
+		return
 	if graze_cd > 0:
 		return
 	graze_cd = 0.1
@@ -945,6 +979,7 @@ func tick_intro(dt):
 		mode = Mode.DIALOGUE
 	elif mode == Mode.DECLARE and intro_elapsed >= DECLARE_TIME:
 		mode = Mode.PLAY
+		silent_ok = ceasefire
 		# Avoid unavoidable contact when a boss materializes on the player.
 		if player.distance_to(boss.p) < boss.r + 12:
 			inv = maxf(inv, 0.75)
@@ -1567,7 +1602,8 @@ func step(dt, direction, slow):
 	waves(dt)
 	if mode != Mode.PLAY:
 		return
-	treasures.release(self)
+	if not ceasefire:
+		treasures.release(self)
 	magic.step(self, dt)
 	attacks(dt)
 	if boss and boss.hp <= 0:

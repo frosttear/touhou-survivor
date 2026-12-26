@@ -128,6 +128,11 @@ func next_phase():
 		return
 	finale = Finale.new(self)
 	finish_text = "撑过时限" if finale.timeout else ("完美收取" if perfect else "符卡击破")
+	if finale.timeout and silent_ok and ceasefire:
+		silent_count += 1
+		finish_text = "无射击收取"
+		cue("capture")
+	silent_ok = false
 	intro_elapsed = 0
 	mode = Mode.FINALE
 	# Preserve the impact point and a few bullet glints, never live hazards.

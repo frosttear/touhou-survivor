@@ -83,6 +83,10 @@ const AGAIN = Rect2(648, 567, 233, 55)
 const HOME = Rect2(399, 567, 233, 55)
 const DETAIL = Rect2(997, 466, 264, 42)
 const GRADE_COLORS = [MUTED, SKY, Color("cfa7ff"), GOLD, ROSE, Color("fff4bd")]
+const TOUCH_FIRE = Rect2(1114, 12, 65, 72)
+const FIRE_SWITCH = Rect2(1084, 38, 104, 40)
+const PAUSED_FIRE = Rect2(641, 144, 224, 59)
+const DECLARE_FIRE = Rect2(987, 106, 246, 62)
 const TOUCH_PAUSE = Rect2(1186, 12, 78, 72)
 const TOUCH_SKILL = Rect2(998, 606, 129, 92)
 const TOUCH_SPELL = Rect2(1135, 606, 129, 92)
@@ -766,8 +770,56 @@ func continue_menu(key, point = null):
 	return true
 
 
+func fire_box():
+	if trial_active or watch_scarlet:
+		return Rect2()
+	match mode:
+		Mode.PLAY:
+			return TOUCH_FIRE if touch_ui else FIRE_SWITCH
+		Mode.DECLARE:
+			return DECLARE_FIRE
+		Mode.PAUSE:
+			if resume_mode in [Mode.PLAY, Mode.DECLARE]:
+				return PAUSED_FIRE
+	return Rect2()
+
+
+func toggle_fire():
+	if not fire_box().has_area():
+		return
+	set_ceasefire(not ceasefire)
+	cue("capture" if ceasefire else "rank")
+	checkpoint.save(self, true)
+
+
+func fire_button():
+	var box = fire_box()
+	if not box.has_area():
+		return
+	var ink = GOLD if ceasefire else SKY
+	var text = "停火中" if ceasefire else "开火中"
+	var hotkey = "G" if mode == Mode.PAUSE else "F"
+	if mode != Mode.PLAY:
+		button(
+			box,
+			("恢复射击" if ceasefire else "停止射击") + ("" if touch_ui else "  [" + hotkey + "]"),
+			ceasefire
+		)
+		return
+	hud.draw_rect(box, Color("552e40") if ceasefire else Color("162d46"))
+	trim(box, WHITE if box.has_point(mouse) else ink)
+	if not touch_ui:
+		mid(text + " [F]", box.get_center().x, 65, 18, ink, true)
+		return
+	mid(text, box.get_center().x, 43, 16, ink, true)
+	mid("点开火" if ceasefire else "点停火", box.get_center().x, 70, 15, WHITE)
+
+
 func tap(point: Vector2, pointer := MOUSE_POINTER):
 	mouse = point
+	if fire_box().has_point(point):
+		toggle_fire()
+		return
 	if continue_menu(KEY_NONE, point):
 		return
 	var tab = damage_at(point)
@@ -954,6 +1006,9 @@ func handle_input(event):
 	if continue_menu(k):
 		return
 	if RouteUI.key(self, k) or journal.key(self, k):
+		return
+	if (mode in [Mode.PLAY, Mode.DECLARE] and k == KEY_F) or (mode == Mode.PAUSE and k == KEY_G):
+		toggle_fire()
 		return
 	if k == KEY_V and can_read_offers(true):
 		read_offers(0, true)
@@ -1172,6 +1227,7 @@ func _process(dt):
 				hand
 				or (checkpoint.fixture and mode == Mode.PAUSE and RESET_TEST.has_point(mouse))
 				or RouteUI.hover(self)
+				or fire_box().has_point(mouse)
 				or music_hover()
 				or journal.hover(self)
 			)
@@ -1398,6 +1454,11 @@ func meter_notice(side, text, pulse, ink):
 func draw_local_status():
 	if trial_active and (trial_intro > 0 or trial_break > 0):
 		return
+	if ceasefire and not trial_active:
+		var p = player + Vector2(0, -46 if player.y > 80 else 46)
+		draw_circle(p, 10, Color(DARK, 0.74))
+		draw_arc(p, 9, 0, TAU, 20, Color(GOLD, 0.86), 1.8, true)
+		draw_line(p - Vector2(6, 6), p + Vector2(6, 6), GOLD, 2, true)
 	var left = left_value()
 	var slots = left_slots()
 	if trial_active:
@@ -1572,7 +1633,7 @@ func _draw():
 			if entry_age < ENTRY_RING_TIME:
 				draw_aid_entry(entry_age)
 			draw_entry_title(entry_age)
-		if levels[2] and not trial_active:
+		if levels[2] and not trial_active and not ceasefire:
 			draw_watch()
 		if barrier_left > 0:
 			draw_barrier()
@@ -1743,6 +1804,9 @@ func render_hud():
 			return
 		Mode.DIALOGUE, Mode.DECLARE:
 			Intro.render(self)
+			if mode == Mode.DECLARE and fire_box().has_area():
+				fire_button()
+				mid("整卡停火、无伤、不用技能或符卡，撑到结束可无射击收取", 855, 694, 17, GOLD)
 		Mode.OPTIONS, Mode.ARCHIVE, Mode.TRAINING:
 			journal.draw(self)
 		Mode.RESULT:
@@ -1760,7 +1824,11 @@ func render_hud():
 				choice_screen()
 			if mode == Mode.PAUSE:
 				hud.draw_rect(FULL, Color("040920d8"))
-				mid("暂时休息", 640, 193, 52, GOLD, true)
+				if fire_box().has_area():
+					mid("暂停 · 停火中" if ceasefire else "暂停 · 开火中", 516, 186, 29, GOLD, true)
+					fire_button()
+				else:
+					mid("暂时休息", 640, 193, 52, GOLD, true)
 				if checkpoint.fixture:
 					var start = (
 						"取证测试 · 第 40 秒挑战强化首领"
@@ -1783,20 +1851,11 @@ func render_hud():
 						17,
 						ROSE if checkpoint.warning else GOLD
 					)
-				mid(
-					(
-						"耐久符卡 · 仅可移动、低速集中与擦弹"
-						if trial_active
-						else (
-							"左手移动，右手推杆选技能，按住低速"
-							if touch_ui
-							else "WASD 移动    /    Shift 低速    /    E 技能    /    空格 符卡"
-						)
-					),
-					640,
-					264,
-					21
-				)
+				if fire_box().has_area():
+					mid("停火关闭自动攻击、反击和自动消弹", 640, 251, 17, SKY)
+					mid("技能、符卡和手动援护仍可用，擦弹照常回灵", 640, 276, 17, WHITE)
+				else:
+					mid("耐久符卡 · 仅可移动、低速集中与擦弹" if trial_active else "继续后返回当前演出或战斗", 640, 264, 20)
 				pause_offers()
 				if not trial_active:
 					treasure_list()
@@ -2062,6 +2121,8 @@ func status():
 		touch_panel()
 	else:
 		desktop_panel()
+	if mode == Mode.PLAY:
+		fire_button()
 	if treasures.held:
 		TreasureUI.strip(self)
 	if mode != Mode.RETREAT:
@@ -2082,14 +2143,14 @@ func desktop_panel():
 			else "练习" if practice else ("试炼" if trial_active else ("回廊" if lake_clear else "雾之湖"))
 		),
 		1006,
-		68,
-		28,
+		51,
+		21,
 		WHITE,
 		-1,
 		0,
 		true
 	)
-	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1112, 66, 22, GOLD)
+	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1006, 77, 19, GOLD)
 	hud.draw_rect(PAUSE, Color("314870") if PAUSE.has_point(mouse) else Color("23314c"))
 	for i in 2:
 		line(1214 + i * 10, 50, 1214 + i * 10, 66, WHITE, 4)
@@ -2134,7 +2195,7 @@ func desktop_panel():
 	bar(1006, 405, 246, 5, 1 if g == 5 else fmod(style, 20) / 20, c)
 	label("受击  %d" % practice_hits if practice else "击破  %d" % kills, 1006, 444, 17)
 	label("擦弹  %d" % grazes, 1138, 444, 17, SKY if graze_cd > 0 else WHITE)
-	for i in counter_threshold():
+	for i in 0 if ceasefire else counter_threshold():
 		diamond(1143 + i * 16, 457, 4, SKY if i < stack else RULE)
 	if practice:
 		practice_panel()
@@ -2613,9 +2674,9 @@ func result_screen(data = null, history_tab = -1):
 		19,
 		MUTED
 	)
-	for i in 5:
-		var x = 368 + 136 * i
-		mid(["最高评价", "击破", "擦弹", "完美收取", "撑过时限"][i], x, 244, 17, MUTED)
+	for i in 6:
+		var x = 330 + 124 * i
+		mid(["最高评价", "击破", "擦弹", "完美收取", "关底超时", "无射击收取"][i], x, 244, 17, MUTED)
 		mid(
 			[
 				RANKS[data.peak],
@@ -2625,7 +2686,8 @@ func result_screen(data = null, history_tab = -1):
 					str(data.captures)
 					+ (" / 15" if data.in_ex else " / 9" if data.act >= 0 else " / 3")
 				),
-				str(data.survived)
+				str(data.survived),
+				str(data.get("silent_count", 0))
 			][i],
 			x,
 			276,
@@ -2829,9 +2891,9 @@ func touch_action(rect, title, ink, ready):
 
 
 func touch_panel():
-	portrait(ART[hero], Rect2(998, 18, 60, 60))
-	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1070, 43, 23, WHITE)
-	label("练习" if practice else ("已保留" if trial_active else "残机 × %d" % life), 1070, 72, 20, GOLD)
+	portrait(ART[hero], Rect2(992, 24, 44, 44))
+	label("%02d:%02d" % [int(time) / 60, int(time) % 60], 1040, 43, 18, WHITE)
+	label("练习" if practice else ("已保留" if trial_active else "残机 × %d" % life), 1040, 70, 15, GOLD)
 	hud.draw_rect(TOUCH_PAUSE, Color("233550"))
 	for i in 2:
 		line(1217 + i * 16, 35, 1217 + i * 16, 61, WHITE, 5)
@@ -2844,7 +2906,7 @@ func touch_panel():
 	label("擦弹 %d" % grazes, 1179, 184, 19)
 	bar(998, 200, 266, 5, 1 if grade() == 5 else fmod(style, 20) / 20, GRADE_COLORS[grade()])
 	if not trial_active and not practice:
-		for i in counter_threshold():
+		for i in 0 if ceasefire else counter_threshold():
 			diamond(
 				1186 + i * 16, 193, 4, GOLD if counter_flash > 0 else (SKY if i < stack else RULE)
 			)
@@ -3812,7 +3874,7 @@ func practice_panel():
 		hint = "斩击全场" if levels[3] else "光束反击"
 	elif inv > 0:
 		hint = "无敌期间不计擦弹"
-	mid(hint, 1131, y + 73, 19, ink)
+	mid("停火中 · 暂停反击" if ceasefire else hint, 1131, y + 73, 19, ink)
 	if touch_ui:
 		mid("点下方按钮切换反击", 1131, 382, 17, MUTED)
 	var title = ["基础反击", "半灵反击  I", "半灵反击  II", "半灵反击 · 极意"][levels[3]]

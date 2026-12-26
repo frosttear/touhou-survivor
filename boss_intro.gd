@@ -214,7 +214,7 @@ static func declaration(v):
 		v.mid("每过三分之一时限换招，倒计时结束即通过", 889, 630, 17, v.SKY)
 	if v.drill:
 		instruction = (
-			"练习 · 击破或撑过 %d 秒" % v.duration if v.drill.shooting else "躲避练习 · 撑过 %d 秒" % v.duration
+			"练习 · 击破或撑过 %d 秒" % v.duration if not v.ceasefire else "躲避练习 · 撑过 %d 秒" % v.duration
 		)
 	elif v.watch_scarlet:
 		instruction = "无输出测试  ·  撑过 %d 秒" % v.duration
