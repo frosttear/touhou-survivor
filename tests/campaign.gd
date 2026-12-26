@@ -128,6 +128,9 @@ static func proof_run(t, g):
 	t.check(g.mode == g.Mode.ROUTE and g.act == 1, "EX opened before act 3")
 	for i in [1, 2]:
 		g.depart(2)
+		if i == 1:
+			t.check(g.standby.size() == 1, "Investigation lost gift")
+			g.deploy_gift(0)
 		g.time = g.stage_origin + 65
 		g.step(0.02, Vector2.ZERO, false)
 		for j in i + 2:
@@ -142,6 +145,7 @@ static func proof_run(t, g):
 	g._physics_process(1)
 	t.key_press(g, KEY_2)
 	t.check(g.in_ex and g.mimics and not g.won and g.pact == g.Pact.NONE, "EX confirmation missing")
+	t.check(g.standby.size() == 2, "EX lost standby gifts")
 	for i in 6:
 		if i < 3:
 			t.check(g.incident == g.itinerary[i], "EX route order")
@@ -281,6 +285,8 @@ static func simulate(t, g):
 				g.enhanced = g.Proof.SOURCE not in g.evidence
 				g.depart(2)
 			g.Mode.PLAY:
+				if g.standby and not g.trial_active:
+					g.deploy_gift(0)
 				if g.offers and not g.trial_active:
 					g.pick(0)
 				g.inv = 10

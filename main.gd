@@ -98,6 +98,8 @@ var touch_ui := false
 var clock := 0.0
 var mouse := Vector2.ZERO
 var card_select := 0
+var standby_view := false
+const PAUSE_STANDBY = Rect2(399, 386, 482, 51)
 const FORK_GUARD := 0.55
 const SKIP_CONFIRM := Rect2(849, 554, 266, 60)
 var fork_guard := 0.0
@@ -370,14 +372,11 @@ func draft():
 		offer_preview = 2.4
 
 
-func pick(index):
-	var before = upgrades
-	var id = offers[index] if not offers.is_empty() else -1
-	super.pick(index)
-	if upgrades > before:
-		reset_slide()
-		aid_feedback = id
-		aid_time = 2.90 if changed_links else 1.75
+func apply_aid(id):
+	super.apply_aid(id)
+	reset_slide()
+	aid_feedback = id
+	aid_time = 2.90 if changed_links else 1.75
 
 
 func activate():
@@ -427,6 +426,7 @@ func finish_trial():
 
 
 func start_run():
+	standby_view = false
 	card_select = 0
 	reset_meters()
 	fork_guard = 0
@@ -472,7 +472,7 @@ func hero_box(i):
 
 
 func choice_box(i):
-	return Rect2(60 + i * 392, 121, 376, 468)
+	return Rect2(60 + (3 - choice_count()) * 196 + i * 392, 121, 376, 468)
 
 
 func action_hit(box, point):
@@ -490,18 +490,38 @@ func quick_box(i):
 	return Rect2(998, 510 + 69 * i, 264, 65)
 
 
-func can_read_offers():
+func choice_count():
+	return standby.size() if standby_view else 3
+
+
+func confirm_choice(index):
+	if standby_view:
+		deploy_gift(index)
+		standby_view = false
+		card_select = 0
+	else:
+		pick(index)
+
+
+func standby_box():
+	var header = TOUCH_DETAIL if touch_ui else DETAIL
+	return Rect2(header.end.x - 139, header.position.y, 139, header.size.y)
+
+
+func can_read_offers(stored = false):
 	return (
 		not practice
 		and not trial_active
-		and not offers.is_empty()
+		and not spell_lab
+		and (not standby.is_empty() if stored else not offers.is_empty())
 		and (mode == Mode.PLAY or (mode == Mode.PAUSE and resume_mode == Mode.PLAY))
 	)
 
 
-func read_offers(slot = 0):
-	if not can_read_offers():
+func read_offers(slot = 0, stored = false):
+	if not can_read_offers(stored):
 		return
+	standby_view = stored
 	choice_origin = mode
 	clear_controls(true)
 	card_select = slot
@@ -605,6 +625,8 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 				pause_game()
 			elif practice and practice_switch().has_point(mouse):
 				switch_counter()
+			elif can_read_offers(true) and standby_box().has_point(mouse):
+				read_offers(0, true)
 			elif touch_ui and not trial_active and offers and TOUCH_DETAIL.has_point(mouse):
 				read_offers()
 			elif touch_ui and not stick.concentrated() and pointer >= 0 and mouse.x >= 640:
@@ -633,12 +655,16 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 		Mode.CHOICE:
 			if (touch_ui or choice_origin == Mode.PAUSE) and TOUCH_BACK.has_point(mouse):
 				mode = choice_origin
+				standby_view = false
 				return
-			for i in 3:
+			for i in choice_count():
 				if choice_box(i).has_point(mouse):
-					pick(i)
+					confirm_choice(i)
+					return
 		Mode.PAUSE, Mode.RESULT:
-			if mode == Mode.PAUSE and PAUSE_OFFERS.has_point(mouse):
+			if mode == Mode.PAUSE and can_read_offers(true) and PAUSE_STANDBY.has_point(mouse):
+				read_offers(0, true)
+			elif mode == Mode.PAUSE and pause_offer_box().has_point(mouse):
 				read_offers()
 			elif HOME.has_point(mouse):
 				book.finish(self)
@@ -705,7 +731,7 @@ func _input(event):
 				if offer_box(i).has_point(mouse):
 					card_select = i
 		if mode == Mode.CHOICE:
-			for i in 3:
+			for i in choice_count():
 				if choice_box(i).has_point(mouse):
 					card_select = i
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -718,6 +744,9 @@ func _input(event):
 		return
 	var k = event.keycode
 	if RouteUI.key(self, k) or journal.key(self, k):
+		return
+	if k == KEY_V and can_read_offers(true):
+		read_offers(0, true)
 		return
 	if k == KEY_M:
 		toggle_music()
@@ -770,14 +799,16 @@ func _input(event):
 		Mode.CHOICE:
 			if k in [KEY_Q, KEY_ESCAPE]:
 				mode = choice_origin
+				standby_view = false
+				return
 			if k in [KEY_LEFT, KEY_A]:
-				card_select = (card_select + 2) % 3
+				card_select = posmod(card_select - 1, choice_count())
 			if k in [KEY_RIGHT, KEY_D]:
-				card_select = (card_select + 1) % 3
-			if not trial_active and k in [KEY_1, KEY_2, KEY_3]:
+				card_select = (card_select + 1) % choice_count()
+			if k in [KEY_1, KEY_2, KEY_3] and k - KEY_1 < choice_count():
 				card_select = k - KEY_1
 			if enter:
-				pick(card_select)
+				confirm_choice(card_select)
 		Mode.RESULT:
 			if enter or k == KEY_R:
 				retry()
@@ -897,13 +928,14 @@ func _process(dt):
 				(TOUCH_PAUSE if touch_ui else PAUSE).has_point(mouse)
 				or (practice and practice_switch().has_point(mouse))
 			)
+			hand = hand or (can_read_offers(true) and standby_box().has_point(mouse))
 			if not trial_active and not offers.is_empty():
 				hand = hand or (TOUCH_DETAIL if touch_ui else DETAIL).has_point(mouse)
 				for i in 3:
 					hand = hand or quick_box(i).has_point(mouse)
 		Mode.CHOICE:
 			hand = (touch_ui or choice_origin == Mode.PAUSE) and TOUCH_BACK.has_point(mouse)
-			for i in 3:
+			for i in choice_count():
 				hand = hand or choice_box(i).has_point(mouse)
 		Mode.GUIDE:
 			hand = BACK.has_point(mouse)
@@ -911,7 +943,8 @@ func _process(dt):
 			hand = intermission_hover(mouse)
 		_:
 			hand = AGAIN.has_point(mouse) or HOME.has_point(mouse)
-			hand = hand or (can_read_offers() and PAUSE_OFFERS.has_point(mouse))
+			hand = hand or (can_read_offers() and pause_offer_box().has_point(mouse))
+			hand = hand or (can_read_offers(true) and PAUSE_STANDBY.has_point(mouse))
 	Input.set_default_cursor_shape(
 		(
 			Input.CURSOR_POINTING_HAND
@@ -1521,6 +1554,13 @@ func treasure_list():
 		mid(Treasures.HELP[id], x, 105, 14 if treasures.held.size() > 3 else 17, WHITE)
 
 
+func pause_offer_box():
+	var r = PAUSE_OFFERS
+	if standby:
+		r.position.y -= 24
+	return r
+
+
 func pause_offers():
 	if trial_active:
 		mid("生命与构筑已保留，继续后恢复挑战。", 640, 365, 19, MUTED)
@@ -1528,17 +1568,28 @@ func pause_offers():
 	if practice or resume_mode != Mode.PLAY:
 		mid("擦弹可回复灵力，攒满后释放符卡清屏。", 640, 365, 19, MUTED)
 		return
+	if can_read_offers(true):
+		button(PAUSE_STANDBY, ("待命援护  × %d" % standby.size()) + ("" if touch_ui else "   [ V ]"))
 	if not can_read_offers():
 		mid("暂无待选援助", 640, 365, 22, MUTED)
 		return
-	var r = PAUSE_OFFERS
+	var r = pause_offer_box()
 	hud.draw_rect(r, Color("29496c") if r.has_point(mouse) else Color("172e50"))
 	trim(r.grow(-4), GOLD)
 	for i in 3:
 		portrait(offers[i], Rect2(r.position + Vector2(20 + i * 55, 19), Vector2(52, 52)))
 	var title = "选择援助  × %d" % pending()
-	label(title if touch_ui else title + "    [ F ]", 610, 367, 25, GOLD, 241, CENTER, true)
-	label("›", 850, 367, 28, GOLD)
+	label(
+		title if touch_ui else title + "    [ F ]",
+		610,
+		r.position.y + 54,
+		25,
+		GOLD,
+		241,
+		CENTER,
+		true
+	)
+	label("›", 850, r.position.y + 54, 28, GOLD)
 
 
 func nav(action):
@@ -1574,19 +1625,38 @@ func guide_screen():
 	button(BACK, "返回选角")
 
 
+func draw_standby():
+	var r = standby_box()
+	hud.draw_rect(r, Color("413451"))
+	trim(r.grow(-2), GOLD)
+	var size = 35 if touch_ui else 30
+	portrait(standby[0], Rect2(r.position.x + 6, r.get_center().y - size * 0.5, size, size))
+	var text = "待命 ×%d" % standby.size()
+	label(
+		text if touch_ui else text + " [V]",
+		r.position.x + 43,
+		r.get_center().y + 6,
+		18 if touch_ui else 15,
+		GOLD
+	)
+
+
 func progress(x, y, w):
 	var prev = 0 if upgrades == 0 else limits[upgrades - 1]
 	var done = upgrades == limits.size()
-	label("援助  Lv. %d" % upgrades, x, y, 17, GOLD)
-	label(
-		"MAX" if done else "%d / %d 击破" % [kills - prev, limits[upgrades] - prev],
-		x,
-		y,
-		16,
-		MUTED,
-		w,
-		RIGHT
-	)
+	label("援助  Lv. %d" % (upgrades - standby.size()), x, y, 17, GOLD)
+	if standby:
+		w = 114
+	else:
+		label(
+			"MAX" if done else "%d / %d 击破" % [kills - prev, limits[upgrades] - prev],
+			x,
+			y,
+			16,
+			MUTED,
+			w,
+			RIGHT
+		)
 	bar(
 		x, y + 12, w, 4, 1 if done else float(kills - prev) / maxi(1, limits[upgrades] - prev), GOLD
 	)
@@ -1625,8 +1695,11 @@ func rank_badge():
 func quick_offers():
 	var highlight = 0.25 + 0.25 * sin(clock * 7) if assist_flash > 0 else 0.12
 	hud.draw_rect(DETAIL, Color(GOLD, 0.25 if DETAIL.has_point(mouse) else highlight))
-	label("援助 ×%d  [Tab] 轮盘" % pending(), 998, 493, 15, GOLD)
-	label("[Q] 暂停细看", 1146, 493, 16)
+	if standby:
+		label("援助 ×%d [Q]" % pending(), 1003, 493, 17, GOLD)
+	else:
+		label("援助 ×%d  [Tab] 轮盘" % pending(), 998, 493, 15, GOLD)
+		label("[Q] 暂停细看", 1146, 493, 16)
 	for i in 3:
 		var r = quick_box(i)
 		var y = r.position.y
@@ -1660,7 +1733,7 @@ func draw_build(top, bottom):
 			n += 1
 	if not n:
 		if not touch_ui:
-			label("击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
+			label("按 V 选择登场时机" if standby else "击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
 		return 0
 	var y = top + ((n + 1) / 2) * 31 + 3
 	var active = []
@@ -1713,6 +1786,8 @@ func status():
 		touch_panel()
 	else:
 		desktop_panel()
+	if standby:
+		draw_standby()
 	if mode != Mode.RETREAT:
 		stage_status()
 		show_links()
@@ -1955,11 +2030,14 @@ func draw_inspection(id, x):
 
 func choice_screen():
 	hud.draw_rect(FULL, Color("030a20ed"))
-	mid("援助与羁绊", 640, 58, 36, GOLD, true)
+	mid("待命援护" if standby_view else "援助与羁绊", 640, 58, 36, GOLD, true)
 	var tip = "点卡选择，或暂存返回" if touch_ui else "数字键预选，回车确认"
-	mid("战斗已暂停    /    待选 %d 次    /    " % pending() + tip, 640, 98, 20)
-	for i in 3:
-		var id = offers[i]
+	if standby_view:
+		mid("战斗已暂停    /    确认后登场、消弹并强化    /    " + tip, 640, 98, 20)
+	else:
+		mid("战斗已暂停    /    待选 %d 次    /    " % pending() + tip, 640, 98, 20)
+	for i in choice_count():
+		var id = standby[i] if standby_view else offers[i]
 		var r = choice_box(i)
 		var x = r.get_center().x
 		var c = HUES[id]
@@ -2314,14 +2392,18 @@ func touch_panel():
 	elif offers.is_empty():
 		progress(998, 245, 266)
 		var row = draw_build(270, 590)
-		if row == 0:
+		if row == 0 and standby:
+			mid("援护已待命", 1131, 339, 23, GOLD, true)
+			mid("点待命选择登场时机", 1131, 380, 19, SKY)
+		elif row == 0:
 			mid("左手移动 · 右手选招", 1131, 339, 23, WHITE, true)
 			mid("左推技能，右推符卡", 1131, 380, 20, SKY)
 			mid("上推援助，按住低速", 1131, 419, 19, MUTED)
 	else:
 		hud.draw_rect(TOUCH_DETAIL, Color(GOLD, 0.14 + maxf(0, assist_flash) * 0.15))
 		label("援助 × %d" % pending(), 1007, 262, 21, GOLD)
-		label("暂停查看  ›", 1151, 262, 20)
+		if not standby:
+			label("暂停查看  ›", 1151, 262, 20)
 		if fixed_wheel:
 			draw_fixed_offers()
 		else:
@@ -2963,7 +3045,7 @@ func intermission_hover(pos):
 	if mode == Mode.NOMINATE:
 		for i in candidates():
 			if ally_box(i).has_point(pos):
-				return i not in offers and levels[i] < 2
+				return i not in offers and has_room(i)
 		return RETURN_BUTTON.has_point(pos)
 	for i in 3:
 		if offer_box(i).has_point(pos):
@@ -3062,7 +3144,7 @@ func intermission_screen():
 		for i in candidates():
 			var box = ally_box(i)
 			var p = box.position
-			var enabled = i not in offers and levels[i] < 2
+			var enabled = i not in offers and has_room(i)
 			hud.draw_rect(box, DARK)
 			trim(box, HUES[i] if enabled else RULE)
 			if act >= 0:
@@ -3071,7 +3153,11 @@ func intermission_screen():
 				label(CARDS[i], p.x + 86, p.y + 61, 18)
 				var tag = "指定" if touch_ui else "指定  [ " + "123456789QWER"[roster.find(i)] + " ]"
 				label(
-					tag if enabled else ("已满级" if levels[i] == 2 else "已在候选"),
+					(
+						tag
+						if enabled
+						else ("已满级" if levels[i] == 2 else ("已待命" if not has_room(i) else "已在候选"))
+					),
 					p.x + 86,
 					p.y + 91,
 					16,
@@ -3084,7 +3170,13 @@ func intermission_screen():
 			label(ALLIES[i], p.x + 128, p.y + 44, 23, HUES[i], -1, 0, true)
 			label(CARDS[i], p.x + 128, p.y + 79, 19)
 			var hint = (
-				"已满级" if levels[i] == 2 else ("已在候选" if i in offers else "[ %d ]  指定" % (i + 1))
+				"已满级"
+				if levels[i] == 2
+				else (
+					"已待命"
+					if not has_room(i)
+					else ("已在候选" if i in offers else "[ %d ]  指定" % (i + 1))
+				)
 			)
 			label(hint, p.x + 128, p.y + 108, 17, GOLD if enabled else MUTED)
 			if not enabled:
@@ -3116,18 +3208,14 @@ func intermission_screen():
 			sub = evidence_text()
 		if trial != Trial.SKIP:
 			sub += "    受击 %d 次    擦弹 %d 次" % [trial_hits, trial_grazes]
-		foot = "点击卡面或按 1 / 2 / 3 招募一位援助"
+		foot = "点击卡面或按 1 / 2 / 3 选择一位待命援护"
 		if reward_used:
 			foot = "额外奖励已使用    /    从当前三张卡中选择一张"
 		if reward_available:
 			foot = "先使用额外奖励，或直接选卡放弃奖励" if touch_ui else "方向键选中，R 使用奖励    /    数字键直接选卡将放弃奖励"
 	if mode == Mode.CONTRACT:
 		heading = "第二幕  ·  冰晶回廊"
-		sub = (
-			ALLIES[gift_id]
-			+ (" 已强化" if levels[gift_id] == 2 else " 已加入")
-			+ "    /    出发时恢复 2 格生命    /    选择一份契约或直接出发"
-		)
+		sub = (ALLIES[gift_id] + " 已待命" + "    /    出发时恢复 2 格生命    /    选择一份契约或直接出发")
 		foot = "道中 28 秒    ·    击破核心或撑过 %d 秒    ·    契约持续到本局结束" % SPELL_LIMITS[4]
 	mid(heading, 640, 100, 44, WHITE, true)
 	mid(sub, 640, 149, 21, GOLD)
@@ -3206,8 +3294,13 @@ func intermission_screen():
 			mid(gain, x, 510, 18, c)
 		if not touch_ui:
 			label(str(i + 1), box.position.x + 16, 225, 18, c)
-	if mode == Mode.GIFT and reward_available and trial == Trial.BOLD:
-		button(NOMINATE_BUTTON, "指定援助")
+	if mode == Mode.GIFT:
+		if reward_available and trial == Trial.BOLD:
+			button(NOMINATE_BUTTON, "指定援助")
+		var notice = ("证据立即获得" if inspecting else "珍宝立即生效") + "  ·  援护待命，战斗中点待命或按 V 登场"
+		if act == 2:
+			notice = "援护留至 EX 手动登场，普通结局后不保留"
+		mid(notice, 640, 661, 19, SKY)
 	if fork_guard > 0 and mode in [Mode.FORK, Mode.GIFT]:
 		for i in 3:
 			hud.draw_rect(offer_box(i), Color(DARK, 0.35))
@@ -3223,7 +3316,7 @@ func intermission_screen():
 		mid("特殊规则  /  " + TRIAL_RULE, 640, 643, 21, SKY)
 		mid("失败只失去额外奖励，生命、残机和正关构筑全部保留", 640, 681, 19, WHITE)
 	else:
-		mid(foot, 640, 676 if mode == Mode.GIFT else 620, 19, MUTED)
+		mid(foot, 640, 697 if mode == Mode.GIFT else 620, 19, MUTED)
 
 
 func practice_panel():

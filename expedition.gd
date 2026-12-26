@@ -446,7 +446,7 @@ func pick(index):
 func reroll(index):
 	if mode != Mode.GIFT or not reward_available or trial != Trial.SAFE:
 		return
-	var other = candidates().filter(func(i): return levels[i] < 2 and i not in offers)
+	var other = candidates().filter(func(i): return has_room(i) and i not in offers)
 	if other.is_empty():
 		return
 	offers[index] = other.pick_random()
@@ -457,7 +457,7 @@ func reroll(index):
 func nominate(id):
 	if mode != Mode.NOMINATE or not reward_available or trial != Trial.BOLD:
 		return
-	if id not in candidates() or levels[id] >= 2 or id in offers:
+	if id not in candidates() or not has_room(id) or id in offers:
 		return
 	offers[2] = id
 	reward_available = false
@@ -465,14 +465,28 @@ func nominate(id):
 	mode = Mode.GIFT
 
 
+func store_gift(index):
+	gift_id = offers[index]
+	standby.append(gift_id)
+	spend_offer()
+	reward_available = false
+
+
+func deploy_gift(index):
+	if trial_active or practice or spell_lab or index < 0 or index >= standby.size():
+		return
+	if mode != Mode.PLAY and mode != Mode.CHOICE:
+		return
+	apply_aid(standby.pop_at(index))
+	if mode == Mode.CHOICE:
+		mode = choice_origin
+
+
 func pick_gift(index):
 	if mode != Mode.GIFT:
 		return
 	treasures.take(self, index)
-	gift_id = offers[index]
-	mode = Mode.PLAY
-	pick(index)
-	reward_available = false
+	store_gift(index)
 	pact_choices = [Pact.MIST, Pact.NIGHT, Pact.SNOW]
 	pact_choices.shuffle()
 	pact_choices[2] = Pact.NONE

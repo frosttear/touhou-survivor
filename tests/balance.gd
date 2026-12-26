@@ -75,6 +75,8 @@ func run(n, hero, difficulty, plan):
 			g.Mode.CONTRACT:
 				g.enter_hall(2 if plan in ["stand", "orbit"] or n == 97 else 0)
 				continue
+		if g.standby and not g.trial_active:
+			g.deploy_gift(0)
 		if g.offers and not g.trial_active:
 			g.pick(choose(g, plan))
 		var dir = Vector2.ZERO

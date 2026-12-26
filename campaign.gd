@@ -132,7 +132,7 @@ func draft():
 	assist_flash = 1.5
 	var tickets = []
 	for id in roster:
-		if levels[id] < 2:
+		if has_room(id):
 			for n in weight(id):
 				tickets.append(id)
 	tickets.shuffle()
@@ -356,10 +356,7 @@ func pick_gift(index):
 		return
 	if inspecting and can_inspect():
 		evidence.append(Proof.FAKE)
-		gift_id = offers[index]
-		mode = Mode.PLAY
-		pick(index)
-		reward_available = false
+		store_gift(index)
 		inspecting = false
 	else:
 		super.pick_gift(index)

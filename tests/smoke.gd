@@ -695,7 +695,10 @@ func check_trials():
 			g.reward_used and not g.reward_available and g.pending() == 6, "Bonus consumed a level"
 		)
 		g.decide(2)
-		check(g.upgrades == 1 and g.levels[g.gift_id] == 1, "Bonus did not cost one pick")
+		check(
+			g.upgrades == 1 and g.standby == [g.gift_id] and not g.levels[g.gift_id],
+			"Bonus not held"
+		)
 	arrive_at_fork(g)
 	g.choose_trial(g.Trial.BOLD)
 	g.trial_time = g.TRIAL_SECONDS
@@ -2049,6 +2052,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_standby()
 	check_aid_entry()
 	check_wheel_inspection()
 	check_bond_markers()
@@ -2105,6 +2109,7 @@ func _initialize():
 					g.choose_trial(g.Trial.SKIP)
 					g.pick_gift(0)
 					g.enter_hall(2)
+					g.deploy_gift(0)
 				if not g.offers.is_empty():
 					check(g.offers.size() == 3, "Missing upgrade options")
 					for id in g.offers:
@@ -2329,6 +2334,84 @@ func check_aid_entry():
 	g.trial_active = false
 	g.pick(0)
 	check(g.inv == 2 and g.entry_left == 0.5, "Entry shortened invulnerability")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_standby():
+	var g = preload("res://main.gd").new()
+	arrive_at_fork(g)
+	g.choose_trial(g.Trial.SKIP)
+	g.offers = [3, 1, 4]
+	g.levels[3] = 1
+	var treasure = g.treasures.deck[0]
+	g.pick_gift(0)
+	check(
+		(
+			g.treasures.held.back() == treasure
+			and g.levels[3] == 1
+			and g.entry_left == 0
+			and g.standby == [3]
+		),
+		"Treasure and gift timing"
+	)
+	check(not g.has_room(3) and 3 not in g.offers, "Reserved upgrade overdrawn")
+	g.enter_hall(2)
+	g.inv = 0
+	g.levels[2] = 1
+	var saved = g.offers.duplicate()
+	var before = g.pending()
+	g.field.ring(g.player, 4, 0, 0)
+	g.touch_ui = true
+	touch(g, 4, g.standby_box().get_center())
+	touch(g, 4, g.standby_box().get_center(), false)
+	check(
+		g.mode == g.Mode.CHOICE and g.standby_view and g.choice_count() == 1, "Standby not visible"
+	)
+	touch(g, 4, g.TOUCH_BACK.get_center())
+	check(
+		g.mode == g.Mode.PLAY and g.standby == [3] and g.field.bullets[0].alive,
+		"Standby spent early"
+	)
+	g.trial_active = true
+	key_press(g, KEY_V)
+	g.deploy_gift(0)
+	check(g.standby == [3] and g.mode == g.Mode.PLAY, "Trial spent standby")
+	g.trial_active = false
+	g.pause_game()
+	key_press(g, KEY_V)
+	key_press(g, KEY_3)
+	key_press(g, KEY_ENTER)
+	check(
+		g.mode == g.Mode.PAUSE and g.standby.is_empty() and g.levels[3] == 2 and g.awakened(1),
+		"Standby did not awaken"
+	)
+	check(
+		g.inv == 0.5 and not g.field.bullets[0].alive and g.entry_tier == 3 and g.aid_feedback == 3,
+		"Missing delayed pulse"
+	)
+	check(
+		g.offers == saved and g.pending() == before and g.treasures.held.back() == treasure,
+		"Redeeming changed draft or treasure"
+	)
+	g.start_run()
+	g.limits = [0, 0]
+	for id in [2, 3]:
+		g.mode = g.Mode.GIFT
+		g.offers = [id, 1, 4]
+		g.pick_gift(0)
+	g.enter_hall(2)
+	check(g.offers.is_empty() and g.standby == [2, 3], "Standby queue lost")
+	key_press(g, KEY_V)
+	key_press(g, KEY_2)
+	key_press(g, KEY_ENTER)
+	check(
+		g.mode == g.Mode.PLAY and g.standby == [2] and g.levels[3] == 1 and not g.levels[2],
+		"Out of order deployment"
+	)
+	g.start_run()
+	check(not g.standby and not g.can_read_offers(true), "Standby carried into retry")
 	g.hud.free()
 	g.field.free()
 	g.free()

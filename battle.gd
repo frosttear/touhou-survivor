@@ -234,6 +234,7 @@ var levels := [0, 0, 0, 0, 0, 0]
 var contrib := [0, 0, 0, 0, 0, 0]
 var offers := []
 var upgrades := 0
+var standby: Array[int] = []
 var combos := 0
 var attack_cd := 0.0
 const Treasures = preload("res://treasures.gd")
@@ -361,6 +362,7 @@ func start_run():
 	contrib.fill(0)
 	timers.fill(0)
 	upgrades = 0
+	standby.clear()
 	combos = 0
 	attack_cd = 0
 	treasures = Treasures.new()
@@ -428,12 +430,16 @@ func candidates():
 	return range(6)
 
 
+func has_room(id):
+	return levels[id] + standby.count(id) < 2
+
+
 func draft():
 	if not offers.is_empty() or pending() == 0:
 		return
 	assist_flash = 1.5
 	for i in 6 if phase >= 3 or act >= 0 else 5:
-		if levels[i] < 2:
+		if has_room(i):
 			offers.append(i)
 	offers.shuffle()
 	offers.resize(3)
@@ -442,7 +448,21 @@ func draft():
 func pick(index):
 	if offers.is_empty() or mode not in [Mode.PLAY, Mode.CHOICE]:
 		return
-	var id = offers[index]
+	apply_aid(offers[index])
+	spend_offer()
+	if mode == Mode.CHOICE and offers.is_empty():
+		mode = choice_origin
+
+
+# Both immediate picks and stored gifts consume one earned offer. Only activation
+# changes combat stats, discovery and link state.
+func spend_offer():
+	upgrades += 1
+	offers.clear()
+	draft()
+
+
+func apply_aid(id):
 	changed_links = bond_changes(id)
 	levels[id] += 1
 	# bond_changes lists awakenings first. Multiple links share one pulse.
@@ -458,12 +478,7 @@ func pick(index):
 	field.queue_redraw()
 	if not practice and not spell_lab:
 		book.discover(10 + id)
-	upgrades += 1
 	timers[id] = 0
-	offers.clear()
-	draft()
-	if mode == Mode.CHOICE and offers.is_empty():
-		mode = choice_origin
 	if changed_links:
 		cue("capture", 1.2)
 	else:
