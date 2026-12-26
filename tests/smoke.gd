@@ -77,6 +77,56 @@ func touch(g, id, point, down = true):
 	g._input(event)
 
 
+func check_thumb_space():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	g.touch_ui = true
+	var landscape = Vector2i(844, 390)
+	check(g.thumb_scale(landscape) == 1.0, "Browser default")
+	g.installed_app = true
+	g.play_scale = g.thumb_scale(landscape)
+	check(is_equal_approx(g.play_scale * 390 * 1280 / 720, 844 * 0.70), "Count native margins")
+	check(
+		g.thumb_scale(Vector2i(390, 844)) == 1 and g.thumb_scale(Vector2i(1200, 400)) == 1,
+		"Orientation or ultrawide"
+	)
+	var t = g.play_transform()
+	touch(g, 1, Vector2(26, 430))
+	touch(g, 2, Vector2(1250, 612))
+	check(
+		g.stick.center.x < 0 and g.action_origin.x > 1280 and g.stick.concentrated(),
+		"Margin ownership"
+	)
+	var drag = InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = Vector2(109, 430)
+	g._input(drag)
+	check(g.stick.axis().x > 0.8, "Left margin steering")
+	drag.index = 2
+	drag.position = Vector2(1184, 612)
+	g._input(drag)
+	g.skill_cd = 0
+	check(g.slide_box == g.TOUCH_SKILL and g.skill_cd == 0, "Margin skill preview")
+	touch(g, 2, drag.position, false)
+	check(g.skill_cd > 0 and not g.stick.concentrated(), "Margin skill release")
+	touch(g, 1, Vector2(109, 430), false)
+	touch(g, 3, t * g.TOUCH_FIRE.get_center())
+	touch(g, 4, t * g.TOUCH_PAUSE.get_center())
+	check(g.ceasefire and g.mode == g.Mode.PAUSE, "Scaled controls")
+	touch(g, 5, t * g.AGAIN.get_center())
+	check(g.mode == g.Mode.PLAY, "Scaled resume")
+	g.thumb_space = g.ThumbSpace.WIDE
+	check(g.thumb_scale(landscape) < g.play_scale, "Wider margins")
+	g.thumb_space = g.ThumbSpace.OFF
+	check(g.thumb_scale(landscape) == 1, "Disable margins")
+	g.mode = g.Mode.MENU
+	g.thumb_space = g.ThumbSpace.NORMAL
+	check(g.thumb_scale(landscape) == 1, "Menu should retain size")
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
 func check_touch():
 	var g = preload("res://main.gd").new()
 	g.start_run()
@@ -1553,6 +1603,8 @@ func check_records():
 	check(g.fixed_wheel, "Fixed wheel missing")
 	g.tap(g.journal.option(4, 1).get_center())
 	check(not g.fixed_wheel, "Wheel setting failed")
+	g.tap(g.journal.option(5, 1).get_center())
+	check(g.thumb_space == g.ThumbSpace.NORMAL, "Margin option")
 	key_press(g, KEY_ESCAPE)
 	key_press(g, KEY_L)
 	key_press(g, KEY_1)
@@ -1652,8 +1704,10 @@ func check_records():
 	g.book.finish(g)
 	g.book = preload("res://chronicle.gd").new()
 	g.wheel_mode = g.Wheel.PLAYER
+	g.thumb_space = g.ThumbSpace.AUTO
 	g.book.open(g, location)
 	check(g.wheel_mode == g.Wheel.FLOATING, "Wheel preference lost")
+	check(g.thumb_space == g.ThumbSpace.NORMAL, "Margin preference lost")
 	check(
 		g.book.history().size() == 1 and g.book.best(g) > 0 and g.book.seen(14),
 		"History load failed"
@@ -2124,6 +2178,7 @@ func _initialize():
 	check_practice()
 	check_modes()
 	check_touch()
+	check_thumb_space()
 	check_stick_resume()
 	var game = Game.new()
 	check_tuning(game)

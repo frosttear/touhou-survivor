@@ -23,6 +23,9 @@ func open(g, location = "user://mist-v1.cfg"):
 		g.Wheel.PLAYER if file.get_value("options", "fixed_wheel", true) else g.Wheel.FLOATING
 	)
 	g.wheel_mode = clampi(file.get_value("options", "wheel_mode", fallback), 0, g.Wheel.size() - 1)
+	g.thumb_space = clampi(
+		file.get_value("options", "thumb_space", g.ThumbSpace.AUTO), 0, g.ThumbSpace.size() - 1
+	)
 	g.full_effects = file.get_value("options", "effects", true)
 	g.hard = file.get_value("options", "hard", false)
 
@@ -42,6 +45,7 @@ func settings(g):
 		"shake": g.shake_enabled,
 		"effects": g.full_effects,
 		"wheel_mode": g.wheel_mode,
+		"thumb_space": g.thumb_space,
 		"hard": g.hard
 	}
 	for key in value:

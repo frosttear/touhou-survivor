@@ -216,8 +216,11 @@ func menu(g):
 		g.label("无法保存，本次记录仅在当前页面有效", 72, 604, 17, g.ROSE)
 
 
+const OPTION_COUNT = 6
+
+
 func option(i, side):
-	return Rect2(617 + side * 270, 139 + i * 82, 86, 66)
+	return Rect2(617 + side * 270, 115 + i * 70, 86, 60)
 
 
 func training(i):
@@ -283,6 +286,8 @@ func change(g, i, side):
 			g.full_effects = not g.full_effects
 		4:
 			g.wheel_mode = posmod(g.wheel_mode + (1 if side else -1), g.Wheel.size())
+		5:
+			g.thumb_space = posmod(g.thumb_space + (1 if side else -1), g.ThumbSpace.size())
 	g.book.settings(g)
 
 
@@ -351,7 +356,7 @@ func tap(g, pos):
 		if RETURN.has_point(pos):
 			close_archive(g)
 		elif g.mode == g.Mode.OPTIONS:
-			for i in 5:
+			for i in OPTION_COUNT:
 				for side in 2:
 					if option(i, side).has_point(pos):
 						row = i
@@ -422,9 +427,9 @@ func key(g, k):
 			select(g, k - KEY_1)
 		elif g.mode == g.Mode.OPTIONS:
 			if k == KEY_UP:
-				row = (row + 4) % 5
+				row = posmod(row - 1, OPTION_COUNT)
 			if k == KEY_DOWN:
-				row = (row + 1) % 5
+				row = (row + 1) % OPTION_COUNT
 			if k in [KEY_LEFT, KEY_RIGHT]:
 				change(g, row, k == KEY_RIGHT)
 	else:
@@ -463,7 +468,7 @@ func hover(g):
 			or ARCHIVE.has_point(g.mouse)
 		)
 	if g.mode == g.Mode.OPTIONS:
-		for i in 5:
+		for i in OPTION_COUNT:
 			for side in 2:
 				if option(i, side).has_point(g.mouse):
 					return true
@@ -503,12 +508,13 @@ func draw(g):
 				"%d%%" % roundi(g.sounds.volume * 100),
 				"开" if g.shake_enabled else "关",
 				"完整" if g.full_effects else "精简",
-				["自机附近", "固定", "浮动"][g.wheel_mode]
+				["自机附近", "固定", "浮动"][g.wheel_mode],
+				["自动", "标准", "加宽", "关闭"][g.thumb_space]
 			]
-			for i in 5:
+			for i in OPTION_COUNT:
 				var y = option(i, 0).get_center().y + 8
 				g.label(
-					["背景音乐", "战斗音效", "受击震动", "战斗特效", "右手轮盘"][i],
+					["背景音乐", "战斗音效", "受击震动", "战斗特效", "右手轮盘", "触屏两侧留白"][i],
 					333,
 					y,
 					25,
@@ -519,9 +525,18 @@ func draw(g):
 				g.mid(choices[i], 795, y, 24, g.WHITE)
 			g.mid(
 				(
-					["推杆时在自机附近显示选项", "轮盘固定在右侧栏", "轮盘跟随指尖上移"][g.wheel_mode]
-					if row == 4
-					else ("按左右键调整，上下键选项" if not g.touch_ui else "点击两侧箭头调整")
+					[
+						"从主屏幕打开时自动留白，横屏战斗时左右黑边都能起杆",
+						"横屏战斗时两侧各留 15%，黑边可起杆",
+						"横屏战斗时两侧各留 19%，黑边可起杆",
+						"横屏战斗时不额外留白，原有黑边仍可起杆"
+					][g.thumb_space]
+					if row == 5
+					else (
+						["推杆时在自机附近显示选项", "轮盘固定在右侧栏", "轮盘跟随指尖上移"][g.wheel_mode]
+						if row == 4
+						else ("按左右键调整，上下键选项" if not g.touch_ui else "点击两侧箭头调整")
+					)
 				),
 				640,
 				563,

@@ -100,6 +100,10 @@ const CENTER = HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT = HORIZONTAL_ALIGNMENT_RIGHT
 var stick = preload("res://touch_stick.gd").new()
 var touch_ui := false
+enum ThumbSpace { AUTO, NORMAL, WIDE, OFF }
+var thumb_space := ThumbSpace.AUTO
+var installed_app := false
+var play_scale := 1.0
 var clock := 0.0
 var mouse := Vector2.ZERO
 var card_select := 0
@@ -551,6 +555,14 @@ func start_run():
 
 func _ready():
 	if OS.has_feature("web"):
+		installed_app = bool(
+			(
+				JavaScriptBridge
+				. eval(
+					"!!(navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches)"
+				)
+			)
+		)
 		stage_packs = JavaScriptBridge.get_interface("window").stagePacks
 		background_callback = JavaScriptBridge.create_callback(_web_background)
 		var doc = JavaScriptBridge.get_interface("document")
@@ -588,6 +600,7 @@ func _ready():
 	add_child(field)
 	add_child(hud)
 	hud.draw.connect(render_hud)
+	hud.draw.connect(draw_gutters)
 	canvas = self
 
 
@@ -932,9 +945,58 @@ func touch_id(index: int) -> int:
 	return index & 0xffffffff
 
 
+# Preserve Godot's full input surface, including its existing letterbox.
+# Only shrink the battle, and only by the extra space needed for both thumbs.
+func thumb_scale(pixels: Vector2i) -> float:
+	if not touch_ui or pixels.y <= 0 or pixels.x <= pixels.y:
+		return 1.0
+	if thumb_space == ThumbSpace.OFF or (thumb_space == ThumbSpace.AUTO and not installed_app):
+		return 1.0
+	if (
+		mode
+		not in [
+			Mode.PLAY,
+			Mode.PAUSE,
+			Mode.CHOICE,
+			Mode.DECLARE,
+			Mode.DIALOGUE,
+			Mode.FINALE,
+			Mode.RETREAT
+		]
+	):
+		return 1.0
+	var fraction = 0.19 if thumb_space == ThumbSpace.WIDE else 0.15
+	var aspect = float(pixels.x) / pixels.y
+	return minf(1.0, maxf(1.0, aspect * 720 / 1280) * (1 - 2 * fraction))
+
+
+func play_transform() -> Transform2D:
+	return Transform2D(0.0, Vector2.ONE * play_scale, 0.0, FULL.get_center() * (1.0 - play_scale))
+
+
+func draw_gutters():
+	if play_scale >= 1.0:
+		return
+	# Cover attacks that normally extend beyond the clipped 1280 x 720 field.
+	hud.draw_rect(Rect2(-640, -360, 2560, 360), Color.BLACK)
+	hud.draw_rect(Rect2(-640, 720, 2560, 360), Color.BLACK)
+	hud.draw_rect(Rect2(-640, 0, 640, 720), Color.BLACK)
+	hud.draw_rect(Rect2(1280, 0, 640, 720), Color.BLACK)
+
+
 func _input(event):
 	if event is InputEventKey and event.echo:
 		return
+	# Do not include camera shake in the hit boxes.
+	if (
+		play_scale < 1.0
+		and (
+			event is InputEventScreenTouch
+			or event is InputEventScreenDrag
+			or event is InputEventMouse
+		)
+	):
+		event = event.xformed_by(play_transform().affine_inverse())
 	handle_input(event)
 	if (
 		checkpoint.active
@@ -1183,13 +1245,14 @@ func _process(dt):
 	book.finish(self)
 	checkpoint.save(self)
 	music.update(self, dt)
-	position = Vector2.ZERO
+	play_scale = thumb_scale(get_window().size)
+	transform = play_transform()
 	if mode == Mode.FINALE and shake_enabled and not finale.timeout:
 		var age = intro_elapsed - Finale.BREAK_AT
 		if age >= 0 and age < 0.26:
-			position = Vector2(sin(118 * age), sin(159 * age)) * 6 * (1 - age / 0.26)
+			position += Vector2(sin(118 * age), sin(159 * age)) * 6 * (1 - age / 0.26)
 	if shake_enabled and flash > 0.08 and mode == Mode.PLAY:
-		position = Vector2(sin(flash * 148), cos(flash * 112)) * flash * 13
+		position += Vector2(sin(flash * 148), cos(flash * 112)) * flash * 13
 	clock += dt
 	field.visible = mode in [Mode.PLAY, Mode.CHOICE, Mode.PAUSE]
 	var hand = false
@@ -2750,6 +2813,8 @@ func result_screen(data = null, history_tab = -1):
 
 
 func draw_stick():
+	if play_scale < 1 and (stick.finger == -1 or stick.center.x < 0):
+		return
 	var active = stick.finger != -1
 	var p = stick.center.clamp(Vector2(45, 45), Vector2(stick.SIDEBAR_X - 45, 675))
 	var ink = SKY if focus or stick.precise() else WHITE
