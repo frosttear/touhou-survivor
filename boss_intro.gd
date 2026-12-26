@@ -209,6 +209,10 @@ static func declaration(v):
 	elif v.act >= 0 and v.incident == 0 and not v.in_ex:
 		v.mid("三段变化  ·  " + " → ".join(v.Scarlet.NAMES[v.card]), 889, 467, 20, ink)
 		v.mid("每过三分之一时限换招，倒计时结束即通过", 889, 630, 17, v.SKY)
-	if v.watch_scarlet:
+	if v.drill:
+		instruction = (
+			"练习 · 击破或撑过 %d 秒" % v.duration if v.drill.shooting else "躲避练习 · 撑过 %d 秒" % v.duration
+		)
+	elif v.watch_scarlet:
 		instruction = "无输出测试  ·  撑过 %d 秒" % v.duration
 	v.mid(instruction, 889, 589, 21, v.WHITE)

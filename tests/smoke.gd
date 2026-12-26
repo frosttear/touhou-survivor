@@ -2097,6 +2097,7 @@ func _initialize():
 	check_wheel_inspection()
 	check_bond_markers()
 	preload("res://tests/campaign.gd").run(self)
+	preload("res://tests/roadmap.gd").run(self)
 	check_lake_routes()
 	check_treasures()
 	check_weapons()

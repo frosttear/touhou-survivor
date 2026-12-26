@@ -425,7 +425,9 @@ func retry():
 		checkpoint.resume(self)
 		return
 	book.finish(self)
-	if act >= 0:
+	if drill:
+		journal.lab.start(self)
+	elif act >= 0:
 		plan()
 	elif spell_lab:
 		journal.select(self, book.selected)
@@ -691,6 +693,13 @@ func switch_counter():
 
 func return_home():
 	book.finish(self)
+	if drill:
+		drill = null
+		spell_lab = false
+		act = -1
+		mode = Mode.TRAINING
+		journal.lab.opened = true
+		return
 	if checkpoint.fixture:
 		if OS.has_feature("web"):
 			var loc = JavaScriptBridge.get_interface("location")
@@ -708,7 +717,7 @@ func return_home():
 
 
 func pause_music_box():
-	return TEST_MUSIC if checkpoint.fixture else PAUSE_MUSIC
+	return TEST_MUSIC if checkpoint.fixture or drill else PAUSE_MUSIC
 
 
 func music_hover():
@@ -765,6 +774,9 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 		damage_tab = tab
 		return
 	if RouteUI.tap(self, point) or journal.tap(self, point):
+		return
+	if mode == Mode.PAUSE and drill and RESET_TEST.has_point(point):
+		retry()
 		return
 	if mode == Mode.PAUSE and checkpoint.fixture and RESET_TEST.has_point(point):
 		checkpoint.resume(self)
@@ -987,7 +999,9 @@ func handle_input(event):
 			if k == KEY_E:
 				activate()
 		Mode.PAUSE:
-			if k == KEY_R and checkpoint.fixture:
+			if k == KEY_R and drill:
+				retry()
+			elif k == KEY_R and checkpoint.fixture:
 				checkpoint.resume(self)
 			elif k == KEY_F:
 				read_offers()
@@ -1022,7 +1036,10 @@ func _physics_process(dt):
 	if fork_guard > 0:
 		fork_guard = maxf(0, fork_guard - dt)
 	if mode in [Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
+		var declaring = mode == Mode.DECLARE
 		tick_intro(dt)
+		if declaring and mode == Mode.PLAY:
+			journal.lab.discover(self)
 		return
 	if mode != Mode.PLAY:
 		return
@@ -1775,7 +1792,9 @@ func render_hud():
 						pause_bonds()
 				if investigating:
 					mid(evidence_text(), 640, 542, 17, GOLD)
-				if checkpoint.fixture:
+				if drill:
+					button(RESET_TEST, "重试练习" if touch_ui else "重试练习 [ R ]", false)
+				elif checkpoint.fixture:
 					button(RESET_TEST, "重置测试" if touch_ui else "重置测试  [ R ]", false)
 				music_button(pause_music_box())
 				nav("继续战斗")
@@ -1826,7 +1845,7 @@ func pause_offers():
 
 
 func nav(action):
-	button(HOME, "退出测试" if checkpoint.fixture else "返回选角", false)
+	button(HOME, "返回练习" if drill else ("退出测试" if checkpoint.fixture else "返回选角"), false)
 	button(AGAIN, action)
 
 
@@ -2104,7 +2123,7 @@ func desktop_panel():
 		practice_panel()
 	elif spell_lab:
 		mid("符卡练习", 1131, 533, 26, GOLD, true)
-		mid("一次受击结束", 1131, 579, 20)
+		mid("无限生命" if drill and drill.infinite else "一次受击结束", 1131, 579, 20)
 	elif not offers.is_empty():
 		quick_offers()
 	else:
@@ -2786,7 +2805,7 @@ func touch_panel():
 		practice_panel()
 	elif spell_lab:
 		mid("符卡练习", 1131, 321, 26, GOLD, true)
-		mid("一次受击结束", 1131, 370, 20)
+		mid("无限生命" if drill and drill.infinite else "一次受击结束", 1131, 370, 20)
 	elif fixed_wheel and wheel_stored():
 		label("待命援护", 1007, 262, 21, GOLD)
 		draw_fixed_offers()

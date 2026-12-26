@@ -233,6 +233,9 @@ func finish(g):
 	if resolved or g.practice or g.mode not in [g.Mode.RESULT, g.Mode.ENDING]:
 		return
 	resolved = true
+	if g.get("drill"):
+		g.drill.resolve(g)
+		return
 	if g.spell_lab:
 		var r = record(g, practice_id(g))
 		if g.won:

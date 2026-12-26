@@ -32,10 +32,13 @@ var duration = 0.0
 var spell_label = ""
 var page_guard = 0.0
 
+var drill = null
 var watch_scarlet = false
 
 
 func start_run():
+	card = 0
+	drill = null
 	watch_scarlet = false
 	super.start_run()
 	roster = []
@@ -180,6 +183,14 @@ func blossom(pos, radius, power, link = -1):
 	for e in enemies:
 		if e.hp > 0 and pos.distance_to(e.p) < radius + e.r:
 			damage(e, power, 7, link)
+
+
+func hurt(contact = false):
+	if drill and drill.infinite:
+		hp = 2
+	super.hurt(contact)
+	if drill and drill.infinite:
+		hp = 1
 
 
 func graze():
@@ -389,7 +400,7 @@ func next_phase():
 		super.next_phase()
 		return
 	if not finale:
-		if not visiting() and not in_ex and card + 1 == card_count:
+		if not drill and not visiting() and not in_ex and card + 1 == card_count:
 			if incident == 2 and levels[2]:
 				book.advance(self, 6, book.AVAILABLE)
 			if incident == 1 and levels[1]:
@@ -404,6 +415,9 @@ func complete_phase():
 		super.complete_phase()
 		return
 	finale = null
+	if drill:
+		drill.next(self)
+		return
 	if visiting():
 		director.Road.finish(self)
 		return

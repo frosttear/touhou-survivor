@@ -5,6 +5,7 @@ const ARCHIVE = Rect2(295, 114, 208, 60)
 const TRAIN = Rect2(322, 614, 230, 72)
 const RETURN = Rect2(488, 601, 304, 65)
 var row := 0
+var lab = preload("res://drills.gd").new()
 
 const BOND_BUTTON = Rect2(75, 186, 428, 58)
 const RESULT_HISTORY = Rect2(1048, 616, 212, 76)
@@ -278,6 +279,12 @@ func change(g, i, side):
 
 
 func tap(g, pos):
+	if g.mode == g.Mode.TRAINING:
+		if lab.opened:
+			return lab.tap(g, pos)
+		if lab.ENTRY.has_point(pos):
+			lab.opened = true
+			return true
 	if (
 		g.mode == g.Mode.RESULT
 		and not g.spell_lab
@@ -351,6 +358,12 @@ func tap(g, pos):
 
 
 func key(g, k):
+	if g.mode == g.Mode.TRAINING:
+		if lab.opened:
+			return lab.key(g, k)
+		if k == KEY_TAB:
+			lab.opened = true
+			return true
 	if g.mode == g.Mode.RESULT and not g.spell_lab and k in [KEY_B, KEY_J]:
 		g.book.finish(g)
 		show_archive(g, k == KEY_B)
@@ -508,6 +521,10 @@ func draw(g):
 				g.MUTED
 			)
 		g.Mode.TRAINING:
+			if lab.opened:
+				lab.draw(g)
+				return
+			g.button(lab.ENTRY, "异变与道中首领" + ("" if g.touch_ui else " [ Tab ]"))
 			g.mid("符卡练习", 640, 55, 36, g.GOLD, true)
 			g.mid(context + "   /   正关符卡满灵力起步，无援助，受击即结束", 640, 94, 21)
 			for i in 3:
@@ -683,6 +700,9 @@ func result(g, data, archive):
 
 
 func practice_result(g):
+	if g.drill:
+		g.drill.result(g)
+		return
 	var r = Rect2(251, 62, 778, 595)
 	g.hud.draw_rect(r, g.DARK)
 	g.trim(r)
