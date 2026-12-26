@@ -2653,6 +2653,7 @@ func check_history_pages():
 	g.time = 64
 	g.levels[2] = 1
 	g.levels[3] = 2
+	b.advance(g, 1, b.FOUND)
 	g.stats.direct[g.Origin.SHOT] = 810
 	g.link_damage[1] = 120
 	g.reactions[1] = 3
@@ -2688,6 +2689,12 @@ func check_history_pages():
 		),
 		"Previous run changed"
 	)
+	touch(g, 1, j.HISTORY_FINDINGS.get_center())
+	check(
+		j.findings == {1: b.FOUND} and not b.highlights, "History findings leaked into live report"
+	)
+	key_press(g, KEY_ESCAPE)
+	check(not j.findings and j.history_index == 1 and j.history_tab == 2, "Lost history page")
 	touch(g, 1, g.damage_box(0).get_center())
 	check(j.history_tab == 0 and g.damage_tab == 2, "Archive changed live tab")
 	touch(g, 1, j.OLDER.get_center())
@@ -2717,6 +2724,7 @@ func check_history_pages():
 			and restored.direct[g.Origin.SHOT] == 810
 			and restored.treasures[item] == 5
 			and restored.benefits[item] == 3.25
+			and restored.findings == {1: b.FOUND}
 			and restored.time == 64
 			and restored.link_damage[1] == 120
 			and restored.date.length() == 16

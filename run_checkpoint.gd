@@ -351,6 +351,12 @@ func resume(g):
 	if not pending:
 		return
 	var data = pending.duplicate(true)
+	if fixture:
+		# The fixture starts after two chapters, with an isolated in-memory profile.
+		g.book = preload("res://chronicle.gd").new()
+		g.book.unlock_investigation()
+		for i in data.highlights:
+			g.book.file.set_value("bonds", g.book.IDS[i], data.highlights[i])
 	g.start_run()
 	apply_values(g, state_keys, data.state)
 	apply_values(g.treasures, treasures_keys, data.treasures)

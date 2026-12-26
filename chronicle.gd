@@ -163,6 +163,7 @@ func snapshot(g):
 		note = g.evidence_text() if g.act >= 0 else "",
 		treasures = g.treasures.uses,
 		benefits = g.treasures.benefits,
+		findings = highlights,
 		totals = s.breakdown(g),
 		direct = s.direct,
 		aids = s.damage_order(g),

@@ -61,8 +61,30 @@ static func check_fixture(t):
 		not g.book.path and not g.checkpoint.active and not g.checkpoint.path,
 		"Test storage is writable"
 	)
+	g.mode = g.Mode.PLAY
+	g.stack = g.counter_threshold() - 1
+	g.graze_cd = 0
+	g.graze()
 	g.mode = g.Mode.RESULT
+	g.tap(g.journal.FINDINGS.get_center())
+	t.check(
+		(
+			g.journal.findings
+			== {2: g.book.FOUND, 7: g.book.AVAILABLE, 4: g.book.AVAILABLE, 8: g.book.MASTERED}
+		),
+		"Wrong four fixture findings"
+	)
+	g.tap(g.journal.RETURN.get_center())
+	t.check(g.mode == g.Mode.RESULT and not g.journal.findings, "Did not return to result")
 	g.retry()
+	t.check(
+		(
+			g.book.highlights.size() == 2
+			and g.book.state(7) == g.book.AVAILABLE
+			and g.book.state(4) == g.book.LOCKED
+		),
+		"Fixture kept previous progress"
+	)
 	t.check(g.mode == g.Mode.PAUSE and g.time == initial, "Result retry lost test")
 	g.tap(g.HOME.get_center())
 	t.check(
