@@ -197,8 +197,11 @@ func graze():
 	var before = counters
 	super.graze()
 	if counters > before and bond_enabled[8] and levels[7] and levels[3]:
+		var target = nearest(player)
 		reaction(8)
-		blossom(player, 250, 60, 8)
+		if target:
+			effect(player, target.p, HUES[7], 5, 0.24)
+		blossom(target.p if target else player, 250, 60, 8)
 		if awakened(8):
 			trigger_awakening(8)
 			for e in enemies:

@@ -5,6 +5,7 @@ const Scene = preload("res://main.gd")
 static func run(t):
 	var g = Scene.new()
 	drills(t, g)
+	links(t, g)
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -64,3 +65,40 @@ static func drills(t, g):
 	d.discover(g)
 	t.check(d.available(g, 0) and not d.available(g, -1), "unlock seen drill")
 	g.mode = g.Mode.MENU
+
+
+static func links(t, g):
+	for i in 9:
+		for level in [1, 2]:
+			g.plan()
+			g.itinerary = [0, 1, 2]
+			g.preview()
+			g.mode = g.Mode.PLAY
+			g.bond_enabled[i] = true
+			g.levels[g.BONDS[i][0]] = level
+			g.levels[g.BONDS[i][1]] = 1
+			g.director.spawn(g, g.director.ELITE, 0)
+			var e = g.enemies[0]
+			e.hp = 5000
+			e.p = g.player + Vector2.UP * (400 if i == 8 else 110)
+			g.field.fan(g.player + Vector2.UP * 80, 0, 4, 0, 0)
+			g.sp = 0
+			g.skill_cd = 0.4
+			if i == 3:
+				g.freeze = 0.001
+			if i == 7:
+				g.ignite(e.p)
+			if i in [1, 4, 8]:
+				g.stack = g.counter_threshold() - 1
+				g.graze()
+			for frame in 50:
+				g.time += 0.016
+				g.attacks(0.016)
+			t.check(g.reactions[i] and g.last_link == i, "reaction " + str(i))
+			t.check((g.triggers[i] > 0) == (level == 2), "awakening " + str(i))
+			if i == 6:
+				t.check(is_equal_approx(g.link_saved, 0.4) and g.link_sp == 8, "cooldown overflow")
+			elif i == 3:
+				t.check(g.thaw_count == 4, "shatter")
+			else:
+				t.check(g.link_damage[i] > 0, "missing damage " + str(i))

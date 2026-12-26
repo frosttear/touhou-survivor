@@ -175,6 +175,8 @@ func snapshot(g):
 		cleaned = g.cleaned,
 		counters = g.counters,
 		thaw_count = g.thaw_count,
+		link_saved = g.link_saved,
+		link_sp = g.link_sp,
 		contrib = g.contrib,
 		best_kills = s.best_kills,
 		best_grazes = s.best_grazes,

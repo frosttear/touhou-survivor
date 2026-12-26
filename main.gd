@@ -304,8 +304,8 @@ func draw_watch():
 
 
 func link_value(i):
-	if i == 6 and not link_damage[i]:
-		return "冷却 -%.1f秒" % (1.5 * reactions[i])
+	if i == 6:
+		return "减%.1f秒 回灵%d" % [link_saved, link_sp]
 	var value = "%d伤害" % link_damage[i]
 	if i == 3:
 		value = "消%d弹" % thaw_count + (" · " + value if link_damage[i] else "")
@@ -1488,6 +1488,15 @@ func _draw():
 				var a = i * TAU / 6 + blade.r * 0.01
 				draw_arc(blade.p, blade.r, a, a + 0.81, 16, HUES[3], 4, true)
 				draw_arc(blade.p, blade.r + 5, a + 0.4, a + 0.86, 10, WHITE, 2, true)
+		if last_link >= 0 and full_effects and not trial_active:
+			var u = (time - pulse_at) / 0.5
+			if u >= 0 and u < 1:
+				for i in 2:
+					var start = i * PI + u * 2
+					var ink = Color(HUES[BONDS[last_link][i]], (1 - u) * 0.85)
+					draw_arc(player, 39 + 22 * u, start, start + 2.65, 24, ink, 3, true)
+					if awakened(last_link):
+						draw_arc(player, 45 + 22 * u, -start, -start + 1.9, 20, ink, 2, true)
 		MagicFx.draw_casts(self)
 		# Render feedback below actors and hostile bullets.
 		if not trial_active:
@@ -2464,9 +2473,19 @@ func draw_damage_chart(data, tab):
 			if data.triggers[id] and width > 400:
 				name_text += " · " + AWAKEN[id]
 			label(name_text, x + 48, y + 6, 16, ink)
-			offset = 338 if width > 400 else 180
-			var count_x = 248 if width > 400 else 132
-			label("×%d" % data.reactions[id], x + count_x, y + 5, 14, MUTED)
+			offset = 356 if width > 400 else 180
+			var count_x = 215 if width > 400 else 132
+			label(
+				(
+					("触发%d 觉醒%d" % [data.reactions[id], data.triggers[id]])
+					if width > 400
+					else "×%d" % data.reactions[id]
+				),
+				x + count_x,
+				y + 5,
+				14,
+				MUTED
+			)
 		elif tab == DamageGroup.AID:
 			ink = HUES[id]
 			portrait(id, Rect2(x, y - 10, 20, 20))
@@ -2508,8 +2527,8 @@ func draw_damage_chart(data, tab):
 		notes = ["联动 %d 次" % data.combos]
 		if data.thaw_count:
 			notes.append("碎冰消弹 %d 发" % data.thaw_count)
-		if data.reactions[6]:
-			notes.append("冷却缩短 %.1f 秒" % (1.5 * data.reactions[6]))
+		if data.reactions[6] and data.has("link_saved"):
+			notes.append("缩短冷却 %.1f 秒 · 回灵 %d" % [data.link_saved, data.link_sp])
 	if tab == DamageGroup.EXTRA and data.get("benefits", {}):
 		notes = []
 		for id in data.benefits:

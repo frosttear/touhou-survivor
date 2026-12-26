@@ -294,18 +294,22 @@ var blades := []
 var ice_damage := 0
 var link_damage := [0, 0, 0, 0, 0, 0, 0, 0, 0]
 var link_until := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0]
+var link_saved := 0.0
+var link_sp := 0.0
+var last_link := -1
+var pulse_at := -2.0
 var thaw_count := 0
 var reactions := [0, 0, 0, 0, 0, 0, 0, 0, 0]
 const BONDS = [
 	[0, 1, "隙间引燃", "激光追加火圈"],
 	[2, 3, "时停斩", "怀表消弹时斩击"],
-	[1, 4, "人偶布阵", "人偶命中留火圈"],
+	[1, 4, "人偶布阵", "人偶命中追加爆燃火圈"],
 	[2, 5, "碎冰结界", "解冻消除近身弹"],
 	[0, 3, "隙间返刃", "擦弹反击横斩远敌"],
 	[2, 4, "银线人偶", "怀表消弹人偶贯穿"],
-	[2, 10, "永远与须臾", "怀表消弹缩短技能冷却"],
+	[2, 10, "永远与须臾", "怀表消弹减冷却并回灵"],
 	[1, 7, "幽冥鬼火", "返魂蝶在火圈中引爆"],
-	[3, 7, "幽明之境", "反击追加蝶爆"]
+	[3, 7, "幽明之境", "反击在最近敌人处蝶爆"]
 ]
 var enemies := []
 var shots := []
@@ -369,6 +373,10 @@ func start_run():
 	bullet_speed = 1
 	doll_fire_cd = 0
 	reactions.fill(0)
+	link_saved = 0
+	link_sp = 0
+	last_link = -1
+	pulse_at = -2
 	link_damage.fill(0)
 	link_until.fill(0)
 	thaw_count = 0
@@ -1037,7 +1045,7 @@ func volley(target):
 func skill_bond(upgrade = -1):
 	for i in [1] if hero == 0 else [0, 2]:
 		var bond = BONDS[i]
-		if upgrade != -1 and upgrade not in bond:
+		if not bond_enabled[i] or (upgrade != -1 and upgrade not in bond):
 			continue
 		if (levels[bond[0]] or bond[0] == upgrade) and (levels[bond[1]] or bond[1] == upgrade):
 			return i
@@ -1136,6 +1144,8 @@ func silver_thread():
 func trigger_awakening(id):
 	triggers[id] += 1
 	link_until[id] = time + 1.6
+	last_link = id
+	pulse_at = time
 	book.advance(self, id, book.MASTERED)
 
 
@@ -1143,6 +1153,8 @@ func reaction(id):
 	book.advance(self, id, book.FOUND)
 	reactions[id] += 1
 	link_until[id] = time + 1.6
+	last_link = id
+	pulse_at = time
 	combos += 1
 	rate(4, BONDS[id][2])
 
@@ -1379,7 +1391,11 @@ func attacks(dt):
 			time_slash(target)
 		if count:
 			if bond_enabled[6] and levels[10]:
+				link_saved += clampf(skill_cd, 0, 1.5)
 				skill_cd = maxf(0, skill_cd - 1.5)
+				var before = sp
+				gain_sp(mini(count, 6) * 2)
+				link_sp += sp - before
 				reaction(6)
 				if awakened(6) and target:
 					beam(player, target, 60, HUES[10], 10, 24, 6)
@@ -1418,6 +1434,8 @@ func attacks(dt):
 			if s.kind == 2 and levels[1] and doll_fire_cd <= 0:
 				doll_fire_cd = 3
 				ignite(e.p, 2)
+				damage(e, 12, 4, 2)
+				effect(e.p, e.p, HUES[4], 65, 0.25)
 				reaction(2)
 			damage(e, s.power, s.source, 3 if s.kind == 3 else -1)
 			s.hits.append(e)

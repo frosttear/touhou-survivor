@@ -155,6 +155,8 @@ func capture(g, mode):
 		)
 	return {
 		format = FORMAT,
+		link_saved = g.link_saved,
+		link_sp = g.link_sp,
 		gate_before_loan = true,
 		mode = g.Mode.keys()[mode],
 		state = extract(g, state_keys),
@@ -371,6 +373,8 @@ func resume(g):
 			g.book.file.set_value("bonds", g.book.IDS[i], data.highlights[i])
 	g.start_run()
 	apply_values(g, state_keys, data.state)
+	g.link_saved = data.get("link_saved", 0.0)
+	g.link_sp = data.get("link_sp", 0.0)
 	apply_values(g.treasures, treasures_keys, data.treasures)
 	g.treasures.rng.state = data.rng_state
 	apply_values(g.stats, run_stats_keys, data.stats)
