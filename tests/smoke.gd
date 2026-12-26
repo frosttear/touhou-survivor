@@ -1052,6 +1052,8 @@ func check_practice():
 	g.hurt()
 	check(g.stack == 0 and g.hp == 5 and g.practice_hits == 1, "Practice damage")
 	key_press(g, KEY_T)
+	check(g.levels[3] == 3 and g.counter_threshold() == 3, "Practice mastery")
+	key_press(g, KEY_T)
 	check(g.levels[3] == 0 and g.counter_threshold() == 5, "Base counter")
 	g.time = g.BOSS_AT
 	g.step(0.01, Vector2.ZERO, false)
@@ -1415,7 +1417,9 @@ func check_awakening(g):
 		check(not g.awakened(i) and g.AWAKEN[i] in g.new_bonds(b), "Wrong awakening preview")
 		g.offers = [a, b]
 		g.pick(0)
-		check(g.awakened(i) and g.level_name(b) == "觉醒", "Awakening lost")
+		check(
+			g.awakened(i) and g.level_name(b) == "初鸣" and g.level_name(a) == "共鸣", "Awakening lost"
+		)
 		g.next_phase()
 		g.player = g.boss.p + Vector2.DOWN * 110
 		match i:
@@ -2052,6 +2056,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_mastery()
 	check_standby()
 	check_aid_entry()
 	check_wheel_inspection()
@@ -2113,7 +2118,7 @@ func _initialize():
 				if not g.offers.is_empty():
 					check(g.offers.size() == 3, "Missing upgrade options")
 					for id in g.offers:
-						check(g.levels[id] < 2 and g.offers.count(id) == 1, "Invalid upgrade")
+						check(g.has_room(id) and g.offers.count(id) == 1, "Invalid upgrade")
 					g.pick(0)
 				var direction = Vector2.ZERO
 				if move:
@@ -2344,13 +2349,13 @@ func check_standby():
 	arrive_at_fork(g)
 	g.choose_trial(g.Trial.SKIP)
 	g.offers = [3, 1, 4]
-	g.levels[3] = 1
+	g.levels[3] = 2
 	var treasure = g.treasures.deck[0]
 	g.pick_gift(0)
 	check(
 		(
 			g.treasures.held.back() == treasure
-			and g.levels[3] == 1
+			and g.levels[3] == 2
 			and g.entry_left == 0
 			and g.standby == [3]
 		),
@@ -2384,11 +2389,17 @@ func check_standby():
 	key_press(g, KEY_3)
 	key_press(g, KEY_ENTER)
 	check(
-		g.mode == g.Mode.PAUSE and g.standby.is_empty() and g.levels[3] == 2 and g.awakened(1),
-		"Standby did not awaken"
+		g.mode == g.Mode.PAUSE and g.standby.is_empty() and g.levels[3] == 3 and g.awakened(1),
+		"Standby did not reach mastery"
 	)
 	check(
-		g.inv == 0.5 and not g.field.bullets[0].alive and g.entry_tier == 3 and g.aid_feedback == 3,
+		(
+			g.inv == 0.5
+			and not g.field.bullets[0].alive
+			and g.entry_tier == 2
+			and g.changed_links.is_empty()
+			and g.aid_feedback == 3
+		),
 		"Missing delayed pulse"
 	)
 	check(
@@ -2412,6 +2423,117 @@ func check_standby():
 	)
 	g.start_run()
 	check(not g.standby and not g.can_read_offers(true), "Standby carried into retry")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_mastery():
+	var g = preload("res://main.gd").new()
+	g.plan()
+	g.itinerary = [0, 1, 2]
+	g.preview()
+	g.depart(2)
+	g.bond_enabled.fill(false)
+	for chapter in 3:
+		g.act = chapter
+		var base = g.weight(3)
+		g.standby.assign([2])
+		g.bond_enabled[1] = true
+		check(g.weight(3) == base + g.PARTNER_BONUS[chapter], "Missing partner bonus")
+		g.bond_enabled[1] = false
+		check(g.weight(3) == base, "Locked partner bonus")
+		g.standby.assign([3])
+		var one = g.weight(3)
+		g.standby.append(3)
+		var two = g.weight(3)
+		check(
+			(
+				(base > one and one > two)
+				if chapter == 0
+				else (base < one and (two > one if chapter == 2 else two < one))
+			),
+			"Act upgrade preference"
+		)
+		g.standby.append(3)
+		check(not g.has_room(3) and g.weight(3) == 0 and g.levels[3] == 0, "Standby cap")
+		g.standby.clear()
+	g.bond_enabled.fill(true)
+	g.levels[2] = 1
+	for step in [1, 2, 3]:
+		g.levels[3] = step
+		check(
+			g.bond_stage(1) == (g.Link.FORMED if step == 1 else g.Link.AWAKE), "Link stage changed"
+		)
+	g.roster = range(g.ALLIES.size())
+	g.levels.fill(2)
+	for id in g.roster:
+		g.offers = [id]
+		check(g.aid_help(id) == g.mastery_help(id) and g.has_room(id), "Missing mastery preview")
+		g.pick(0)
+		check(
+			(
+				g.mastery_entry()
+				and g.entry_title() == g.CARDS[id]
+				and not g.has_room(id)
+				and g.level_name(id) == "极意"
+			),
+			"Mastery entry %d" % id
+		)
+	g.levels.fill(0)
+	g.attack_cd = 100
+	var target = {p = g.player + Vector2.UP * 100, hp = 100000, r = 12, big = false}
+	g.enemies = [target]
+	for id in g.roster:
+		g.levels.fill(0)
+		g.levels[id] = 3
+		g.timers.fill(0)
+		g.shots.clear()
+		var hp = target.hp
+		match id:
+			1:
+				g.ignite(target.p)
+				g.pools[0].t = 0.01
+				g.pools[0].cd = 1
+				g.timers[1] = 10
+			2:
+				g.field.ring(target.p, 1, 0, 100)
+			3:
+				g.stack = 2
+				g.graze()
+				hp = target.hp
+			5:
+				g.freeze = 0.01
+		g.attacks(0.02)
+		for j in 2:
+			g.time += 0.2
+			g.advance_mastery(0.2)
+		match id:
+			2:
+				check(g.stop_left > 0 and not g.field.bullets[0].alive, "Watch mastery")
+				for x in [20, 100, 250]:
+					g.field.ring(g.player + Vector2.RIGHT * x, 1, 0, 100)
+				g.field.advance(0.1, g.AREA, g.stop_origin, g.watch_radius(), g.WATCH_INNER)
+				for i in 3:
+					check(
+						is_equal_approx(
+							g.field.bullets[i].pos.x - g.player.x, float([30, 100, 260][i])
+						),
+						"Watch safe ring"
+					)
+				g.field.clear()
+			5:
+				check(g.shots.size() == 16 and g.shots[0].kind == 4, "Thaw shards")
+			_:
+				var expected = (
+					[135, 54, 0, 68, 0, 0][id]
+					if id < 6
+					else [126, 165, 69, 144, 84][g.STYLES[id - 6]]
+				)
+				check(
+					hp - target.hp == expected if expected else hp > target.hp,
+					"Mastery damage %d got %d" % [id, hp - target.hp]
+				)
 	g.hud.free()
 	g.field.free()
 	g.free()

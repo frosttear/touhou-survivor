@@ -103,6 +103,7 @@ func practice_spell(id):
 
 
 func clear_arena():
+	clear_mastery()
 	magic.clear()
 	field.clear()
 	boss = null
@@ -443,13 +444,17 @@ func pick(index):
 		super.pick(index)
 
 
+func reroll_candidate(ids):
+	return ids.pick_random()
+
+
 func reroll(index):
 	if mode != Mode.GIFT or not reward_available or trial != Trial.SAFE:
 		return
 	var other = candidates().filter(func(i): return has_room(i) and i not in offers)
 	if other.is_empty():
 		return
-	offers[index] = other.pick_random()
+	offers[index] = reroll_candidate(other)
 	reward_available = false
 	reward_used = true
 
@@ -483,7 +488,7 @@ func deploy_gift(index):
 
 
 func pick_gift(index):
-	if mode != Mode.GIFT:
+	if mode != Mode.GIFT or not has_room(offers[index]):
 		return
 	treasures.take(self, index)
 	store_gift(index)

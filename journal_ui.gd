@@ -84,7 +84,7 @@ func discoveries(g):
 			g.label(g.AWAKEN_HELP[i], x + 18, y + 177, 17, g.MUTED)
 	if second:
 		collection(g)
-	var note = "正关各招募一次即可联动，任一方共鸣后觉醒。实际触发后点亮图鉴。"
+	var note = "搭档到齐即成型，任一方达到二阶即觉醒。三阶只强化个人。实际触发后点亮图鉴。"
 	if g.book.failed:
 		note = "无法写入存档，本次进度仅在当前页面有效"
 	elif from_results:

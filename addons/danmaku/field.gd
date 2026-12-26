@@ -68,13 +68,18 @@ func advance_shard(b: Bullet, dt: float):
 	b.direction = previous.direction_to(b.pos)
 
 
-func advance(dt: float, bounds: Rect2):
+func advance(dt: float, bounds: Rect2, center := Vector2.ZERO, outer := 0.0, inner := 0.0):
 	var kept := 0
 	for b in bullets:
+		var advance_time = dt
+		if outer > 0:
+			var d = b.pos.distance_squared_to(center)
+			if d >= inner * inner and d < outer * outer:
+				advance_time = 0.0
 		if b.ink.a == 0:
-			b.pos += b.velocity * dt
-		elif dt > 0:
-			advance_shard(b, dt)
+			b.pos += b.velocity * advance_time
+		elif advance_time > 0:
+			advance_shard(b, advance_time)
 		b.alive = b.alive and bounds.has_point(b.pos)
 		if b.alive:
 			bullets[kept] = b

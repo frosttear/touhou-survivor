@@ -226,6 +226,18 @@ func draw_petals():
 
 
 func draw_watch():
+	if stop_left > 0:
+		for radius in [watch_radius(), WATCH_INNER]:
+			draw_arc(
+				stop_origin,
+				radius,
+				-PI / 2,
+				TAU * stop_left / 0.75 - PI / 2,
+				96,
+				Color(SKY, 0.72),
+				3,
+				true
+			)
 	var left = maxf(0, timers[2])
 	var fraction = clampf(left / watch_period(), 0, 1)
 	var ink = GOLD if left < 0.85 else SKY
@@ -311,6 +323,8 @@ func pause_bonds():
 
 
 func aid_help(id):
+	if levels[id] >= 2:
+		return mastery_help(id)
 	if hero == 1 and id == 4:
 		return ["人偶助射，主弹命中横向分裂", "双人偶，分裂更远更强"][levels[id]]
 	return HELP[id][levels[id]]
@@ -324,10 +338,14 @@ func aid_tag(id):
 	var links = bond_changes(id)
 	if links:
 		return "觉醒" if awakened(links[0], id) else "成型"
+	if levels[id] == 2:
+		return "极意"
 	return "强化" if levels[id] else "新"
 
 
 func tier_badge(id):
+	if levels[id] == 2:
+		return "3阶 极意"
 	var links = bond_changes(id)
 	return "%d阶" % (levels[id] + 1) + (" " + aid_tag(id) if links else "")
 
@@ -566,7 +584,8 @@ func practice_switch():
 
 
 func switch_counter():
-	levels[3] = (levels[3] + 1) % 3
+	echoes.clear()
+	levels[3] = (levels[3] + 1) % (MAX_AID_LEVEL + 1)
 	stack = 0
 	graze_cd = 0
 	counter_flash = 0
@@ -1282,7 +1301,7 @@ func _draw():
 			else:
 				mob(e, e.p)
 		for s in shots:
-			if s.kind == 3:
+			if s.kind in [3, 4]:
 				draw_line(s.p - s.heading * 24, s.p, SKY, 5, true)
 				diamond(s.p.x, s.p.y, 5, WHITE)
 			elif s.kind == 0:
@@ -1310,7 +1329,10 @@ func _draw():
 			else:
 				draw_line(fx.a, fx.b, Color(fx.c, a * 0.65), fx.w * a, true)
 				draw_line(fx.a, fx.b, Color(WHITE, a), fx.w * a * 0.25, true)
-		for i in 0 if trial_active else levels[4]:
+		if not trial_active and levels[4] == 3:
+			draw_line(doll(0), doll(1), Color(HUES[4], 0.36), 6, true)
+			draw_line(doll(0), doll(1), Color(WHITE, 0.8), 1.5, true)
+		for i in 0 if trial_active else mini(2, levels[4]):
 			var p = doll(i)
 			draw_circle(p, 10, DARK)
 			diamond(p.x, p.y, 9, GOLD)
@@ -1623,7 +1645,7 @@ func guide_screen():
 		label(desc[i], 522, 206 + i * 46, 19)
 	line(325, 469, 955, 469)
 	mid("贴近敌弹而不被击中即可擦弹，回复灵力并积累反击。", 640, 507, 18, MUTED)
-	mid("连破、连擦和极限闪避可升档，受击降档。搭档合计三级即可觉醒。", 640, 539, 18, MUTED)
+	mid("连破、连擦和极限闪避可升档，受击降档。搭档到齐，任一方二阶即觉醒。", 640, 539, 18, MUTED)
 	button(BACK, "返回选角")
 
 
@@ -1991,7 +2013,7 @@ func draw_bonds(id, x, y):
 	if skill_bond(id) >= 0:
 		hints.insert(mini(2, hints.size()), skill_hint())
 	if hints.is_empty():
-		mid(HELP[id][2], x, y, 16, MUTED)
+		mid("极意 · " + mastery_help(id) if levels[id] < 2 else "极意 · 最高阶", x, y, 16, MUTED)
 	for i in mini(hints.size(), 3):
 		mid(hints[i], x, y + i * (17 if mode == Mode.GIFT else 22), 16, GOLD)
 
@@ -2010,7 +2032,7 @@ func draw_inspection(id, x):
 	var rows = inspection_links(id)
 	if rows.is_empty():
 		mid("本局没有可搭配的羁绊", x, 411, 19, MUTED)
-		mid(HELP[id][2], x, 454, 18, WHITE)
+		mid("极意 · " + mastery_help(id) if levels[id] < 2 else "极意 · 最高阶", x, 454, 18, WHITE)
 		return
 	for n in rows.size():
 		var i = rows[n]
@@ -2061,7 +2083,7 @@ func choice_screen():
 		portrait(id, Rect2(x - 164, 144, 113, 113))
 		label(ALLIES[id], x - 27, 173, 20, c)
 		label(CARDS[id], x - 27, 215, 28, WHITE, -1, 0, true)
-		label("初鸣  ·  1阶" if levels[id] == 0 else "共鸣  ·  1阶 → 2阶", x - 27, 249, 18, GOLD)
+		label(["初鸣  ·  1阶", "共鸣  ·  1阶 → 2阶", "极意  ·  2阶 → 3阶"][levels[id]], x - 27, 249, 18, GOLD)
 		if not touch_ui:
 			label("[ %d ]" % (i + 1), x + 110, 173, 19, GOLD)
 		mid(aid_help(id), x, 299, 18, WHITE)
@@ -2444,7 +2466,7 @@ func touch_panel():
 func draw_fixed_offers():
 	if slide_id >= 0 and offers[slide_slot] == slide_id:
 		var id = slide_id
-		mid(CARDS[id] + " · " + ["1阶 初鸣", "2阶 共鸣"][levels[id]], 1131, 313, 21, GOLD, true)
+		mid(CARDS[id] + " · " + ["1阶 初鸣", "2阶 共鸣", "3阶 极意"][levels[id]], 1131, 313, 21, GOLD, true)
 		mid(aid_help(id), 1131, 339, 17, WHITE)
 		var hint = quick_hint(id)
 		if hint != aid_help(id):
@@ -2534,7 +2556,7 @@ func draw_entry_panel(id, side, age, duration):
 	if full_effects:
 		center.x += side * (glide * size - 13 * age + 54 * (1.0 - fade))
 	var ink = HUES[id]
-	var edge = GOLD if entry_tier == 3 else ink
+	var edge = GOLD if entry_tier == 3 or mastery_entry() else ink
 	var axis = Vector2(-side, 0)
 	var box = PackedVector2Array()
 	var uv = PackedVector2Array()
@@ -2608,8 +2630,12 @@ func draw_entry_panel(id, side, age, duration):
 			)
 
 
+func mastery_entry():
+	return entry_tier == 2 and not changed_links
+
+
 func entry_title():
-	if entry_tier < 2:
+	if not changed_links:
 		return CARDS[aid_feedback]
 	var link = changed_links[0]
 	return AWAKEN[link] if entry_tier == 3 else BONDS[link][2]
@@ -2619,7 +2645,7 @@ func draw_entry_title(age):
 	var alpha = smoothstep(0, 0.08, age) * (1.0 - smoothstep(0.85, ENTRY_TITLE_TIME, age))
 	if alpha <= 0:
 		return
-	var ink = GOLD if entry_tier == 3 else HUES[aid_feedback]
+	var ink = GOLD if entry_tier == 3 or mastery_entry() else HUES[aid_feedback]
 	var y = 360.0
 	# Keep the declaration off the hit point. Preserve the side chosen at pickup.
 	if absf(entry_origin.y - y) < 128:
@@ -2663,6 +2689,8 @@ func draw_entry_title(age):
 		diamond(star.x, star.y, 4, Color(WHITE, alpha))
 		draw_line(star - Vector2.UP * 21, star + Vector2.UP * 21, Color(ink, alpha), 1.5, true)
 	var tag = ["援 护  ·  初 鸣", "援 护  ·  共 鸣", "羁 绊  ·  成 型", "羁 绊  ·  觉 醒"][entry_tier]
+	if mastery_entry():
+		tag = "援 护  ·  极 意"
 	var size = roundi(52 + 14 * (1 - reveal))
 	var title = entry_title()
 	draw_string(SANS, center + Vector2(-200, -26), tag, CENTER, 400, 21, Color(ink, alpha))
@@ -2701,8 +2729,8 @@ func draw_aid_entry(age):
 	var radius = lerpf(22, ENTRY_RADII[entry_tier], sweep)
 	var alpha = 1.0 - smoothstep(0.48, ENTRY_RING_TIME, age)
 	var ink = HUES[aid_feedback]
-	var accent = ink
-	if entry_tier >= 2:
+	var accent = GOLD if mastery_entry() else ink
+	if changed_links:
 		var pair = BONDS[changed_links[0]]
 		accent = HUES[pair[1] if pair[0] == aid_feedback else pair[0]]
 	var origin = entry_origin
@@ -2865,7 +2893,7 @@ func draw_player_choices(keyboard = false):
 
 
 func aid_preview(id):
-	var change = "新获 1阶 初鸣" if levels[id] == 0 else "1阶 → 2阶 共鸣"
+	var change = ["新获 1阶 初鸣", "1阶 → 2阶 共鸣", "2阶 → 3阶 极意"][levels[id]]
 	if bond_changes(id):
 		change += " · " + aid_tag(id)
 	return change
@@ -3194,7 +3222,7 @@ func draw_lineup(top):
 					cx - 34,
 					top + 19,
 					15,
-					GOLD if levels[id] == 2 else WHITE,
+					GOLD if levels[id] >= 2 else WHITE,
 					33,
 					CENTER
 				)
@@ -3227,7 +3255,11 @@ func intermission_screen():
 					(
 						tag
 						if enabled
-						else ("已满级" if levels[i] == 2 else ("已待命" if not has_room(i) else "已在候选"))
+						else (
+							"已满级"
+							if levels[i] >= MAX_AID_LEVEL
+							else ("已待命" if not has_room(i) else "已在候选")
+						)
 					),
 					p.x + 86,
 					p.y + 91,
@@ -3242,7 +3274,7 @@ func intermission_screen():
 			label(CARDS[i], p.x + 128, p.y + 79, 19)
 			var hint = (
 				"已满级"
-				if levels[i] == 2
+				if levels[i] >= MAX_AID_LEVEL
 				else (
 					"已待命"
 					if not has_room(i)
@@ -3309,7 +3341,9 @@ func intermission_screen():
 		if mode == Mode.GIFT:
 			var id = offers[i]
 			portrait(id, Rect2(x - 48, 209, 96, 96))
-			var state = "已待命 ×1" if id in standby else ("1阶 → 共鸣" if levels[id] else "初鸣")
+			var state = ["初鸣", "1阶 → 共鸣", "2阶 → 极意"][levels[id]]
+			if id in standby:
+				state += " · 待命%d" % standby.count(id)
 			mid(ALLIES[id] + "  ·  " + state, x, 329, 17, c)
 			mid(CARDS[id], x, 361, 24, WHITE, true)
 			mid(aid_help(id), x, 388, 16)
@@ -3411,7 +3445,7 @@ func practice_panel():
 	mid(hint, 1131, y + 73, 19, ink)
 	if touch_ui:
 		mid("点下方按钮切换反击", 1131, 382, 17, MUTED)
-	var title = ["基础反击", "半灵反击  I", "半灵反击  II"][levels[3]]
+	var title = ["基础反击", "半灵反击  I", "半灵反击  II", "半灵反击 · 极意"][levels[3]]
 	button(practice_switch(), title + ("" if touch_ui else "   [ T ]"), false)
 
 

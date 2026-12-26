@@ -115,13 +115,46 @@ func candidates():
 	return roster if act >= 0 else super.candidates()
 
 
+const STYLE_MASTERY = ["追加交叉贯穿光束", "爆炸后追加大范围余震", "连击后回斩首个目标", "横扫追加纵向贯穿", "回灵翻倍并在身边爆发"]
+
+
+func mastery_help(id):
+	return MASTERY_HELP[id] if id < 6 else STYLE_MASTERY[STYLES[id - 6]]
+
+
+# 每幕按未获得、一阶、二阶分配基础票数，待命也占阶数。
+const DRAFT_WEIGHTS = [[5, 3, 2], [3, 9, 8], [2, 16, 30]]
+const PARTNER_BONUS = [2, 14, 3]
+
+
 func weight(id):
-	var weight_value = 4 if id == Incidents.FAVORS[incident] else 2
-	for i in BONDS.size():
-		var pair = BONDS[i]
-		if bond_enabled[i] and id in pair and levels[pair[1] if id == pair[0] else pair[0]]:
-			return weight_value + (1 if levels[id] else 2)
-	return weight_value
+	var level = owned(id)
+	if level >= MAX_AID_LEVEL:
+		return 0
+	var value = DRAFT_WEIGHTS[act][level]
+	if id == Incidents.FAVORS[incident]:
+		value += 2
+	if not level:
+		for i in BONDS.size():
+			var pair = BONDS[i]
+			if bond_enabled[i] and id in pair and owned(pair[1] if id == pair[0] else pair[0]):
+				value += PARTNER_BONUS[act]
+				break
+	return value
+
+
+func weighted_candidates(ids):
+	var tickets = []
+	for id in ids:
+		for n in weight(id):
+			tickets.append(id)
+	return tickets
+
+
+func reroll_candidate(ids):
+	if act < 0:
+		return super.reroll_candidate(ids)
+	return weighted_candidates(ids).pick_random()
 
 
 func draft():
@@ -131,11 +164,7 @@ func draft():
 	if offers or pending() == 0:
 		return
 	assist_flash = 1.5
-	var tickets = []
-	for id in roster:
-		if has_room(id):
-			for n in weight(id):
-				tickets.append(id)
+	var tickets = weighted_candidates(roster)
 	tickets.shuffle()
 	for id in tickets:
 		if id not in offers:
@@ -174,12 +203,22 @@ func attacks(dt):
 		if not target:
 			return
 		var kind = STYLES[id - 6]
-		var power = [42, 55, 23, 48, 28][kind] * levels[id]
+		var power = [42, 55, 23, 48, 28][kind] * mini(levels[id], 2)
+		var master = levels[id] == MAX_AID_LEVEL
 		var ink = HUES[id]
 		timers[id] = [3, 4, 2, 4, 3][kind]
 		match kind:
 			0:
 				beam(player, target, power, ink, id, 16)
+				if master:
+					beam(
+						player + Vector2(145 if player.x < 492 else -145, 0),
+						target,
+						42,
+						ink,
+						id,
+						16
+					)
 			1:
 				if id == 7 and bond_enabled[7] and levels[1]:
 					for pool in pools:
@@ -193,6 +232,8 @@ func attacks(dt):
 								trigger_awakening(7)
 							blossom(target.p, 280 if awakened(7) else 140, 70, 7)
 							break
+				if master:
+					echoes.append({p = target.p, t = 0.35, left = 1, id = id, power = 55})
 				effect(target.p, target.p, ink, 118)
 				for e in enemies:
 					if e.p.distance_to(target.p) < 118 + e.r:
@@ -215,12 +256,19 @@ func attacks(dt):
 					effect(origin, next.p, ink, 7)
 					damage(next, power, id)
 					origin = next.p
+				if master and victims:
+					effect(origin if victims.size() > 1 else player, victims[0].p, ink, 13)
+					damage(victims[0], 23, id)
 			3:
 				beam(Vector2(0, target.p.y), target, power, ink, id, 44)
+				if master:
+					beam(Vector2(target.p.x, -30), target, 48, ink, id, 24)
 			4:
 				effect(player, target.p, ink, 8)
 				damage(target, power, id)
-				sp = minf(100, sp + 3)
+				sp = minf(100, sp + (6 if master else 3))
+				if master:
+					blast_at(player, 150, 28, id)
 
 
 func waves(dt):
@@ -353,7 +401,7 @@ func pick_gift(index):
 	if act < 0:
 		super.pick_gift(index)
 		return
-	if mode != Mode.GIFT:
+	if mode != Mode.GIFT or not has_room(offers[index]):
 		return
 	if inspecting and can_inspect():
 		evidence.append(Proof.FAKE)

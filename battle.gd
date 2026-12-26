@@ -89,6 +89,16 @@ const ALLIES = [
 	"里乃",
 	"舞"
 ]
+const MAX_AID_LEVEL = 3
+const AID_STAGES = ["初鸣", "共鸣", "极意"]
+const MASTERY_HELP = [
+	"侧翼激光追加纵向贯穿",
+	"火圈消退时追加爆炸",
+	"消弹后外围时停0.75秒",
+	"反击留下残影再斩两次",
+	"双人偶间的丝线持续攻击",
+	"解冻时射出十六枚冰晶",
+]
 const HELP = [
 	["每 3 秒从侧翼发射激光", "激光伤害提高至 90", "与红莲阵联动可引燃目标"],
 	["每 4 秒在最近的敌人脚下布阵", "火圈伤害翻倍，范围扩大", "与境界之扇联动可额外布阵"],
@@ -244,6 +254,10 @@ var hard := false
 var timers := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 var bullet_speed := 1.0
 var freeze := 0.0
+var stop_left := 0.0
+var stop_origin := Vector2.ZERO
+var echoes := []
+var thread_cd := 0.0
 var doll_fire_cd := 0.0
 var book = preload("res://chronicle.gd").new()
 var bond_enabled := [true, true, true, true, false, false, false, false, false]
@@ -358,6 +372,7 @@ func start_run():
 	entry_start = -2.0
 	triggers.fill(0)
 	ice_damage = 0
+	clear_mastery()
 	levels.fill(0)
 	contrib.fill(0)
 	timers.fill(0)
@@ -430,8 +445,12 @@ func candidates():
 	return range(6)
 
 
+func owned(id):
+	return levels[id] + standby.count(id)
+
+
 func has_room(id):
-	return levels[id] + standby.count(id) < 2
+	return owned(id) < MAX_AID_LEVEL
 
 
 func draft():
@@ -446,7 +465,7 @@ func draft():
 
 
 func pick(index):
-	if offers.is_empty() or mode not in [Mode.PLAY, Mode.CHOICE]:
+	if offers.is_empty() or mode not in [Mode.PLAY, Mode.CHOICE] or not has_room(offers[index]):
 		return
 	apply_aid(offers[index])
 	spend_offer()
@@ -558,11 +577,11 @@ const WATCH_INNER := 48.0
 
 
 func watch_period():
-	return 3.0 if levels[2] == 2 else 5.0
+	return 3.0 if levels[2] >= 2 else 5.0
 
 
 func watch_radius():
-	return 210 if levels[2] == 2 else 154
+	return 210 if levels[2] >= 2 else 154
 
 
 func hit_radius():
@@ -660,7 +679,7 @@ func hurt(contact = false):
 
 
 func counter_threshold():
-	return 3 if levels[3] == 2 else 5
+	return 3 if levels[3] >= 2 else 5
 
 
 func graze():
@@ -692,7 +711,9 @@ func graze():
 				rift_blade()
 			for enemy in enemies:
 				effect(enemy.p - Vector2(50, -38), enemy.p + Vector2(50, -38), HUES[3], 11)
-				damage(enemy, 65 * levels[3], 3)
+				damage(enemy, 65 * mini(levels[3], 2), 3)
+				if levels[3] == 3:
+					echoes.append({p = enemy.p, t = 0.18, left = 2, id = 3, power = 34})
 
 
 func start_practice():
@@ -768,6 +789,7 @@ func next_phase():
 
 
 func begin_intro():
+	clear_mastery()
 	pattern_cue = 0
 	magic.clear()
 	banner_t = 0
@@ -849,6 +871,8 @@ func move_enemies(dt):
 
 
 func doll(i):
+	if levels[4] == 3:
+		return player + Vector2(-115 if i == 0 else 115, -100 + sin(time * 4) * 12)
 	return player + Vector2(-44 if i == 0 else 44, 18 + sin(time * 4) * 7)
 
 
@@ -989,7 +1013,7 @@ func time_slash(target):
 		return false
 	effect(target.p - Vector2(50, 50), target.p + Vector2(50, 50), HUES[3], 18)
 	cue("slash")
-	linked_hit(target, 40 * levels[3], 3, 1)
+	linked_hit(target, 40 * mini(2, levels[3]), 3, 1)
 	reaction(1)
 	return true
 
@@ -1100,7 +1124,7 @@ func bond_stage(i, upgrade = -1):
 	var right = levels[b] + int(b == upgrade)
 	if not left or not right:
 		return Link.MISSING
-	return Link.AWAKE if left + right >= 3 else Link.FORMED
+	return Link.AWAKE if maxi(left, right) >= 2 else Link.FORMED
 
 
 func awakened(i, upgrade = -1):
@@ -1143,10 +1167,7 @@ func link_effect(i, upgrade = -1):
 
 
 func level_name(id):
-	for i in BONDS.size():
-		if id in BONDS[i] and awakened(i):
-			return "觉醒"
-	return ["初鸣", "共鸣"][levels[id] - 1]
+	return AID_STAGES[levels[id] - 1] if levels[id] else ""
 
 
 func bond_preview(id):
@@ -1208,12 +1229,64 @@ func reflect_ice():
 		trigger_awakening(3)
 
 
+func clear_mastery():
+	stop_left = 0
+	thread_cd = 0
+	echoes.clear()
+
+
+func blast_at(pos, radius, power, id):
+	effect(pos, pos, HUES[id], radius, 0.38)
+	effect(pos, pos, Color("fff4ce"), radius * 0.7, 0.25)
+	for e in enemies:
+		if e.p.distance_squared_to(pos) <= (radius + e.r) ** 2:
+			damage(e, power, id)
+
+
+func advance_mastery(dt):
+	stop_left = maxf(0, stop_left - dt)
+	if levels[4] == 3:
+		thread_cd -= dt
+		if thread_cd <= 0:
+			thread_cd = 0.25
+			for e in enemies:
+				if (
+					Geometry2D.get_closest_point_to_segment(e.p, doll(0), doll(1)).distance_to(e.p)
+					<= e.r + 6
+				):
+					damage(e, 18, 4)
+					effect(e.p, e.p, HUES[4], 22, 0.15)
+	for j in range(echoes.size() - 1, -1, -1):
+		var echo = echoes[j]
+		echo.t -= dt
+		if echo.t > 0:
+			continue
+		if echo.id == 3:
+			var axis = Vector2(56, 48 if echo.left == 2 else -48)
+			effect(echo.p - axis, echo.p + axis, HUES[3], 14, 0.24)
+			for e in enemies:
+				if e.p.distance_to(echo.p) < e.r + 58 and e.get("last_echo", -1) != time:
+					e.last_echo = time
+					damage(e, echo.power, 3)
+		else:
+			blast_at(echo.p, 174, echo.power, echo.id)
+		echo.left -= 1
+		echo.t = 0.18
+		if not echo.left:
+			echoes.remove_at(j)
+
+
 func attacks(dt):
+	advance_mastery(dt)
 	if blades:
 		advance_blades(dt)
 	doll_fire_cd -= dt
 	if freeze > 0:
 		freeze -= dt
+		if freeze <= 0 and levels[5] == 3:
+			for j in 16:
+				shoot(player, {p = player + Vector2.UP}, 4, j * TAU / 16, 21)
+			effect(player, player, HUES[5], 144)
 		if freeze <= 0 and levels[2]:
 			if awakened(3):
 				reflect_ice()
@@ -1235,7 +1308,7 @@ func attacks(dt):
 			attack_cd = 0.17 if hero == 0 else (0.32 if focus else 0.21)
 		# Simultaneous assists keep the same aim point even on a lethal pulse.
 		if levels[4] and timers[4] <= 0:
-			for i in levels[4]:
+			for i in mini(2, levels[4]):
 				shoot(doll(i), target, 2)
 			if awakened(2):
 				trigger_awakening(2)
@@ -1245,7 +1318,9 @@ func attacks(dt):
 			timers[4] = 0.65
 		if levels[0] and timers[0] <= 0:
 			var origin = Vector2(28 if player.x > 492 else 956, target.p.y)
-			beam(origin, target, 45 * levels[0], HUES[0], 0)
+			beam(origin, target, 45 * mini(2, levels[0]), HUES[0], 0)
+			if levels[0] == 3:
+				beam(Vector2(target.p.x, -30), target, 45, HUES[0], 0, 22)
 			timers[0] = 3
 			if levels[1]:
 				ignite(target.p, 0)
@@ -1261,6 +1336,9 @@ func attacks(dt):
 	if levels[2] and timers[2] <= 0:
 		var radius = watch_radius()
 		var count = erase(radius, true, true)
+		if count and levels[2] == 3:
+			stop_left = 0.75
+			stop_origin = player
 		if count and levels[3]:
 			time_slash(target)
 		if count:
@@ -1289,8 +1367,10 @@ func attacks(dt):
 					# Overlapping circles share the burn interval on the same target.
 					if time >= e.get("burn_at", 0.0):
 						e.burn_at = time + 0.32
-						linked_hit(e, 10 * levels[1], 1, pool.link)
+						linked_hit(e, 10 * mini(2, levels[1]), 1, pool.link)
 			pool.cd = 0.35
+		if pool.t <= 0 and not pool.spent and levels[1] == 3:
+			blast_at(pool.p, pool.r * 1.35, 54, 1)
 	pools = pools.filter(func(p): return p.t > 0)
 	for s in shots:
 		s.life -= dt
@@ -1306,7 +1386,7 @@ func attacks(dt):
 			linked_hit(
 				e,
 				s.power,
-				4 if s.kind == 2 else (5 if s.kind == 3 else -1),
+				4 if s.kind == 2 else (5 if s.kind in [3, 4] else -1),
 				3 if s.kind == 3 else -1
 			)
 			s.hits.append(e)
@@ -1371,7 +1451,13 @@ func step(dt, direction, slow):
 	if boss and boss.hp <= 0:
 		next_phase()
 		return
-	field.advance(0.0 if freeze > 0 else dt * bullet_speed, AREA)
+	field.advance(
+		0.0 if freeze > 0 else dt * bullet_speed,
+		AREA,
+		stop_origin,
+		watch_radius() if stop_left > 0 else 0,
+		WATCH_INNER
+	)
 	for b in field.bullets:
 		if not b.alive:
 			continue
