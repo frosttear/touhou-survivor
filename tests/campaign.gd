@@ -81,6 +81,7 @@ static func run(t):
 		"EX records lost on reload"
 	)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
+	aid_budget(t, g)
 	builds(t, g)
 	simulate(t, g)
 	g.start_run()
@@ -143,6 +144,7 @@ static func proof_run(t, g):
 	g.tap(g.RouteUI.ACCEPT.get_center())
 	t.check(g.mode == g.Mode.GATE, "EX input leaked")
 	g._physics_process(1)
+	var earned = g.limits.duplicate()
 	t.key_press(g, KEY_2)
 	t.check(g.in_ex and g.mimics and not g.won and g.pact == g.Pact.NONE, "EX confirmation missing")
 	t.check(g.standby.size() == 2, "EX lost standby gifts")
@@ -152,6 +154,7 @@ static func proof_run(t, g):
 		if i == 4:
 			t.check(g.CARDS[g.mimics[0]] in g.spell_label, "Mimic mismatch")
 		play_card(t, g, i == 1)
+		t.check(g.limits == earned, "EX added aid")
 	t.check(
 		g.mode == g.Mode.ENDING and g.won and g.book.ex_wins() == 1 and g.book.earned(8) == 5,
 		"EX end"
@@ -319,3 +322,32 @@ static func simulate(t, g):
 	)
 	t.check(peak < g.Field.LIMIT, "Field overflow")
 	print("Route seconds, EX seconds, max projectiles ", [ex_start, g.time - ex_start, peak])
+
+
+static func aid_budget(t, g):
+	g.book = preload("res://chronicle.gd").new()
+	g.plan()
+	g.investigating = false
+	for chapter in 3:
+		g.depart(2)
+		var base = g.kills
+		var steps = [5, 35, 80, 125] if chapter == 0 else [23, 60, 105, 150]
+		for threshold in steps:
+			g.kills = base + threshold - 1
+			g.draft()
+			t.check(g.pending() == 0 and g.offers.is_empty(), "Early aid")
+			g.kills += 1
+			g.draft()
+			t.check(g.pending() == 1 and g.offers.size() == 3, "Missing aid at threshold")
+			g.pick(0)
+		g.kills += 50
+		t.check(g.pending() == 0, "Fifth road aid")
+		g.card = g.card_count - 1
+		g.complete_phase()
+		t.check(g.mode == g.Mode.GIFT and g.pending() == 1, "Missing chapter gift")
+		g.pick_gift(0)
+		t.check(
+			g.upgrades == 5 * (chapter + 1) and g.standby.size() == chapter + 1,
+			"Incorrect chapter budget"
+		)
+	t.check(g.limits.size() == 15 and g.pending() == 0, "Incorrect campaign cap")

@@ -1,6 +1,7 @@
 extends "res://expedition.gd"
 
 const Incidents = preload("res://incidents.gd")
+const AID_KILLS = [[5, 35, 80, 125], [23, 60, 105, 150], [23, 60, 105, 150]]
 enum Proof { ECHO, FAKE, SOURCE }
 const PROOFS = ["残响之证", "伪物之证", "异源之证"]
 const GROUPS = [
@@ -100,7 +101,7 @@ func depart(index):
 	night_stop = false
 	if act == 0:
 		treasures.take(self)
-	for threshold in [5, 30, 85] if act == 0 else [23, 80]:
+	for threshold in AID_KILLS[act]:
 		limits.append(kills + threshold)
 
 

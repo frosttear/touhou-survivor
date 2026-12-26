@@ -1726,16 +1726,19 @@ func offer_link(id):
 
 
 func draw_build(top, bottom):
+	# A full route can have thirteen different allies. Keep a bond row visible.
+	var rows_needed = (levels.size() - levels.count(0) + 1) / 2
+	var pitch = mini(31, int((bottom - top - 39) / maxi(1, rows_needed)))
 	var n = 0
 	for id in levels.size():
 		if levels[id]:
-			compact_aid(id, n, top)
+			compact_aid(id, n, top, pitch)
 			n += 1
 	if not n:
 		if not touch_ui:
 			label("按 V 选择登场时机" if standby else "击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
 		return 0
-	var y = top + ((n + 1) / 2) * 31 + 3
+	var y = top + rows_needed * pitch + 3
 	var active = []
 	var missing = []
 	for i in BONDS.size():
@@ -1971,10 +1974,11 @@ func stage_status():
 		mid(banner, 492, 103, 20, GOLD, true)
 
 
-func compact_aid(id, n, top):
+func compact_aid(id, n, top, pitch):
 	var x = 1000 + 133 * (n % 2)
-	var y = top + n / 2 * 31
-	portrait(id, Rect2(x, y, 24, 24))
+	var y = top + n / 2 * pitch
+	var size = mini(24, pitch - 2)
+	portrait(id, Rect2(x, y, size, size))
 	label(CARDS[id] + " " + str(levels[id]), x + 27, y + 18, 15, HUES[id])
 
 
@@ -2125,13 +2129,16 @@ func result_screen():
 		RIGHT
 	)
 	var row = 0
+	var per_column = maxi(5, (levels.size() - levels.count(0) + 1) / 2)
 	for id in levels.size():
 		if not levels[id]:
 			continue
 		if act >= 0:
-			var left = 268 + 382 * (row / 5)
-			var top = 378 + row % 5 * 31
-			portrait(id, Rect2(left, top - 21, 25, 25))
+			var left = 268 + 382 * (row / per_column)
+			var pitch = mini(31, 174 / per_column)
+			var top = 378 + row % per_column * pitch
+			var size = mini(25, pitch - 2)
+			portrait(id, Rect2(left, top - 20, size, size))
 			label(CARDS[id] + "  " + level_name(id), left + 36, top, 17, HUES[id])
 			var amount = (
 				"冻结 %d 次" % contrib[id]
