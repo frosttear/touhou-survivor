@@ -2241,7 +2241,7 @@ func check_aid_entry():
 		g.levels[3] = tier % 2
 		g.levels[2] = int(tier >= 2)
 		g.offers = [3, 1, 4]
-		var radius = [100, 130, 170, 220][tier]
+		var radius = [140, 180, 230, 290][tier]
 		g.field.ring(g.player + Vector2.RIGHT * (radius - 1), 8, 0, 0)
 		g.field.ring(g.player + Vector2.LEFT * (radius + 1), 1, 0, 0)
 		if tier % 2:

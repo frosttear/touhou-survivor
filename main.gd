@@ -1201,6 +1201,8 @@ func _draw():
 			menu()
 	else:
 		draw_rect(FULL, Color("050c24a8"))
+		if mode == Mode.PLAY and not trial_active:
+			draw_entry_art()
 		for patch in snow:
 			draw_circle(patch.p, 70, Color(SKY, 0.15))
 			draw_arc(patch.p, 70, 0, TAU, 48, Color(SKY, 0.55), 2, true)
@@ -2393,6 +2395,104 @@ func draw_speed_panel():
 			draw_action_stick()
 
 
+# Render behind hostile bullets. Anchor to the original pick, then fade near the pilot.
+func draw_entry_art():
+	var age = time - entry_start
+	var duration = [0.90, 1.0, 1.15, 1.3][entry_tier]
+	if age < 0 or age >= duration or aid_feedback < 0:
+		return
+	var side = -1 if entry_origin.x >= 492 else 1
+	draw_entry_panel(aid_feedback, side, age, duration)
+	if entry_tier >= 2 and changed_links:
+		var pair = BONDS[changed_links[0]]
+		draw_entry_panel(pair[1] if pair[0] == aid_feedback else pair[0], -side, age, duration)
+
+
+func draw_entry_panel(id, side, age, duration):
+	var fade = smoothstep(0.0, 0.10, age) * (1.0 - smoothstep(duration - 0.30, duration, age))
+	var glide = pow(1.0 - minf(age / 0.22, 1.0), 3)
+	var size = [308, 324, 320, 348][entry_tier] if full_effects else 244
+	var center = Vector2(492 + side * (476 - size * 0.44), 278 if entry_origin.y > 360 else 450)
+	var alpha = fade * smoothstep(size * 0.49, size * 0.85, player.distance_to(center))
+	if alpha < 0.01:
+		return
+	if full_effects:
+		center.x += side * (glide * size - 13 * age + 54 * (1.0 - fade))
+	var ink = HUES[id]
+	var edge = GOLD if entry_tier == 3 else ink
+	var axis = Vector2(-side, 0)
+	var box = PackedVector2Array()
+	var uv = PackedVector2Array()
+	var art = ALLY[id]
+	var region = Rect2(0, 0, 1, 1)
+	if art is AtlasTexture:
+		region = Rect2(
+			art.region.position / art.atlas.get_size(), art.region.size / art.atlas.get_size()
+		)
+		art = art.atlas
+	# Diagonal silk panel with a narrow gilded border. Keep the original aspect ratio.
+	for corner in [
+		Vector2(-0.43, -0.5), Vector2(0.43, -0.44), Vector2(0.32, 0.5), Vector2(-0.43, 0.44)
+	]:
+		var local = Vector2(-side * corner.x, corner.y)
+		box.append(center + local * size)
+		uv.append(region.position + (local + Vector2.ONE * 0.5) * region.size)
+	var outline = box.duplicate()
+	outline.append(box[0])
+	draw_polyline(outline, Color(ink, alpha * 0.28), 16, true)
+	draw_polyline(outline, Color(DARK, alpha), 9, true)
+	draw_polygon(box, PackedColorArray([Color(Color.WHITE, alpha)]), uv, art)
+	draw_polyline(outline, Color(edge, alpha), 3, true)
+	for k in [0, 2]:
+		var start = box[k] + Vector2.DOWN * (-8 if k == 0 else 8)
+		var end = box[k + 1] + Vector2.DOWN * (-8 if k == 0 else 8)
+		draw_line(start, end, Color(GOLD, alpha), 1.4, true)
+		diamond(start.x, start.y, 5, Color(WHITE, alpha))
+	var base = center + Vector2.DOWN * size * 0.314
+	draw_polygon(
+		PackedVector2Array(
+			[
+				base - axis * size * 0.43 + Vector2.UP * 25,
+				base + axis * size * 0.46 + Vector2.UP * 25,
+				base + axis * size * 0.37 + Vector2.DOWN * 25,
+				base - axis * size * 0.43 + Vector2.DOWN * 25
+			]
+		),
+		PackedColorArray([Color(DARK, alpha * 0.91)])
+	)
+	draw_line(
+		base - axis * size * 0.43 + Vector2.DOWN * 25,
+		base + axis * size * 0.37 + Vector2.DOWN * 25,
+		Color(edge, alpha),
+		2,
+		true
+	)
+	var seal = base + axis * size * 0.29
+	draw_circle(seal, 25, Color(DARK, alpha))
+	draw_arc(seal, 23, 0, TAU, 48, Color(ink, alpha), 2, true)
+	mid(MARKS[id], seal.x, seal.y + 11, 31, Color(ink, alpha), true)
+	mid(ALLIES[id], base.x - axis.x * size * 0.09, base.y + 10, 28, Color(WHITE, alpha), true)
+	if not full_effects:
+		return
+	var flare = box[1].lerp(box[2], clampf(age * 2.4, 0, 1))
+	if age < 0.42:
+		draw_line(flare - axis * 94, flare + axis * 50, Color(WHITE, alpha), 2, true)
+		diamond(flare.x, flare.y, 11, Color(WHITE, alpha))
+	for j in 14:
+		var f = fposmod(j * 0.618 + age * 0.66, 1.0)
+		var pos = box[2].lerp(box[1], f) + axis * (16 + 30 * sin(j * 9.2 + age * 4))
+		var r = (2 + j % 5) * sin(f * PI)
+		diamond(pos.x, pos.y, r, Color(edge if j % 2 else WHITE, alpha))
+		if j % 3 == 0:
+			draw_line(
+				pos - Vector2.UP * r * 2,
+				pos + Vector2.UP * r * 2,
+				Color(WHITE, alpha * 0.8),
+				1.5,
+				true
+			)
+
+
 # The burst stays where bullets were erased. The protection arc follows the pilot.
 func draw_aid_entry():
 	var t = 1.0 - entry_left / ENTRY_TIME
@@ -2470,12 +2570,7 @@ func draw_player_choices(keyboard = false):
 			if changed_links.size() > 1:
 				title += "  +%d" % (changed_links.size() - 1)
 			draw_rect(Rect2(pos - Vector2(180, 30), Vector2(360, 60)), Color(DARK, 0.82))
-			if entry_tier == 3 and entry_left > 0 and full_effects:
-				# Use the supplied portrait crops as a paired cut-in.
-				var size = 42 + 35 * sin(PI * entry_left / ENTRY_TIME)
-				pair_portraits(i, maxf(4, pos.x - 88 - size * 2), pos.y - size / 2, size)
-			else:
-				pair_portraits(i, pos.x - 172, pos.y - 21, 42)
+			pair_portraits(i, pos.x - 172, pos.y - 21, 42)
 			mid(title, pos.x + 44, pos.y - 5, 21, GOLD if awakened(i) else SKY, true)
 			mid(link_effect(i), pos.x + 44, pos.y + 20, 18, WHITE)
 			return

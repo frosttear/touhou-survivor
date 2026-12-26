@@ -261,8 +261,9 @@ const AWAKEN_HELP = [
 	"反击再追加全场剑气"
 ]
 var changed_links = []
-const ENTRY_RADII = [100, 130, 170, 220]
+const ENTRY_RADII = [140, 180, 230, 290]
 const ENTRY_TIME := 0.5
+var entry_start := -2.0
 var entry_left := 0.0
 var entry_origin := Vector2.ZERO
 var entry_tier := 0
@@ -351,6 +352,7 @@ func start_run():
 	thaw_count = 0
 	changed_links = []
 	entry_left = 0
+	entry_start = -2.0
 	triggers.fill(0)
 	ice_damage = 0
 	levels.fill(0)
@@ -446,6 +448,7 @@ func pick(index):
 	if changed_links:
 		entry_tier = 3 if awakened(changed_links[0]) else 2
 	entry_origin = player
+	entry_start = time
 	entry_left = ENTRY_TIME
 	inv = maxf(inv, ENTRY_TIME)
 	erase(ENTRY_RADII[entry_tier], false)
