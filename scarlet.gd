@@ -189,12 +189,14 @@ static func fire(g, p, action, stage, n):
 
 static func indicator(g):
 	var stage = verse(g)
-	var ink = COLORS[stage]
+	var ink = g.stage_colors()[stage]
 	var age = g.phase_time - stage * g.duration / 3.0
-	g.label("第%d段 · %s" % [stage + 1, NAMES[g.card][stage]], 596, 44, 17, ink, 128, g.RIGHT)
+	g.label("第%d段 · %s" % [stage + 1, g.stage_names()[stage]], 596, 44, 17, ink, 128, g.RIGHT)
 	var remaining = (stage + 1) * g.duration / 3.0 - g.phase_time
 	if stage < 2 and remaining < 1.1:
-		g.hud.draw_arc(g.boss.p, 66, 0, TAU * (1 - remaining / 1.1), 56, COLORS[stage + 1], 2, true)
+		g.hud.draw_arc(
+			g.boss.p, 66, 0, TAU * (1 - remaining / 1.1), 56, g.stage_colors()[stage + 1], 2, true
+		)
 	if stage and age < LEAD:
 		var radius = 48 + age / LEAD * 60
 		g.hud.draw_arc(g.boss.p, radius, 0, TAU, 64, Color(ink, 1 - age / LEAD), 3, true)

@@ -44,9 +44,12 @@ static func panel(v, id, center, size, accent, active, tilt):
 			for pt in points:
 				moved.append(pt + Vector2(9 * i, 0))
 			h.draw_colored_polygon(
-				moved, Color(1, 0.28, 0.45, 0.74 if i == 0 else 0.23), uv, v.ALLY[6]
+				moved,
+				Color(v.Incidents.INK[v.incident], 0.74 if i == 0 else 0.23),
+				uv,
+				v.ALLY[v.Incidents.FAVORS[v.incident]]
 			)
-		ice_wheel(v, center, side * 0.95, Color("ff3455"))
+		ice_wheel(v, center, side * 0.95, v.Incidents.INK[v.incident])
 	elif id == 3:
 		h.draw_colored_polygon(points, Color("14204bdd"))
 		ice_wheel(v, center, side * 0.86, accent)
@@ -138,7 +141,7 @@ static func dialogue(v):
 	if speaking == 3 and v.act >= 0:
 		name = v.ALLIES[v.boss.guest] if v.visiting() else ("无名山彦" if v.in_ex else "异变的回声")
 	if speaking == 3 and v.shade():
-		name = "红雾残影"
+		name = v.Incidents.NAMES[v.incident] + "残影"
 	h.draw_rect(Rect2(116, 445, 238, 56), v.DARK)
 	v.trim(Rect2(116, 445, 238, 56), accent)
 	v.mid(name, 235, 483, 27, accent, true)
@@ -206,8 +209,8 @@ static func declaration(v):
 	if v.visiting():
 		if v.boss.part == 1:
 			instruction += "  /  击破恢复两格生命" + ("并取证" if v.enhanced else "")
-	elif v.act >= 0 and v.incident == 0 and not v.in_ex:
-		v.mid("三段变化  ·  " + " → ".join(v.Scarlet.NAMES[v.card]), 889, 467, 20, ink)
+	elif v.shade():
+		v.mid("三段变化  ·  " + " → ".join(v.stage_names()), 889, 467, 20, ink)
 		v.mid("每过三分之一时限换招，倒计时结束即通过", 889, 630, 17, v.SKY)
 	if v.drill:
 		instruction = (

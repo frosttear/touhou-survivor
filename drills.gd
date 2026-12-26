@@ -23,7 +23,7 @@ func title(g, i):
 func names(g):
 	if target == 3:
 		return g.Incidents.SPELLS[incident]
-	return g.director.Road.RED_NAMES[target] if incident == 0 else g.director.Road.SIGNS[incident]
+	return g.director.Road.names(g, incident, target)
 
 
 func slot(g):

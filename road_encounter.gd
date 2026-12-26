@@ -43,6 +43,9 @@ static func volley(g, e):
 
 static func draw_visitor(g, e, p):
 	var id = visitor(g.incident, g.act)
+	if g.incident in [1, 2] and e.has("guest"):
+		g.Seasons.actor(g, p, id)
+		return
 	if g.incident == 0 and e.has("guest"):
 		g.Manor.aura(g, e)
 		g.Manor.actor(g, p, id)
@@ -169,6 +172,22 @@ const SIGNS = [
 ]
 
 
+static func names(g, id, act):
+	if id == 0:
+		return RED_NAMES[act]
+	if id in [1, 2]:
+		return g.Seasons.VISITOR_CARDS[id - 1][act]
+	return SIGNS[id]
+
+
+static func words(g):
+	if g.incident == 0:
+		return RED_LINES[g.act]
+	if g.incident in [1, 2]:
+		return g.Seasons.WORDS[g.incident - 1][g.act]
+	return ["好。看清楚了，再和那道影子比一比。", "听，前面又有谁在重复我的招式。"]
+
+
 static func begin(g, index):
 	if index == 0:
 		g.prepare_retreat()
@@ -181,7 +200,7 @@ static func begin(g, index):
 	g.perfect = true
 	g.duration = 12 + index
 	g.max_health = g.director.PROOF_HP[g.act] if g.enhanced else g.director.VISITOR_HP[g.act]
-	g.spell_label = RED_NAMES[g.act][index] if g.incident == 0 else SIGNS[g.incident][index]
+	g.spell_label = names(g, g.incident, g.act)[index]
 	g.boss = {
 		p = Vector2(492, 162),
 		hp = g.max_health,
@@ -194,11 +213,7 @@ static func begin(g, index):
 	}
 	g.enemies.append(g.boss)
 	if index == 0:
-		g.lines = [
-			[3, CLUES[g.incident]],
-			[g.hero, "你也在调查？那就让我看看真正的招式。"],
-			[3, RED_LINES[g.act][0] if g.incident == 0 else "好。看清楚了，再和那道影子比一比。"]
-		]
+		g.lines = [[3, CLUES[g.incident]], [g.hero, "你也在调查？那就让我看看真正的招式。"], [3, words(g)[0]]]
 		g.mode = g.Mode.RETREAT if g.departing else g.Mode.DIALOGUE
 	else:
 		g.lines.clear()
@@ -218,10 +233,7 @@ static func finish(g):
 		g.stats.on_kill(g)
 	g.boss.leaving = true
 	g.lines.clear()
-	g.lines = [
-		[3, RED_LINES[g.act][1] if g.incident == 0 else "听，前面又有谁在重复我的招式。"],
-		[g.hero, "这回听清了。前面那道回声，才是异变的源头。"]
-	]
+	g.lines = [[3, words(g)[1]], [g.hero, "这回听清了。前面那道回声，才是异变的源头。"]]
 	g.lines.push_front([3, "能打破我的符卡，看来可以把调查交给你了。" if won else "时间到了。能躲过这招，前面的路也能走。"])
 	g.line_index = 0
 	g.intro_elapsed = 0
@@ -268,6 +280,8 @@ static func shoot(g):
 			g.Manor.signature(g, n)
 		else:
 			s.fire(g, e.p, actions[n], e.part, n)
+	elif g.incident in [1, 2]:
+		g.Seasons.visitor(g, n)
 	else:
 		g.Incidents.motif(g, g.incident, e.p, n, e.part, true)
 		if e.part:

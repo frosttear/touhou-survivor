@@ -248,6 +248,11 @@ func lake_move(g, e):
 		e.gate = PI / 2 + [-0.48, 0.48, 0.0][e.rounds % 3]
 	if e.cd > 0:
 		return
+	if g.act >= 0 and g.incident in [1, 2] and e.role in [FAN, RING]:
+		g.Seasons.formation(g, e)
+		e.aim = Vector2.ZERO
+		e.rounds += 1
+		return
 	match e.role:
 		FAN:
 			var a = PI / 2 + e.side * (0.42 if e.route == 1 else 0.0)

@@ -11,6 +11,7 @@ static func run(t):
 	tempo(t, g)
 	formations(t, g)
 	duos(t, g)
+	seasons(t, g)
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -377,3 +378,60 @@ static func duos(t, g):
 						g.planner.options(g).any(func(i): return id in g.BONDS[i]),
 						"unpaired recruit " + str(id)
 					)
+
+
+static func seasons(t, g):
+	var d = g.journal.lab
+	d.preview_all = true
+	d.infinite = true
+	d.shooting = false
+	for id in [1, 2]:
+		d.incident = id
+		for target in 4:
+			d.target = target
+			d.single = -1
+			var names = d.names(g)
+			d.start(g)
+			for card in names.size():
+				t.check(
+					g.mode == g.Mode.DECLARE and names[card] in g.spell_label, "wrong declaration"
+				)
+				g.tick_intro(3)
+				var counts = [0, 0, 0]
+				for frame in int(ceil(g.duration * 10)):
+					if g.mode != g.Mode.PLAY:
+						break
+					var before = g.beat
+					g.step(0.1, Vector2.ZERO, false)
+					if g.beat > before:
+						counts[g.boss.get("verse", 0)] += 1
+					t.check(g.field.bullets.size() < g.Field.LIMIT, "season overflow")
+				if g.mode == g.Mode.PLAY:
+					g.step(0.1, Vector2.ZERO, false)
+				t.check(
+					counts == ([7, 8, 9] if target == 3 else [8, 0, 0]),
+					"full seasonal phrases " + str(counts)
+				)
+				t.check(
+					g.mode == g.Mode.FINALE and g.finale.timeout and g.boss.hp == g.max_health,
+					"survival"
+				)
+				g.tick_intro(3)
+			t.check(g.mode == g.Mode.RESULT and g.won and g.captures == 0, "seasonal endurance")
+			g.return_home()
+	g.plan()
+	g.itinerary = [0, 1, 2]
+	g.act = 2
+	g.preview()
+	g.card = 3
+	g.card_count = 4
+	g.begin_card()
+	g.mode = g.Mode.PLAY
+	g.phase_time = 24.8
+	g.spell_wave()
+	t.check(g.boss.verse == 2 and g.field.bullets[0].hold > 0, "delayed moon")
+	var saved = g.field.bullets[0].hold
+	reload_game(g)
+	t.check(g.boss.verse == 2 and g.beat == 1 and g.field.bullets[0].hold == saved, "moon resume")
+	g.spell_wave()
+	t.check(g.beat == 1, "moon duplicated")

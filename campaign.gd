@@ -1,6 +1,7 @@
 extends "res://expedition.gd"
 
 const Duo = preload("res://duo.gd")
+const Seasons = preload("res://seasons.gd")
 const Manor = preload("res://manor.gd")
 const Scarlet = preload("res://scarlet.gd")
 const Incidents = preload("res://incidents.gd")
@@ -315,7 +316,22 @@ func attacks(dt):
 
 
 func shade():
-	return act >= 0 and incident == 0 and not in_ex and boss != null and not visiting()
+	return act >= 0 and incident in [0, 1, 2] and not in_ex and boss != null and not visiting()
+
+
+func stage_names():
+	return Scarlet.NAMES[card] if incident == 0 else Seasons.VERSES[incident - 1][card]
+
+
+func stage_colors():
+	return Scarlet.COLORS if incident == 0 else Seasons.COLORS[incident - 1]
+
+
+func draw_shade(p, alpha = 1.0):
+	if incident == 0:
+		Manor.shadow(self, p, alpha)
+	else:
+		Seasons.shadow(self, p, alpha)
 
 
 func visiting():
@@ -394,6 +410,9 @@ func spawn_echo():
 		lines = Mountain.dialogue(self)
 	elif incident == 0 and card == 0:
 		lines = [[hero, "刚才还在馆里，怎么又有一个你？"], [3, "……停钟，翻页，张开翅膀……"], [hero, "连三个人的招式都混在一起了。你是残影！"]]
+	elif incident in [1, 2] and card == 0:
+		var text = Seasons.OPEN[incident - 1]
+		lines = [[hero, text[0]], [3, text[1]], [hero, text[2]]]
 	elif card == 0:
 		lines = [
 			[hero, Incidents.TRACE[incident]], [3, "……" + Incidents.STYLE[incident] + "……再演一遍。"]
@@ -415,6 +434,8 @@ func spell_wave():
 		director.Road.shoot(self)
 	elif incident == 0 and not in_ex:
 		Scarlet.wave(self)
+	elif incident in [1, 2] and not in_ex:
+		Seasons.wave(self)
 	elif in_ex:
 		Mountain.wave(self)
 	else:

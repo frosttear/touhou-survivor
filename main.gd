@@ -1436,6 +1436,8 @@ func _draw():
 	if act >= 0 and mode not in [Mode.MENU, Mode.ARCHIVE, Mode.OPTIONS, Mode.GUIDE, Mode.TRAINING]:
 		if incident == 0 and not in_ex:
 			Manor.backdrop(self)
+		elif incident in [1, 2] and not in_ex:
+			Seasons.backdrop(self)
 		else:
 			Incidents.scene(self, incident, Rect2(0, 0, 984, 720))
 	if mode == Mode.FINALE:
@@ -1516,7 +1518,7 @@ func _draw():
 				if visiting():
 					director.Road.draw_visitor(self, e, e.p)
 				elif shade():
-					Manor.shadow(self, e.p)
+					draw_shade(e.p)
 				elif phase == 4:
 					crystal(e.p, time, e.blink > 0)
 				else:
@@ -2154,7 +2156,7 @@ func spell_clock():
 	var x = 195 if player.y < 100 and absf(player.x - 794) < 88 else 794
 	hud.draw_rect(Rect2(x - 47, 20, 94, 45), DARK)
 	mid(seconds + " 秒", x, 51, 24, ink, true)
-	if act >= 0 and incident == 0 and not in_ex and not visiting():
+	if shade():
 		for i in 3:
 			bar(
 				x - 43 + i * 30,
@@ -2162,7 +2164,7 @@ func spell_clock():
 				26,
 				4,
 				clampf(phase_time * 3.0 / duration - i, 0, 1),
-				Scarlet.COLORS[i]
+				stage_colors()[i]
 			)
 	else:
 		bar(x - 43, 61, 86, 3, left / (duration if act >= 0 else SPELL_LIMITS[phase]), ink)
@@ -2192,6 +2194,8 @@ func road_status():
 	var step = ["先锋", "两翼夹击", "纵队推进", "收尾", "收尾", "最后攻势"][section]
 	if incident == 0:
 		step = Manor.PLACES[Manor.location(elapsed)]
+	elif incident in [1, 2]:
+		step = Seasons.PLACES[incident - 1][Manor.location(elapsed)]
 	var ink = Incidents.INK[incident]
 	mid(
 		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  关底还有 %d 秒" % remaining,
@@ -2229,20 +2233,20 @@ func stage_status():
 		if player.y > 110:
 			hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
 			if boss:
-				var scarlet = incident == 0 and not in_ex and not visiting()
+				var staged = shade()
 				mid(
 					(
 						(ALLIES[boss.guest] + " · " + spell_label + "  %d / 2" % (boss.part + 1))
 						if visiting()
 						else spell_label + "   %d / %d" % [card + 1, card_count]
 					),
-					420 if scarlet else 492,
+					420 if staged else 492,
 					45,
 					19,
 					Incidents.INK[incident]
 				)
 				bar(257, 53, 468, 5, boss.hp / float(max_health), Incidents.INK[incident])
-				if scarlet:
+				if staged:
 					Scarlet.indicator(self)
 			else:
 				road_status()

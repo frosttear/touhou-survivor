@@ -65,8 +65,12 @@ func draw(v):
 		v.draw_line(a, b, Color(ICE, (1 - k) * 0.56), 2)
 		v.diamond(b.x, b.y, 6 * (1 - k), v.WHITE)
 	if v.shade():
-		v.Manor.shadow(v, p, 1 - u)
+		v.draw_shade(p, 1 - u)
 		if t >= BREAK_AT:
+			burst(v, p, t - BREAK_AT, (t - BREAK_AT) / (duration - BREAK_AT), true, accent)
+	elif v.visiting() and v.incident in [1, 2]:
+		v.Seasons.actor(v, p + Vector2(185 if timeout else -185, -260) * u * u, v.boss.guest, 1 - u)
+		if not timeout and t >= BREAK_AT:
 			burst(v, p, t - BREAK_AT, (t - BREAK_AT) / (duration - BREAK_AT), true, accent)
 	elif v.visiting() and v.incident == 0:
 		var wing = 1 if timeout else -1
