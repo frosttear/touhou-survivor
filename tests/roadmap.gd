@@ -412,7 +412,7 @@ static func seasons(t, g):
 				if g.mode == g.Mode.PLAY:
 					g.step(0.1, Vector2.ZERO, false)
 				t.check(
-					counts == ([7, 8, 9] if target == 3 else [8, 0, 0]),
+					counts == ([7, 8, 9] if target == 3 else [8, 8, 0]),
 					"full seasonal phrases " + str(counts)
 				)
 				t.check(

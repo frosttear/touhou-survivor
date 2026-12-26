@@ -26,7 +26,7 @@ static func ring(g, p, r, angle, ink):
 
 
 static func backdrop(g):
-	var t = maxf(0, g.time - g.stage_origin)
+	var t = g.director.Road.scenery_time(g)
 	var r = Rect2(0, 0, 984, 720)
 	var garden = smoothstep(9, 14, t)
 	var inside = smoothstep(22, 28, t)

@@ -338,6 +338,25 @@ static func check_visitor_resume(t):
 				"Timeout granted proof"
 			)
 			g.advance_dialogue(true)
+			t.check(g.mode == g.Mode.PLAY and not g.boss and not g.enemies, "Missing approach")
+			g.time += 2
+			g.waves(0)
+			t.check(not g.enemies, "No breathing room")
+			g.time += 1
+			g.waves(0)
+			t.check(g.enemies and not g.visiting(), "Final formation missing")
+			var after = g.checkpoint.capture(g, g.mode)
+			g.checkpoint.pending = g.checkpoint.decode(g, g.checkpoint.encode(after))
+			g.checkpoint.resume(g)
+			g.tap(g.AGAIN.get_center())
+			t.check(g.approaching and g.beat == 1 and g.director.next == 45, "Approach resume")
+			g.time += 26.99
+			g.waves(0)
+			t.check(not g.boss and g.approaching, "Early final boss")
+			g.time += 0.01
+			g.waves(0)
+			if g.mode == g.Mode.RETREAT:
+				g.tick_intro(2)
 			t.check(
 				g.mode == g.Mode.DIALOGUE and not g.visiting() and g.card == 0,
 				"Lost handoff after timeout"

@@ -102,11 +102,11 @@ def publish(src, out, revision):
     for ext, data in engine.items():
         (out / (base + "." + ext)).write_bytes(data)
     html = (src / "index.html").read_text().replace('lang="en"', 'lang="zh-CN"')
-    config = json.loads(re.search(r"const GODOT_CONFIG = (.*?);", html)[1])
-    config.update(executable=base, fileSizes={base + ".wasm": len(engine["wasm"])})
     icons = {}
     icons["lake.webp"] = emit("lake", (TEMPLATES / "lake.webp").read_bytes(), "webp")
     html = loading_screen(html, icons["lake.webp"])
+    config = json.loads(re.search(r"const GODOT_CONFIG = (.*?);", html)[1])
+    config.update(executable=base, fileSizes={base + ".wasm": len(engine["wasm"])})
     for ext in ["icon.png", "apple-touch-icon.png"]:
         original = "index." + ext
         icons[original] = emit("icon", (src / original).read_bytes(), "png")

@@ -155,11 +155,7 @@ static func draw_spirit(g, e, p):
 
 
 const RED_NAMES = [["刻符「银针校时」", "钟符「十二刻回廊」"], ["书符「彩页翻飞」", "晶符「七曜书架」"], ["翼符「黄昏剪影」", "蔷薇「绯月花园」"]]
-const RED_LINES = [
-	["钟慢了半拍。让我看看，你听见的是哪一声？", "我停了钟，楼上却还响了十三下。"],
-	["同一行咒文，书上竟然出现了两次。", "第二行是倒着写的。去钟楼看看。"],
-	["我刚收起翅膀，雾里却还有一双。", "敢冒用我的名号？去把那家伙找出来。"]
-]
+const Dialogue = preload("res://road_dialogue.gd")
 const SIGNS = [
 	[],
 	["樱符「幽庭双瓣」", "雪符「寒枝回廊」"],
@@ -180,14 +176,6 @@ static func names(g, id, act):
 	return SIGNS[id]
 
 
-static func words(g):
-	if g.incident == 0:
-		return RED_LINES[g.act]
-	if g.incident in [1, 2]:
-		return g.Seasons.WORDS[g.incident - 1][g.act]
-	return ["好。看清楚了，再和那道影子比一比。", "听，前面又有谁在重复我的招式。"]
-
-
 static func begin(g, index):
 	if index == 0:
 		g.prepare_retreat()
@@ -198,8 +186,8 @@ static func begin(g, index):
 	g.intro_elapsed = 0
 	g.line_index = 0
 	g.perfect = true
-	g.duration = 12 + index
-	g.max_health = g.director.PROOF_HP[g.act] if g.enhanced else g.director.VISITOR_HP[g.act]
+	g.duration = g.spell_seconds()
+	g.max_health = g.director.spell_hp(g.act, index, g.enhanced)
 	g.spell_label = names(g, g.incident, g.act)[index]
 	g.boss = {
 		p = Vector2(492, 162),
@@ -213,7 +201,7 @@ static func begin(g, index):
 	}
 	g.enemies.append(g.boss)
 	if index == 0:
-		g.lines = [[3, CLUES[g.incident]], [g.hero, "你也在调查？那就让我看看真正的招式。"], [3, words(g)[0]]]
+		g.lines = Dialogue.opening(g)
 		g.mode = g.Mode.RETREAT if g.departing else g.Mode.DIALOGUE
 	else:
 		g.lines.clear()
@@ -232,12 +220,23 @@ static func finish(g):
 		g.treasures.on_kill(g)
 		g.stats.on_kill(g)
 	g.boss.leaving = true
-	g.lines.clear()
-	g.lines = [[3, words(g)[1]], [g.hero, "这回听清了。前面那道回声，才是异变的源头。"]]
-	g.lines.push_front([3, "能打破我的符卡，看来可以把调查交给你了。" if won else "时间到了。能躲过这招，前面的路也能走。"])
+	g.lines = Dialogue.closing(g, won)
 	g.line_index = 0
 	g.intro_elapsed = 0
 	g.mode = g.Mode.DIALOGUE
+
+
+const APPROACH_SECONDS = 30
+const ROAD_END = 40 + APPROACH_SECONDS
+
+
+static func scenery_time(g):
+	var elapsed = maxf(0, g.time - g.stage_origin)
+	if g.visiting():
+		return minf(elapsed, 48)
+	if g.approaching:
+		return lerpf(48, g.BOSS_AT, clampf((elapsed - 40) / APPROACH_SECONDS, 0, 1))
+	return elapsed
 
 
 static func leave(g):
@@ -245,21 +244,60 @@ static func leave(g):
 	g.lines.clear()
 	g.phase = 0
 	g.phase_time = 0
-	g.beat = 11
+	g.beat = 0
+	g.stage_origin = g.time - 40.0
+	g.approaching = true
+	g.director.section = 1
+	g.director.wave = 0
+	g.director.next = 43.0
 	g.mode = g.Mode.PLAY
 	g.inv = maxf(g.inv, 1.0)
-	# Don't replay all the road waves which elapsed during the duel.
-	while g.director.next <= g.time - g.stage_origin and g.director.next < g.BOSS_AT:
-		g.director.advance_schedule()
-	if g.time - g.stage_origin >= g.BOSS_AT - 0.00001:
+
+
+# Each row gives the wave start and formation. Use nonzero wave numbers
+# so the detour elite from the initial approach cannot respawn.
+const RETURN_WAVES = [
+	[43, 1],
+	[45, 1],
+	[47, 1],
+	[49, 1],
+	[52, 2],
+	[54, 2],
+	[56, 2],
+	[58, 2],
+	[61, 5],
+	[62.5, 5],
+	[64, 5],
+	[65.5, 5],
+	[67, 5]
+]
+
+
+static func approach(g, elapsed, dt):
+	var d = g.director
+	if elapsed >= ROAD_END - 0.00001:
+		g.prepare_retreat()
 		g.begin_card()
+		return
+	while g.beat < RETURN_WAVES.size() and elapsed >= d.next:
+		d.section = RETURN_WAVES[g.beat][1]
+		d.wave = g.beat + 1
+		d.lake_wave(g)
+		g.beat += 1
+		d.next = RETURN_WAVES[g.beat][0] if g.beat < RETURN_WAVES.size() else ROAD_END
+	g.move_enemies(dt)
 
 
 static func shoot(g):
 	var e = g.boss
-	var n = g.Scarlet.Timeline.next_action(g, [[0.0, 0.12, 0.21, 0.36, 0.53, 0.60, 0.74, 0.87]])
+	var cues = [[0.0, 0.12, 0.21, 0.36, 0.48, 0.60, 0.74, 0.87]]
+	if g.duration > 13:
+		cues.append([0.0, 0.09, 0.22, 0.32, 0.46, 0.56, 0.70, 0.84])
+	var n = g.Scarlet.Timeline.next_action(g, cues)
 	if n < 0:
 		return
+	if e.get("verse", 0) == 1:
+		n = [4, 1, 6, 0, 5, 2, 3, 7][n]
 	if g.incident == 0:
 		var s = g.Scarlet
 		var actions = [

@@ -21,6 +21,7 @@ const GROUPS = [
 ]
 const STYLES = [0, 1, 2, 3, 4, 0, 3, 1, 2, 0, 1, 3, 4, 0, 4, 1, 1, 2, 3, 0, 4, 2]
 var roster = []
+var approaching = false
 var investigating = false
 var inspecting = false
 var evidence = []
@@ -45,6 +46,7 @@ func start_run():
 	card = 0
 	drill = null
 	watch_scarlet = false
+	approaching = false
 	super.start_run()
 	roster = []
 	for values in [levels, contrib, timers]:
@@ -103,6 +105,7 @@ func depart(index):
 		begin_gift(true)
 		return
 	super_depart(index)
+	approaching = false
 	stage_origin = time
 	hall_time = 0
 	phase_time = 0
@@ -383,6 +386,9 @@ func waves(dt):
 		spell_wave()
 		return
 	var elapsed = time - stage_origin
+	if approaching:
+		director.Road.approach(self, elapsed, dt)
+		return
 	# Lower only outstanding thresholds. Earned offers stay queued across the duel.
 	if not in_ex and limits.size() >= 4:
 		for i in 4:
@@ -411,7 +417,12 @@ func waves(dt):
 	move_enemies(dt)
 
 
+func spell_seconds():
+	return 26 + act * 5
+
+
 func begin_card():
+	approaching = false
 	clear_arena()
 	phase = 4
 	phase_time = 0
@@ -421,8 +432,8 @@ func begin_card():
 		Mountain.prepare(self)
 		spawn_echo()
 		return
-	duration = 26 + act * 5
-	max_health = roundi((1700 + act * 900 + card * 220) * 1.65)
+	duration = spell_seconds()
+	max_health = director.spell_hp(act, card)
 	spell_label = Incidents.SIGNS[incident] + "符「" + Incidents.SPELLS[incident][card] + "」"
 	spawn_echo()
 
@@ -674,6 +685,7 @@ func start_ex_battle():
 	inv = 2
 	barrier_left = 0
 	hp = mini(5, hp + 2)
+	approaching = false
 	stage_origin = time
 	card = 0
 	card_count = 6

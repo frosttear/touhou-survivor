@@ -2246,7 +2246,9 @@ func spell_clock():
 
 func road_status():
 	var elapsed = time - stage_origin
-	var remaining = ceili(BOSS_AT - elapsed)
+	var remaining = ceili((director.Road.ROAD_END if approaching else BOSS_AT) - elapsed)
+	if approaching:
+		elapsed = director.Road.scenery_time(self)
 	for e in enemies:
 		if e.get("role", -1) != director.ELITE or e.hp <= 0:
 			continue
@@ -2272,7 +2274,18 @@ func road_status():
 		step = Seasons.PLACES[incident - 1][Manor.location(elapsed)]
 	var ink = Incidents.INK[incident]
 	mid(
-		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  关底还有 %d 秒" % remaining,
+		(
+			route_name()
+			+ "  /  "
+			+ PACT_NAMES[pact]
+			+ "  /  "
+			+ step
+			+ (
+				"  /  道中首领还有 %d 秒" % ceili(40 - elapsed)
+				if elapsed < 40
+				else "  /  关底还有 %d 秒" % remaining
+			)
+		),
 		492,
 		45,
 		16,

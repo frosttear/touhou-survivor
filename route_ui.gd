@@ -196,8 +196,13 @@ static func draw(g):
 		if g.Proof.SOURCE not in g.evidence:
 			g.mid(
 				(
-					"道中每张 %d → %d 生命，每轮追加7发瞄准弹"
-					% [g.director.VISITOR_HP[g.act], g.director.PROOF_HP[g.act]]
+					"道中生命　第一张 %d → %d　第二张 %d → %d　每轮多 7 发瞄准弹"
+					% [
+						g.director.spell_hp(g.act, 0),
+						g.director.spell_hp(g.act, 0, true),
+						g.director.spell_hp(g.act, 1),
+						g.director.spell_hp(g.act, 1, true)
+					]
 				),
 				640,
 				86,

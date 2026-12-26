@@ -25,6 +25,7 @@ static func play_card(t, g, timeout = false):
 static func run(t):
 	road_formations(t)
 	road_visitors(t)
+	visitor_dialogue(t)
 	spell_signatures(t)
 	scarlet_phases(t)
 	scarlet_survival(t)
@@ -124,9 +125,10 @@ static func proof_run(t, g):
 	g.advance_dialogue(true)
 	for i in 2:
 		g.tick_intro(3)
-		t.check(g.boss.hp == 1176, "No enhanced visitor")
-		g.damage(g.boss, 1000)
-		g.damage(g.boss, 1000)
+		t.check(g.boss.hp == [3927, 4435][i], "No enhanced visitor")
+		g.damage(g.boss, g.boss.hp - 1)
+		t.check(g.evidence.is_empty(), "Premature proof")
+		g.damage(g.boss, 1)
 		g.step(0.02, Vector2.ZERO, false)
 		g.tick_intro(2)
 		t.check(g.evidence == ([] if i == 0 else [g.Proof.SOURCE]), "Wrong proof timing")
@@ -559,7 +561,12 @@ static func road_visitors(t):
 							shots > 0
 							and (
 								g.boss.hp
-								== ([1176, 1764, 2352][act] if boosted else [840, 1260, 1680][act])
+								== (roundi(
+									(
+										([2805, 4290, 5775][act] + 363 * part)
+										* (1.4 if boosted else 1.0)
+									)
+								))
 							)
 						),
 						"Silent visitor"
@@ -751,6 +758,47 @@ static func scarlet_survival(t):
 	)
 	g.checkpoint.load_fixture(g)
 	t.check(not g.watch_scarlet and g.incident == 2, "Test setting leaked")
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
+static func visitor_dialogue(t):
+	var g = Scene.new()
+	var story = g.director.Road.Dialogue
+	var openings = []
+	g.plan()
+	for incident in 8:
+		g.incident = incident
+		for act in 3:
+			g.act = act
+			for hero in 2:
+				g.hero = hero
+				g.investigating = false
+				g.enhanced = false
+				g.evidence = []
+				var text = story.opening(g)
+				t.check(text[1][0] == hero and text not in openings, "Dialogue repeated")
+				openings.append(text)
+				g.investigating = true
+				var variants = []
+				for mask in 8:
+					g.evidence = []
+					for proof in 3:
+						if mask & (1 << proof):
+							g.evidence.append(proof)
+					var variant = story.opening(g)
+					t.check(variant != text and variant not in variants, "Investigation line")
+					variants.append(variant)
+					for line in variant:
+						t.check(line[1].length() <= 31, "Dialogue overflow " + line[1])
+				g.enhanced = true
+				var win = story.closing(g, true)
+				var survived = story.closing(g, false)
+				t.check(
+					win[0] != survived[0] and win[1] != survived[1] and win[1][0] == hero,
+					"Proof response"
+				)
 	g.field.free()
 	g.hud.free()
 	g.free()

@@ -155,6 +155,7 @@ func capture(g, mode):
 		)
 	return {
 		format = FORMAT,
+		approaching = g.approaching,
 		ceasefire = g.ceasefire,
 		silent_ok = g.silent_ok,
 		silent_count = g.silent_count,
@@ -274,7 +275,8 @@ func decode(g, raw):
 		):
 			return {}
 	if (
-		not data.get("ceasefire", false) is bool
+		not data.get("approaching", false) is bool
+		or not data.get("ceasefire", false) is bool
 		or not data.get("silent_ok", false) is bool
 		or not data.get("silent_count", 0) is int
 	):
@@ -425,6 +427,7 @@ func resume(g):
 			g.book.file.set_value("bonds", g.book.IDS[i], data.highlights[i])
 	g.start_run()
 	apply_values(g, state_keys, data.state)
+	g.approaching = data.get("approaching", false)
 	g.ceasefire = data.get("ceasefire", false)
 	g.silent_ok = data.get("silent_ok", false)
 	g.silent_count = data.get("silent_count", 0)

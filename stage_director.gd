@@ -2,8 +2,6 @@ extends RefCounted
 const Road = preload("res://road_encounter.gd")
 
 enum { SCOUT, FAN, DASH, SNIPER, RING, ELITE }
-const VISITOR_HP = [840, 1260, 1680]
-const PROOF_HP = [1176, 1764, 2352]
 const ELITE_HP = [800, 1200, 1800]
 const SCOUT_HP = [14, 18, 22]
 const FAIRY_HP = [45, 70, 110]
@@ -439,3 +437,9 @@ func warning(g, e, p):
 			g.diamond(end.x, end.y, 6, c)
 	else:
 		g.draw_arc(p, 21 + e.cd * 28, 0, TAU, 28, Color(c, 0.8), 2, true)
+
+
+# The two road spells mirror the first two cards of the same act.
+static func spell_hp(act, part, enhanced = false):
+	var base = roundi((1700 + act * 900 + part * 220) * 1.65)
+	return roundi(base * 1.4) if enhanced else base
