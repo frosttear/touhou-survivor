@@ -318,23 +318,33 @@ func link_value(i):
 
 func show_links():
 	var row = 0
+	var active = []
 	for i in BONDS.size():
-		if time >= link_until[i] or not bond_stage(i):
-			continue
+		if time < link_until[i] and bond_stage(i):
+			active.append(i)
+	active.sort_custom(func(a, b): return link_until[a] > link_until[b])
+	for i in active.slice(0, 3):
 		var y = 143 + row * 36
 		if player.x < 394 and absf(player.y - y) < 78:
 			continue
 		hud.draw_rect(Rect2(32, y - 23, 348, 33), Color(DARK, 0.85))
 		var title = AWAKEN[i] if triggers[i] else BONDS[i][2]
+		var ink = GOLD if triggers[i] else SKY
+		var pair = BONDS[i]
+		for side in 2:
+			hud.draw_rect(
+				Rect2(32 + side * 174, y + 8, 174 * clampf((link_until[i] - time) / 1.6, 0, 1), 2),
+				HUES[pair[side]]
+			)
 		pair_portraits(i, 37, y - 20, 26)
-		label(title, 98, y, 17, GOLD if triggers[i] else SKY)
+		label(("觉醒" if triggers[i] else "联动") + " · " + title, 98, y, 16, ink)
 		label(
-			"累计 " + link_value(i) if link_damage[i] or i in [3, 6] else "已触发",
-			195,
+			link_feedback.get(i, link_value(i) if link_damage[i] or i in [3, 6] else "已触发"),
+			218,
 			y,
 			15,
 			WHITE,
-			174,
+			151,
 			RIGHT
 		)
 		row += 1
@@ -1599,6 +1609,9 @@ func _draw():
 				diamond(s.p.x, s.p.y, 9, GOLD)
 				diamond(s.p.x, s.p.y, 5, WHITE)
 		for fx in effects:
+			if fx.has("link"):
+				Duo.draw(self, fx)
+				continue
 			var a = fx.t / fx.d
 			if fx.a == fx.b:
 				if full_effects and fx.w <= 40:
@@ -2615,7 +2628,13 @@ func draw_damage_chart(data, tab):
 		if data.thaw_count:
 			notes.append("碎冰消弹 %d 发" % data.thaw_count)
 		if data.reactions[6] and data.has("link_saved"):
-			notes.append("缩短冷却 %.1f 秒 · 回灵 %d" % [data.link_saved, data.link_sp])
+			notes.append("须臾减%.1f秒 回灵%d" % [data.link_saved, data.link_sp])
+		if data.has("duo_totals"):
+			var gains = data.duo_totals
+			if gains.moon or gains.saved:
+				notes.append("药方回灵%.1f 减%.1f秒" % [gains.moon, gains.saved])
+			if gains.lotus:
+				notes.append("宝光回灵%.1f" % gains.lotus)
 	if tab == DamageGroup.EXTRA and data.get("benefits", {}):
 		notes = []
 		for id in data.benefits:

@@ -177,6 +177,7 @@ func snapshot(g):
 		counters = g.counters,
 		thaw_count = g.thaw_count,
 		detour_points = g.detour.points,
+		duo_totals = g.duo_totals,
 		link_saved = g.link_saved,
 		link_sp = g.link_sp,
 		contrib = g.contrib,

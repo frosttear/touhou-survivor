@@ -11,6 +11,8 @@ static func run(t):
 	tempo(t, g)
 	formations(t, g)
 	duos(t, g)
+	draft_checks(t, g)
+	awaken_checks(t, g)
 	ceasefire_checks(t, g)
 	seasons(t, g)
 	g.field.free()
@@ -539,3 +541,110 @@ static func ceasefire_checks(t, g):
 	g.set_ceasefire(true)
 	g.plan()
 	t.check(not g.ceasefire and not g.silent_count, "Fresh run")
+
+
+static func draft_checks(t, g):
+	g.book = preload("res://chronicle.gd").new()
+	g.plan()
+	for a in 8:
+		for b in 8:
+			for c in 8:
+				if a == b or a == c or b == c:
+					continue
+				g.itinerary = [a, b, c]
+				g.act = 0
+				g.preview()
+				g.mode = g.Mode.PLAY
+				g.levels.fill(0)
+				g.limits = [0]
+				g.upgrades = 0
+				g.offers.clear()
+				var ids = g.candidates()
+				for id in g.roster:
+					t.check(
+						(id in ids) == (not g.inspection_links(id).is_empty()),
+						"Route pairing " + str(g.itinerary)
+					)
+				g.draft()
+				t.check(
+					g.offers.size() == 3 and g.offers.all(func(id): return id in ids),
+					"Opening draw"
+				)
+				g.levels[g.offers[0]] = 1
+				g.offers.clear()
+				g.draft()
+				t.check(
+					g.offers.any(func(id): return not g.bond_changes(id).is_empty()),
+					"Missing formation"
+				)
+				var stored = g.offers.duplicate()
+				g.draft()
+				t.check(g.offers == stored, "Rerolled existing aid")
+				g.levels.fill(1)
+				g.levels[2] = 3
+				g.offers.clear()
+				g.draft()
+				t.check(
+					(
+						2 not in g.offers
+						and g.offers.any(func(id): return not g.bond_changes(id).is_empty())
+					),
+					"Missing awakening"
+				)
+	g.itinerary = [1, 2, 4]
+	g.preview()
+	t.check(0 not in g.candidates() and 4 not in g.candidates(), "Unpaired core aid")
+
+
+static func awaken_checks(t, g):
+	g.plan()
+	g.itinerary = [2, 6, 7]
+	g.preview()
+	g.depart(2)
+	if g.opening:
+		g.pick_gift(0)
+	g.mode = g.Mode.PLAY
+	g.treasures.held.clear()
+	g.bond_enabled.fill(true)
+	g.levels.fill(2)
+	for x in [0, 160, 320, 480, 640]:
+		g.director.add_enemy(g, 5, Vector2(190 + x, 220))
+		g.enemies.back().hp = 5000
+	var first = g.enemies[0]
+	g.Duo.fire(g, 19, first)
+	t.check(g.link_damage[19] == 38 + 3 * 29 and g.enemies[4].hp == 5000, "Chain range")
+	g.focus = false
+	g.Duo.fire(g, 21, first)
+	var wide = g.link_damage[21]
+	g.focus = true
+	var before = first.hp
+	g.Duo.fire(g, 21, first)
+	t.check(wide > 82 and before - first.hp == 82 and g.link_damage[21] - wide == 82, "Dance mode")
+	g.enemies = [first]
+	before = first.hp
+	g.Duo.fire(g, 19, first)
+	t.check(before - first.hp == 66, "Isolated lightning")
+	g.sp = 97
+	g.skill_cd = 0.2
+	g.Duo.fire(g, 11, first)
+	t.check(
+		(
+			g.sp == 100
+			and g.duo_totals.moon == 3
+			and is_equal_approx(g.duo_totals.saved, 0.2)
+			and g.skill_cd == 0
+		),
+		"Overflow cap"
+	)
+	reload_game(g)
+	t.check(
+		g.duo_totals.moon == 3 and is_equal_approx(g.duo_totals.saved, 0.2), "Resource checkpoint"
+	)
+	g.bond_enabled[16] = true
+	g.field.fan(g.player, 0, 72, 0, 0)
+	g.sp = 100
+	g.spell()
+	t.check(g.duo_totals.lotus == 30 and g.sp == 30, "Lotus refund")
+	t.check(g.book.report(g.book.snapshot(g)).duo_totals == g.duo_totals, "Resource history")
+	g.plan()
+	t.check(g.duo_totals.moon == 0 and not g.duo_totals.lotus, "Reset bonus")

@@ -161,6 +161,7 @@ func capture(g, mode):
 		detour = extract(g.detour, g.detour.KEYS),
 		goals = g.planner.order,
 		auto_aid = g.planner.automatic,
+		duo_totals = g.duo_totals,
 		link_saved = g.link_saved,
 		link_sp = g.link_sp,
 		gate_before_loan = true,
@@ -278,6 +279,12 @@ func decode(g, raw):
 		or not data.get("silent_count", 0) is int
 	):
 		return {}
+	if data.has("duo_totals"):
+		if not data.duo_totals is Dictionary:
+			return {}
+		for k in ["moon", "saved", "lotus"]:
+			if typeof(data.duo_totals.get(k)) not in [TYPE_INT, TYPE_FLOAT]:
+				return {}
 	var s = data.state
 	if s.hero not in [0, 1] or s.act not in [-1, 0, 1, 2] or s.hp <= 0:
 		return {}
@@ -427,6 +434,7 @@ func resume(g):
 		g.detour.roll(g)
 	g.planner.order = data.get("goals", [])
 	g.planner.automatic = data.get("auto_aid", false)
+	g.duo_totals = data.get("duo_totals", g.duo_totals)
 	g.link_saved = data.get("link_saved", 0.0)
 	g.link_sp = data.get("link_sp", 0.0)
 	apply_values(g.treasures, treasures_keys, data.treasures)

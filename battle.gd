@@ -319,17 +319,17 @@ const AWAKEN_HELP = [
 	"反击再追加全场剑气",
 	"枪击追加纵向贯穿",
 	"每次折返波及周围敌人",
-	"再射一箭，回灵翻倍",
+	"三箭回8灵，溢出减技能冷却",
 	"双人偶夹击同一目标",
 	"追加一道横向审判",
 	"范围扩大并在自机旁引爆",
 	"重复贯穿并回复灵力",
-	"宝光加倍并返还灵力",
+	"消弹越多回灵越多，最多30",
 	"冲击扩散到两侧",
 	"追加自下而上的贯穿",
-	"纵雷再向两侧跳跃",
+	"再传三敌，孤敌追加落雷",
 	"再从远敌贯穿到近敌",
-	"交叉斩加宽并加速茗荷舞",
+	"高速横扫，低速集中纵斩",
 	"月爆扩大并缩短技能冷却"
 ]
 var changed_links = []
@@ -345,6 +345,8 @@ var blades := []
 var ice_damage := 0
 var link_damage = link_slots(0)
 var link_until = link_slots(0)
+var duo_totals = {moon = 0.0, saved = 0.0, lotus = 0.0}
+var link_feedback = {}
 var link_saved := 0.0
 var link_sp := 0.0
 var last_link := -1
@@ -363,7 +365,7 @@ const BONDS = [
 	[3, 7, "幽明之境", "反击在最近敌人处蝶爆"],
 	[6, 2, "红月时计", "夜枪命中加速怀表"],
 	[8, 9, "式神连携", "飞猫爪追加折返斩"],
-	[11, 12, "月都药方", "银箭齐射并回复灵力"],
+	[11, 12, "月都药方", "银箭齐射回复4灵力"],
 	[13, 4, "花田剧场", "日轮从人偶处射出光束"],
 	[14, 15, "渡川审判", "渡船追击剩余生命最高者"],
 	[16, 17, "灼热地狱", "烈日灼烧近敌周围"],
@@ -461,6 +463,8 @@ func start_run():
 	bullet_speed = 1
 	doll_fire_cd = 0
 	reactions.fill(0)
+	duo_totals = {moon = 0.0, saved = 0.0, lotus = 0.0}
+	link_feedback.clear()
 	link_saved = 0
 	link_sp = 0
 	last_link = -1
@@ -665,9 +669,10 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 			treasures.on_chain(self)
 
 
-func beam(origin, target, power, color, source = -1, radius = 32, link = -1):
+func beam(origin, target, power, color, source = -1, radius = 32, link = -1, draw_beam = true):
 	var end = origin + origin.direction_to(target.p) * 1400
-	effect(origin, end, color, radius * 1.5)
+	if draw_beam:
+		effect(origin, end, color, radius * 1.5)
 	var count := 0
 	for e in enemies:
 		if (
@@ -712,7 +717,10 @@ func sp_limit():
 
 
 func gain_sp(value):
-	sp = minf(sp_limit(), sp + value * (0.75 if Treasures.DEW in treasures.held else 1.0))
+	var scaled = value * (0.75 if Treasures.DEW in treasures.held else 1.0)
+	var overflow = maxf(0, sp + scaled - sp_limit())
+	sp = minf(sp_limit(), sp + scaled)
+	return overflow
 
 
 func local_radius(radius):
@@ -1253,6 +1261,7 @@ func trigger_awakening(id):
 
 
 func reaction(id):
+	link_feedback.erase(id)
 	book.advance(self, id, book.FOUND)
 	reactions[id] += 1
 	link_until[id] = time + 1.6

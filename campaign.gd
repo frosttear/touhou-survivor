@@ -130,7 +130,17 @@ func super_depart(index):
 
 
 func candidates():
-	return roster if act >= 0 else super.candidates()
+	if act < 0:
+		return super.candidates()
+	# Keep the full roster for combat and old saves. Only draw enabled pairs.
+	var eligible = []
+	for i in BONDS.size():
+		if not bond_enabled[i]:
+			continue
+		for id in [BONDS[i][0], BONDS[i][1]]:
+			if id not in eligible:
+				eligible.append(id)
+	return roster.filter(func(id): return id in eligible and has_room(id))
 
 
 const STYLE_MASTERY = ["追加交叉贯穿光束", "爆炸后追加大范围余震", "连击后回斩首个目标", "横扫追加纵向贯穿", "回灵翻倍并在身边爆发"]
@@ -176,12 +186,19 @@ func draft():
 	if offers or pending() == 0:
 		return
 	assist_flash = 1.5
-	var tickets = weighted_candidates(roster)
+	var tickets = weighted_candidates(candidates())
 	tickets.shuffle()
 	for id in tickets:
 		if id not in offers:
 			offers.append(id)
 			if offers.size() == 3:
+				break
+
+	# Keep the original weighted roll unless every card misses a live opportunity.
+	if offers and not offers.any(func(id): return not bond_changes(id).is_empty()):
+		for id in tickets:
+			if bond_changes(id):
+				offers[randi_range(0, offers.size() - 1)] = id
 				break
 
 	var slot = planner.choice(self)
@@ -228,10 +245,11 @@ func graze():
 
 
 func spell():
+	var cleared_before = cleaned
 	var before = cast_count
 	super.spell()
 	if act >= 0 and cast_count > before and not watch_scarlet and not ceasefire:
-		Duo.fire(self, 16, nearest(player))
+		Duo.fire(self, 16, nearest(player), cleaned - cleared_before)
 
 
 func attacks(dt):
