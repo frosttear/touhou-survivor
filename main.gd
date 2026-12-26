@@ -1488,6 +1488,8 @@ func _draw():
 				sigil(e.p, 63, SKY)
 				if visiting():
 					director.Road.draw_visitor(self, e, e.p)
+				elif shade():
+					Manor.shadow(self, e.p)
 				elif phase == 4:
 					crystal(e.p, time, e.blink > 0)
 				else:

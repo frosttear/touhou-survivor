@@ -275,6 +275,10 @@ func attacks(dt):
 					blast_at(player, 150, 28, id)
 
 
+func shade():
+	return act >= 0 and incident == 0 and not in_ex and boss != null and not visiting()
+
+
 func visiting():
 	return boss != null and boss.has("guest")
 
@@ -343,6 +347,8 @@ func spawn_echo():
 	lines.clear()
 	if in_ex:
 		lines = Mountain.dialogue(self)
+	elif incident == 0 and card == 0:
+		lines = [[hero, "刚才还在馆里，怎么又有一个你？"], [3, "……停钟，翻页，张开翅膀……"], [hero, "连三个人的招式都混在一起了。你是残影！"]]
 	elif card == 0:
 		lines = [
 			[hero, Incidents.TRACE[incident]], [3, "……" + Incidents.STYLE[incident] + "……再演一遍。"]

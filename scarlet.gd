@@ -2,7 +2,8 @@ extends RefCounted
 
 const NAMES = [["交叉", "彩窗", "移窗"], ["斜雨", "钟摆", "报时"], ["穿梭", "对织", "展翼"], ["结茧", "回卷", "破茧"]]
 const COLORS = [Color("ff9eab"), Color("83dafa"), Color("ffc872")]
-const LEAD = 0.65
+const Timeline = preload("res://spell_timeline.gd")
+const LEAD = Timeline.LEAD
 # Time fractions within a verse. Entries are actions, never looped.
 const CUES = [
 	[0.0, 0.09, 0.19, 0.36, 0.53, 0.62, 0.79],
@@ -52,23 +53,27 @@ const SCORE = [
 
 
 static func verse(g):
-	return clampi(floori((g.phase_time + 0.000001) * 3.0 / g.duration), 0, 2)
+	return Timeline.section(g, CUES.size())
 
 
 static func wave(g):
-	var b = g.boss
-	var stage = verse(g)
-	var span = g.duration / 3.0
-	var age = g.phase_time - stage * span
-	if b.get("verse", 0) != stage:
-		b.verse = stage
-		g.beat = 0
-		g.cue("alert")
-	if g.beat >= CUES[stage].size() or age < LEAD + CUES[stage][g.beat] * (span - LEAD):
+	var n = Timeline.next_action(g, CUES)
+	if n < 0:
 		return
-	var n = g.beat
-	g.beat += 1
-	fire(g, b.p, SCORE[g.card][stage][n], stage, n)
+	var stage = verse(g)
+	var origin = g.boss.p
+	if g.card == 3 and stage == 2:
+		match n:
+			1:
+				g.Manor.knives(g, origin, n, 0.72)
+			3:
+				fire(g, origin, GLASS, stage, n)
+			7:
+				fire(g, origin, WING, stage, n)
+			_:
+				fire(g, origin, SCORE[g.card][stage][n], stage, n)
+	else:
+		fire(g, origin, SCORE[g.card][stage][n], stage, n)
 
 
 static func seam(g, n, road):
@@ -187,6 +192,9 @@ static func indicator(g):
 	var ink = COLORS[stage]
 	var age = g.phase_time - stage * g.duration / 3.0
 	g.label("第%d段 · %s" % [stage + 1, NAMES[g.card][stage]], 596, 44, 17, ink, 128, g.RIGHT)
+	var remaining = (stage + 1) * g.duration / 3.0 - g.phase_time
+	if stage < 2 and remaining < 1.1:
+		g.hud.draw_arc(g.boss.p, 66, 0, TAU * (1 - remaining / 1.1), 56, COLORS[stage + 1], 2, true)
 	if stage and age < LEAD:
 		var radius = 48 + age / LEAD * 60
 		g.hud.draw_arc(g.boss.p, radius, 0, TAU, 64, Color(ink, 1 - age / LEAD), 3, true)

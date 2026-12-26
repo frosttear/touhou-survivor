@@ -38,6 +38,15 @@ static func panel(v, id, center, size, accent, active, tilt):
 		uv.append((pt - center) / (size * 1.18) + Vector2(.5, .46))
 	if id == 3 and v.visiting():
 		h.draw_colored_polygon(points, Color.WHITE, uv, v.ALLY[v.boss.guest])
+	elif id == 3 and v.shade():
+		for i in [2, 1, 0]:
+			var moved = PackedVector2Array()
+			for pt in points:
+				moved.append(pt + Vector2(9 * i, 0))
+			h.draw_colored_polygon(
+				moved, Color(1, 0.28, 0.45, 0.74 if i == 0 else 0.23), uv, v.ALLY[6]
+			)
+		ice_wheel(v, center, side * 0.95, Color("ff3455"))
 	elif id == 3:
 		h.draw_colored_polygon(points, Color("14204bdd"))
 		ice_wheel(v, center, side * 0.86, accent)
@@ -128,6 +137,8 @@ static func dialogue(v):
 	var name = [v.HERO[0], v.HERO[1], "琪露诺", "冰晶的回声"][speaking]
 	if speaking == 3 and v.act >= 0:
 		name = v.ALLIES[v.boss.guest] if v.visiting() else ("无名山彦" if v.in_ex else "异变的回声")
+	if speaking == 3 and v.shade():
+		name = "红雾残影"
 	h.draw_rect(Rect2(116, 445, 238, 56), v.DARK)
 	v.trim(Rect2(116, 445, 238, 56), accent)
 	v.mid(name, 235, 483, 27, accent, true)

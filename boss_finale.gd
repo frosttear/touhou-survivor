@@ -64,7 +64,11 @@ func draw(v):
 		var b = a + (Vector2.UP if timeout else p.direction_to(a)) * (25 + 8 * (i % 5)) * k * k
 		v.draw_line(a, b, Color(ICE, (1 - k) * 0.56), 2)
 		v.diamond(b.x, b.y, 6 * (1 - k), v.WHITE)
-	if v.visiting() and v.incident == 0:
+	if v.shade():
+		v.Manor.shadow(v, p, 1 - u)
+		if t >= BREAK_AT:
+			burst(v, p, t - BREAK_AT, (t - BREAK_AT) / (duration - BREAK_AT), true, accent)
+	elif v.visiting() and v.incident == 0:
 		var wing = 1 if timeout else -1
 		var rise = pow(u, 2)
 		for j in 3:

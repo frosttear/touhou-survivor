@@ -245,11 +245,9 @@ static func leave(g):
 
 static func shoot(g):
 	var e = g.boss
-	var n = g.beat
-	var cues = [0.0, 0.12, 0.21, 0.36, 0.53, 0.6, 0.74, 0.87]
-	if n >= cues.size() or g.phase_time < 0.65 + cues[n] * (g.duration - 0.65):
+	var n = g.Scarlet.Timeline.next_action(g, [[0.0, 0.12, 0.21, 0.36, 0.53, 0.60, 0.74, 0.87]])
+	if n < 0:
 		return
-	g.beat += 1
 	if g.incident == 0:
 		var s = g.Scarlet
 		var actions = [

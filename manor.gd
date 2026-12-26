@@ -241,3 +241,10 @@ static func aura(g, e):
 			3,
 			true
 		)
+
+
+static func shadow(g, p, opacity = 1.0):
+	for s in [-1, 1]:
+		actor(g, p + Vector2(s * (22 + 12 * sin(g.phase_time * 2)), 6), 6, 0.23 * opacity, true)
+	actor(g, p, 6, 0.9 * opacity, true)
+	g.draw_arc(p, 54, g.time, g.time + PI * 1.6, 36, Color(g.ROSE, .8 * opacity), 2, true)
