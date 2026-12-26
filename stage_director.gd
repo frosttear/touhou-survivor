@@ -1,6 +1,7 @@
 extends RefCounted
 
 enum { SCOUT, FAN, DASH, SNIPER, RING, ELITE }
+const WARDEN_HP = 840
 const HP = [18, 32, 23, 28, 36, 420]
 const COLORS = [
 	Color("76c1ff"),
@@ -36,9 +37,69 @@ func dispatch(g, t, hall):
 		next = STARTS[section] + wave * BEATS[section]
 
 
+# Each wing has two escorts and a fan shooter. Mirror the same three
+# offsets on both sides so that aimed shots remain the only reactive part.
+const WINGS = [
+	[Vector2(86, 260), Vector2(180, 195), Vector2(274, 130)],
+	[Vector2(72, 158), Vector2(176, 275), Vector2(272, 158)],
+	[Vector2(98, 220), Vector2(186, 160), Vector2(266, 220)],
+	[Vector2(66, 215), Vector2(157, 215), Vector2(248, 215)],
+	[Vector2(212, 125), Vector2(150, 210), Vector2(88, 295)],
+	[Vector2(94, 138), Vector2(238, 196), Vector2(94, 254)],
+	[Vector2(74, 278), Vector2(148, 146), Vector2(226, 278)],
+	[Vector2(84, 140), Vector2(140, 232), Vector2(250, 275)]
+]
+
+
+func wing_slot(id, j, side):
+	if id < 0:
+		return Vector2(492 + side * (94 + 75 * j), 154 + 58 * j)
+	var v = WINGS[id][j]
+	match id:
+		1:
+			v = v.rotated(0.13 * sin(wave * PI / 2))
+		2:
+			v.y += side * 60 * cos(wave * PI)
+		3:
+			v.y += 65 * sin((wave + j) * PI / 2)
+		4:
+			v.x += 26 * (wave % 4)
+		5:
+			v.y += side * 40 * sin(wave * PI / 2)
+		6:
+			v.y = 424 - v.y if wave % 2 else v.y
+		7:
+			v = v.rotated([0.0, -0.21, 0.12, -0.08][wave % 4])
+	return Vector2(492 + side * v.x, v.y)
+
+
+# Change the shape of the three ranks without moving their firing times.
+func rank_slot(id, lane, row, side):
+	var v = Vector2(492 + lane * 235 + side * 58, 145 + 90 * row)
+	match id:
+		0:
+			v.x += side * (row - 1) * 57
+		1:
+			v.x += lane * (1 - row) * 70
+		2:
+			v.x += side * (65 if row == 1 else -48)
+		3:
+			v.y += 50 * cos((lane + wave) * PI / 2)
+		4:
+			v.y += 48 * (abs(lane) - 1)
+		5:
+			v += Vector2(side * (row - 1) * 48, lane * side * 46)
+		6:
+			v.y = 470 - v.y if side < 0 else v.y
+		7:
+			v.x += 68 * sin((wave + row) * PI / 2)
+	return v
+
+
 func lake_wave(g):
 	var side = 1 if wave % 2 == 0 else -1
 	var center = Vector2(492, 0)
+	var id = g.incident if g.act >= 0 else -1
 	match section:
 		0:
 			# Alternate the approach and leave a gap between the two wings.
@@ -53,23 +114,21 @@ func lake_wave(g):
 			# Mirrored wings cross the lake after firing.
 			for sign_x in [-1, 1]:
 				for j in 3:
-					var slot = center + Vector2(sign_x * (94 + 75 * j), 154 + 58 * j)
+					var slot = wing_slot(id, j, sign_x)
 					place(g, FAN if j == 1 else SCOUT, slot, sign_x)
 		2:
 			# Three vertical lanes reward lining up a piercing shot.
 			for j in [-1, 0, 1]:
-				var x = 492 + j * 235 + side * 58
-				place(
-					g, SNIPER if j == side else (RING if j == 0 else SCOUT), Vector2(x, 145), side
-				)
-				place(g, SCOUT, Vector2(x, 235), side)
-				place(g, SCOUT, Vector2(x, 325), side)
+				var lead = SNIPER if j == side else (RING if j == 0 else SCOUT)
+				for row in 3:
+					place(g, lead if row == 0 else SCOUT, rank_slot(id, j, row, side), side)
 		3:
 			for j in range(-2, 3):
 				place(g, SCOUT, Vector2(492 + j * 96, 230 + 28 * abs(j)), side)
 		4:
 			g.cue("alert")
-			g.announce("精英接近  ·  留意莲花弹")
+			if g.act < 0:
+				g.announce("精英接近  ·  留意莲花弹")
 			return
 		5:
 			if wave == 0:
@@ -77,7 +136,7 @@ func lake_wave(g):
 				if g.act >= 0 and g.enhanced:
 					var guard = g.enemies.back()
 					guard.warden = true
-					guard.hp = 840
+					guard.hp = WARDEN_HP
 			for j in [-2, -1, 1, 2]:
 				place(
 					g, FAN if j == side else SCOUT, Vector2(492 + 153 * j, 310 - abs(j) * 57), side
@@ -273,7 +332,7 @@ func warning(g, e, p):
 			p.y - 49,
 			70,
 			5,
-			e.hp / (840.0 if e.get("warden", false) else float(HP[ELITE])),
+			e.hp / (float(WARDEN_HP) if e.get("warden", false) else float(HP[ELITE])),
 			c
 		)
 	if e.aim == Vector2.ZERO or e.dash > 0 or e.role == SCOUT:

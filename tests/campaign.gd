@@ -23,6 +23,7 @@ static func play_card(t, g, timeout = false):
 
 
 static func run(t):
+	road_formations(t)
 	var g = Scene.new()
 	var slot = "user://route-%d.cfg" % Time.get_ticks_usec()
 	g.book.path = slot
@@ -459,3 +460,47 @@ static func final_paths(t, g):
 				),
 				"EX trade or score mismatch"
 			)
+
+
+static func road_formations(t):
+	var g = Scene.new()
+	for act in 3:
+		g.act = act
+		for hard in [false, true]:
+			g.hard = hard
+			var reference = []
+			var wings = []
+			var ranks = []
+			for id in g.Incidents.NAMES.size():
+				g.incident = id
+				for replay in 2:
+					g.director.section = -1
+					g.enemies.clear()
+					g.player = Vector2(200 + replay * 550, 570)
+					g.director.dispatch(g, g.BOSS_AT, false)
+					var schedule = []
+					var wing = []
+					var rank = []
+					for e in g.enemies:
+						schedule.append([e.born, e.role, e.cd])
+						t.check(g.AREA.has_point(e.slot), "Formation outside field")
+						if e.route == 1:
+							wing.append(e.slot)
+						if e.route == 2:
+							rank.append(e.slot)
+					if reference.is_empty():
+						reference = schedule
+					t.check(reference == schedule, "Incident changed wave timing or enemy roles")
+					if replay == 0:
+						t.check(
+							wing not in wings and rank not in ranks, "Duplicate incident formation"
+						)
+						wings.append(wing)
+						ranks.append(rank)
+					else:
+						t.check(
+							wing == wings[id] and rank == ranks[id], "Formation changed on replay"
+						)
+	g.field.free()
+	g.hud.free()
+	g.free()

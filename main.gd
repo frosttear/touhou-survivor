@@ -2090,6 +2090,44 @@ func spell_clock():
 	bar(x - 43, 61, 86, 3, left / (duration if act >= 0 else SPELL_LIMITS[phase]), ink)
 
 
+func road_status():
+	var elapsed = time - stage_origin
+	var remaining = ceili(BOSS_AT - elapsed)
+	for e in enemies:
+		if e.get("role", -1) != director.ELITE or e.hp <= 0:
+			continue
+		var warden = e.get("warden", false)
+		var limit = director.WARDEN_HP if warden else director.HP[director.ELITE]
+		var goal = "强化精英  ·  击破取得异源之证" if warden else "精英  ·  击破恢复两格生命"
+		var left = ceili(e.born + e.expiry - time) if e.has("expiry") else remaining
+		var ink = ROSE if warden or left <= 3 else GOLD
+		mid(goal + "    /    %d 秒后撤退" % maxi(0, left), 492, 45, 19, ink)
+		bar(257, 53, 468, 5, e.hp / float(limit), ink)
+		return
+	var section = clampi(director.section, 0, director.STARTS.size() - 1)
+	var step = ["先锋", "两翼夹击", "纵队推进", "精英前哨", "精英接近", "最后攻势"][section]
+	var ink = Incidents.INK[incident]
+	mid(
+		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  首领还有 %d 秒" % remaining,
+		492,
+		45,
+		16,
+		ink
+	)
+	for i in director.STARTS.size():
+		var start = director.STARTS[i]
+		var end = director.STARTS[i + 1] if i + 1 < director.STARTS.size() else BOSS_AT
+		var scale = 468.0 / BOSS_AT
+		bar(
+			257 + start * scale,
+			54,
+			(end - start) * scale - 3,
+			4,
+			clampf((elapsed - start) / (end - start), 0, 1),
+			ink
+		)
+
+
 func stage_status():
 	if practice:
 		if player.y > 110:
@@ -2114,18 +2152,7 @@ func stage_status():
 				)
 				bar(257, 53, 468, 5, boss.hp / float(max_health), Incidents.INK[incident])
 			else:
-				mid(
-					(
-						route_name()
-						+ "    /    "
-						+ PACT_NAMES[pact]
-						+ "    /    %d 秒" % ceili(BOSS_AT - hall_time)
-					),
-					492,
-					50,
-					18,
-					Incidents.INK[incident]
-				)
+				road_status()
 	elif phase == 3:
 		if player.y > 100:
 			mid(
@@ -2148,15 +2175,13 @@ func stage_status():
 		bar(294, 53, 431, 5, boss.hp / MAX_BOSS, SKY)
 	elif phase == 0 and player.y > 95:
 		mid("首领降临    %02d 秒" % ceili(BOSS_AT - time), 492, 53, 17, MUTED)
-	if phase == 0 and 46 <= time - stage_origin and time - stage_origin < 48:
+	var elapsed = time - stage_origin
+	var first_elite = act == 2 and elapsed >= 24 and elapsed < 26
+	if phase == 0 and (first_elite or (46 <= elapsed and elapsed < 48)):
 		var warning_y = 103 if player.y > 137 else 623
 		hud.draw_rect(Rect2(283, warning_y - 30, 418, 42), DARK)
 		mid(
-			(
-				"强化精英  ·  击破可得异源之证"
-				if enhanced
-				else "精英接近  ·  击破恢复两点生命" if act >= 0 else "精英接近  ·  击破恢复两点生命"
-			),
+			"强化精英  ·  击破可得异源之证" if enhanced and not first_elite else "精英接近  ·  击破恢复两格生命",
 			492,
 			warning_y,
 			21,
