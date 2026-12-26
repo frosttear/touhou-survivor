@@ -18,7 +18,10 @@ static func active(g):
 
 
 static func hover(g):
-	if g.mode == g.Mode.ROUTE and g.planner.ENTRY.has_point(g.mouse):
+	if (
+		g.mode == g.Mode.ROUTE
+		and (g.planner.ENTRY.has_point(g.mouse) or g.detour.ENTRY.has_point(g.mouse))
+	):
 		return true
 	if g.mode == g.Mode.ENDING:
 		return CONTINUE.has_point(g.mouse)
@@ -51,7 +54,15 @@ static func tap(g, pos):
 		return false
 	if g.page_guard > 0:
 		return true
-	if g.mode == g.Mode.ROUTE and g.planner.tap(g, pos):
+	if (
+		g.mode == g.Mode.ROUTE
+		and (
+			g.detour.tap(g, pos)
+			if g.detour.opened
+			else (g.planner.tap(g, pos) or g.detour.tap(g, pos))
+		)
+	):
+		g.checkpoint.save(g, true)
 		return true
 	if g.mode == g.Mode.ENDING:
 		if CONTINUE.has_point(pos):
@@ -78,7 +89,18 @@ static func tap(g, pos):
 
 
 static func key(g, k):
-	if g.mode == g.Mode.ROUTE and (g.page_guard > 0 or g.planner.key(g, k)):
+	if (
+		g.mode == g.Mode.ROUTE
+		and (
+			g.page_guard > 0
+			or (
+				g.detour.key(g, k)
+				if g.detour.opened
+				else (g.planner.key(g, k) or g.detour.key(g, k))
+			)
+		)
+	):
+		g.checkpoint.save(g, true)
 		return true
 	if g.mode == g.Mode.ENDING:
 		if k in [KEY_ENTER, KEY_KP_ENTER]:
@@ -110,9 +132,17 @@ static func key(g, k):
 static func draw(g):
 	g.hud.draw_rect(g.FULL, Color("061025d9"))
 	if g.mode == g.Mode.ROUTE:
+		if g.detour.opened:
+			g.detour.draw(g)
+			return
 		if g.planner.opened:
 			g.planner.draw(g)
 			return
+		g.button(
+			g.detour.ENTRY,
+			"岔路 · " + g.detour.TITLES[g.detour.chosen] + ("" if g.touch_ui else " [Y]"),
+			g.detour.chosen != 0
+		)
 		g.button(
 			g.planner.ENTRY,
 			("自动招募" if g.planner.automatic else "羁绊规划") + ("" if g.touch_ui else " [P]"),

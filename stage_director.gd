@@ -150,10 +150,18 @@ func lake_wave(g):
 		place(g, SNIPER, Vector2(492 + side * 340, 119), side)
 	if g.act >= 1 and section in [1, 2, 5] and wave % 2 == 0:
 		place(g, FAN, Vector2(492 - side * 298, 174), -side)
-	if g.act >= 2:
-		if section == 2 and wave == 0:
+	if section == 2 and wave == 0 and g.act >= 0:
+		var challenge = g.detour.active(g, g.detour.ELITE)
+		if challenge or g.act >= 2:
 			place(g, ELITE, Vector2(492, 130), 1)
-			g.enemies.back().expiry = 14
+			var elite = g.enemies.back()
+			elite.expiry = 14
+			if challenge:
+				elite.detour = true
+				elite.hp = WARDEN_HP
+				g.cue("alert")
+				g.announce("强化精英 · 40秒前击破加8000分")
+	if g.act >= 2:
 		if section == 5 and wave % 3 == 1:
 			place(g, RING, Vector2(492 - side * 92, 220), -side)
 	if g.hard and section in [1, 2, 5]:
@@ -222,7 +230,7 @@ func lake_move(g, e):
 					e.p, Vector2.from_angle(i * TAU / 16) * 118, g.Field.LILAC, e.side * 0.38
 				)
 		ELITE:
-			if e.get("warden", false):
+			if e.get("warden", false) or e.get("detour", false):
 				g.field.fan(e.p, e.p.angle_to_point(g.player), 7, 0.22, 161, true)
 			if Road.is_visitor(g, e):
 				Road.volley(g, e)
@@ -342,7 +350,14 @@ func warning(g, e, p):
 			p.y - 49,
 			70,
 			5,
-			e.hp / (float(WARDEN_HP) if e.get("warden", false) else float(HP[ELITE])),
+			(
+				e.hp
+				/ (
+					float(WARDEN_HP)
+					if (e.get("warden", false) or e.get("detour", false))
+					else float(HP[ELITE])
+				)
+			),
 			c
 		)
 	if e.aim == Vector2.ZERO or e.dash > 0 or e.role == SCOUT:

@@ -84,6 +84,7 @@ func preview():
 	enhanced = false
 	inspecting = false
 	incident = itinerary[act]
+	detour.roll(self)
 	pact_choices = [Pact.MIST, Pact.NIGHT, Pact.SNOW]
 	pact_choices.shuffle()
 	pact_choices[2] = Pact.NONE
@@ -114,6 +115,7 @@ func depart(index):
 	reward_available = false
 	bullet_speed = 1
 	night_stop = false
+	detour.depart(self)
 	for threshold in AID_KILLS[act]:
 		limits.append(kills + threshold)
 
@@ -204,6 +206,8 @@ func hurt(contact = false):
 func graze():
 	var before = counters
 	super.graze()
+	if detour.active(self, detour.CLUE) and grazes - detour.start_grazes >= 12:
+		detour.award(self, 5000)
 	if counters > before and bond_enabled[8] and levels[7] and levels[3]:
 		var target = nearest(player)
 		reaction(8)
@@ -512,6 +516,8 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 		return
 	var was_alive = e.hp > 0
 	super.damage(e, amount, source, link)
+	if was_alive and e.hp <= 0 and e.get("detour", false) and detour.active(self, detour.ELITE):
+		detour.award(self, 8000)
 	if (
 		investigating
 		and enhanced

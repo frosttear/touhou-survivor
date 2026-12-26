@@ -255,6 +255,7 @@ var combos := 0
 var attack_cd := 0.0
 const Treasures = preload("res://treasures.gd")
 var treasures
+var detour = preload("res://detour.gd").new()
 var director = preload("res://stage_director.gd").new()
 var hard := false
 var timers := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -327,6 +328,7 @@ var flash := 0.0
 
 
 func start_run():
+	detour = preload("res://detour.gd").new()
 	bond_enabled = book.begin_run()
 	for i in range(6, BONDS.size()):
 		bond_enabled[i] = false

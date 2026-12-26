@@ -7,6 +7,7 @@ static func run(t):
 	drills(t, g)
 	links(t, g)
 	planning(t, g)
+	events(t, g)
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -153,3 +154,76 @@ static func planning(t, g):
 	c.pending = c.decode(g, c.encode(c.capture(g, g.mode)))
 	c.resume(g)
 	t.check(g.planner.automatic and g.planner.order == [0], "planning restore")
+
+
+static func reload_game(g):
+	var c = g.checkpoint
+	c.pending = c.decode(g, c.encode(c.capture(g, g.mode)))
+	c.resume(g)
+	if g.mode == g.Mode.PAUSE:
+		g.mode = g.Mode.PLAY
+	g.page_guard = 0
+
+
+static func events(t, g):
+	var seen = []
+	for a in 8:
+		for b in 8:
+			if a == b:
+				continue
+			g.plan()
+			g.itinerary = [a, b, (b + 2) % 8 if (b + 1) % 8 == a else (b + 1) % 8]
+			g.act = 1
+			g.levels[2] = 1
+			g.treasures.take(g, g.treasures.deck.find(g.Treasures.LOTUS))
+			g.preview()
+			if g.detour.story not in seen:
+				seen.append(g.detour.story)
+	t.check(seen.size() == 4, "event distribution")
+	for kind in 6:
+		g.plan()
+		g.act = 1
+		g.sp = 0
+		g.levels[2] = 1
+		g.treasures.take(g, g.treasures.deck.find(g.Treasures.LOTUS))
+		g.preview()
+		g.page_guard = 0
+		var d = g.detour
+		if kind >= 2:
+			d.story = kind
+		g.RouteUI.key(g, KEY_Y)
+		g.tap(d.box(mini(kind, 2)).get_center())
+		reload_game(g)
+		t.check(
+			g.detour.chosen == kind and g.detour.story == d.story and g.detour.gift == d.gift,
+			"saved fork"
+		)
+		g.depart(2)
+		if kind == d.TRADE:
+			t.check(g.treasures.held == [d.gift], "exchange")
+		if kind == d.VISITOR:
+			t.check(g.sp == 30, "visitor")
+		if kind == d.PARTNER:
+			t.check(g.levels[2] == 2, "partner")
+		if kind == d.CLUE:
+			for j in 13:
+				g.graze_cd = 0
+				g.graze()
+			t.check(g.detour.points == 5000, "clue reward")
+		if kind == d.ELITE:
+			g.time = g.stage_origin + 26
+			g.director.dispatch(g, 26, false)
+			var elite = g.enemies.filter(func(e): return e.get("detour", false))
+			t.check(elite.size() == 1 and elite[0].hp == 840, "elite spawn")
+			g.time = g.stage_origin + 40
+			t.check(not g.detour.active(g, d.ELITE), "late reward")
+			g.time -= 0.01
+			g.damage(elite[0], 1000)
+			t.check(g.detour.points == 8000, "elite points")
+		var state = [g.levels.duplicate(), g.treasures.held.duplicate(), g.sp, g.stats.score(g)]
+		reload_game(g)
+		g.detour.depart(g)
+		t.check(
+			g.detour.departed and state == [g.levels, g.treasures.held, g.sp, g.stats.score(g)],
+			"event repeated"
+		)

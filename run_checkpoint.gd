@@ -155,6 +155,7 @@ func capture(g, mode):
 		)
 	return {
 		format = FORMAT,
+		detour = extract(g.detour, g.detour.KEYS),
 		goals = g.planner.order,
 		auto_aid = g.planner.automatic,
 		link_saved = g.link_saved,
@@ -245,6 +246,28 @@ func decode(g, raw):
 		return {}
 	for i in data.get("goals", []):
 		if not i is int or i not in range(g.BONDS.size()):
+			return {}
+	if data.has("detour"):
+		var d = data.detour
+		if not d is Dictionary or not d.has_all(g.detour.KEYS):
+			return {}
+		for k in g.detour.KEYS:
+			if typeof(d[k]) != typeof(g.detour.get(k)):
+				return {}
+		if d.story not in range(2, 6) or d.chosen not in [0, 1, d.story]:
+			return {}
+		if (
+			d.story == g.detour.TRADE
+			and (
+				d.old not in range(g.Treasures.NAMES.size())
+				or d.gift not in range(g.Treasures.NAMES.size())
+			)
+		):
+			return {}
+		if (
+			d.story == g.detour.PARTNER
+			and (not data.state.levels is Array or d.partner not in range(data.state.levels.size()))
+		):
 			return {}
 	var s = data.state
 	if s.hero not in [0, 1] or s.act not in [-1, 0, 1, 2] or s.hp <= 0:
@@ -380,6 +403,10 @@ func resume(g):
 			g.book.file.set_value("bonds", g.book.IDS[i], data.highlights[i])
 	g.start_run()
 	apply_values(g, state_keys, data.state)
+	if data.has("detour"):
+		apply_values(g.detour, g.detour.KEYS, data.detour)
+	elif data.mode == "ROUTE":
+		g.detour.roll(g)
 	g.planner.order = data.get("goals", [])
 	g.planner.automatic = data.get("auto_aid", false)
 	g.link_saved = data.get("link_saved", 0.0)

@@ -678,6 +678,8 @@ func result(g, data, archive):
 	g.mid(("困难" if data.hard else "普通") + "  ·  得分", 1154, 161, 21, g.GOLD)
 	g.mid(str(data.score), 1154, 209, 32, g.WHITE, true)
 	g.mid(("当时最高  %d" if archive else "最高  %d") % data.best, 1154, 247, 17, g.MUTED)
+	if data.get("detour_points", 0):
+		g.mid("含岔路奖励 %d 分" % data.detour_points, 1154, 275, 16, g.SKY)
 	if data.highlight:
 		g.mid(data.highlight, 640, 582 if archive else 648, 16, g.SKY)
 	var id = data.lead

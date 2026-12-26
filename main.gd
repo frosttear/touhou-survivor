@@ -2171,6 +2171,9 @@ func road_status():
 		var warden = e.get("warden", false)
 		var limit = director.WARDEN_HP if warden else director.HP[director.ELITE]
 		var goal = "强化精英  ·  击破取得异源之证" if warden else "精英  ·  击破恢复两格生命"
+		if e.get("detour", false):
+			limit = director.WARDEN_HP
+			goal = "岔路精英 · 击破回两格生命并加8000分"
 		if director.Road.is_visitor(self, e):
 			var name = ALLIES[director.Road.visitor(incident, act)]
 			goal = name + (" · 击破取得异源之证" if warden else " · 击破恢复两格生命")
@@ -2296,6 +2299,17 @@ func stage_status():
 		hud.draw_rect(Rect2(492 - half, 73, half * 2, 40), Color("101932df"))
 		diamond(504 - half, 93, 4, GOLD)
 		mid(text, 492, 100, 18, GOLD)
+	elif player.y > 137 and banner_t <= 0 and detour.active(self, detour.CLUE):
+		mid(
+			(
+				"隐藏调查 · 擦弹 %d/12 · 剩余 %d 秒"
+				% [grazes - detour.start_grazes, ceili(40 - time + stage_origin)]
+			),
+			492,
+			98,
+			18,
+			GOLD
+		)
 	elif banner_t > 0 and player.y > 137:
 		hud.draw_rect(Rect2(293, 74, 398, 43), Color("07132cce"))
 		mid(banner, 492, 103, 20, GOLD, true)

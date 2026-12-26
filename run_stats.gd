@@ -103,7 +103,8 @@ func on_graze(g):
 
 func score(g):
 	return (
-		g.kills * 50
+		g.detour.points
+		+ g.kills * 50
 		+ g.grazes * 120
 		+ g.captures * 3500
 		+ g.peak * 1000

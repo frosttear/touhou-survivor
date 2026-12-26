@@ -222,7 +222,7 @@ func on_hit(g):
 func on_kill(g):
 	if ELIXIR in held:
 		elixir_kills += 1
-	if elixir_kills > 0 and elixir_kills % 35 == 0 and g.hp < 5:
+	if ELIXIR in held and elixir_kills > 0 and elixir_kills % 35 == 0 and g.hp < 5:
 		g.hp += 1
 		mark(g, ELIXIR)
 	if LOTUS in held:
