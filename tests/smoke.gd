@@ -2088,6 +2088,7 @@ func check_bond_save():
 
 
 func _initialize():
+	preload("res://tests/checkpoint.gd").run(self)
 	check_history_pages()
 	check_damage_sources()
 	check_reserve_wheel()

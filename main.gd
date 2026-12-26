@@ -1,6 +1,7 @@
 extends "res://campaign.gd"
 const RouteUI = preload("res://route_ui.gd")
 
+var checkpoint = preload("res://run_checkpoint.gd").new()
 var journal = preload("res://journal_ui.gd").new()
 
 const Soundtrack = preload("res://soundtrack.gd")
@@ -473,6 +474,7 @@ func choose_trial(index):
 	fork_guard = 0
 	skip_pending = false
 	super.choose_trial(index)
+	checkpoint.save(self, true)
 
 
 func complete_phase():
@@ -494,7 +496,18 @@ func finish_trial():
 	reset_meters()
 
 
+func pick_gift(index):
+	var first = opening
+	super.pick_gift(index)
+	if first and not opening and checkpoint.path:
+		checkpoint.begin(self)
+	else:
+		checkpoint.save(self, true)
+
+
 func start_run():
+	checkpoint.active = false
+	checkpoint.confirmation = ""
 	damage_tab = -1
 	standby_view = false
 	card_select = 0
@@ -528,6 +541,8 @@ func _ready():
 	music = Soundtrack.new()
 	add_child(music)
 	book.open(self)
+	if get_tree().current_scene == self:
+		checkpoint.open(self)
 	touch_ui = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(clear_controls)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -571,6 +586,7 @@ func confirm_choice(index):
 		card_select = 0
 	else:
 		pick(index)
+	checkpoint.save(self, true)
 
 
 func standby_box():
@@ -603,6 +619,7 @@ func read_offers(slot = 0, stored = false):
 
 
 func _exit_tree():
+	checkpoint.save(self, true)
 	if background_callback != null:
 		var doc = JavaScriptBridge.get_interface("document")
 		doc.removeEventListener("visibilitychange", background_callback)
@@ -627,12 +644,15 @@ func background_pause():
 	clear_controls()
 	if mode in [Mode.PLAY, Mode.RETREAT, Mode.DIALOGUE, Mode.DECLARE, Mode.FINALE]:
 		pause_game()
+	else:
+		checkpoint.save(self, true)
 
 
 func pause_game():
 	resume_mode = mode
 	clear_controls(true)
 	mode = Mode.PAUSE
+	checkpoint.save(self, true)
 
 
 func practice_switch():
@@ -666,8 +686,36 @@ func music_button(rect):
 	button(rect, title if touch_ui else title + "    [ M ]", false)
 
 
+func continue_menu(key, point = null):
+	if mode != Mode.MENU or not checkpoint.pending:
+		return false
+	if checkpoint.confirmation:
+		if key == KEY_ESCAPE or (point != null and checkpoint.CANCEL.has_point(point)):
+			checkpoint.confirmation = ""
+		elif (
+			key in [KEY_ENTER, KEY_KP_ENTER]
+			or (point != null and checkpoint.REPLACE.has_point(point))
+		):
+			if checkpoint.confirmation == "classic":
+				start_classic()
+			else:
+				plan()
+		return true
+	if key == KEY_R or (point != null and checkpoint.ACTION.has_point(point)):
+		checkpoint.resume(self)
+	elif key in [KEY_ENTER, KEY_KP_ENTER] or (point != null and START.has_point(point)):
+		checkpoint.confirmation = "route"
+	elif key == KEY_C or (point != null and RouteUI.CLASSIC.has_point(point)):
+		checkpoint.confirmation = "classic"
+	else:
+		return false
+	return true
+
+
 func tap(point: Vector2, pointer := MOUSE_POINTER):
 	mouse = point
+	if continue_menu(KEY_NONE, point):
+		return
 	var tab = damage_at(point)
 	if tab >= 0:
 		damage_tab = tab
@@ -764,6 +812,22 @@ func touch_id(index: int) -> int:
 
 
 func _input(event):
+	if event is InputEventKey and event.echo:
+		return
+	handle_input(event)
+	if (
+		checkpoint.active
+		and (
+			event is InputEventKey
+			or event is InputEventScreenTouch
+			or event is InputEventMouseButton
+		)
+		and event.is_pressed()
+	):
+		checkpoint.save(self, mode in [Mode.GIFT, Mode.ROUTE])
+
+
+func handle_input(event):
 	if event is InputEventScreenTouch:
 		var finger_id = touch_id(event.index)
 		touch_ui = true
@@ -825,9 +889,11 @@ func _input(event):
 		else:
 			stick.release(MOUSE_POINTER)
 		return
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if not event is InputEventKey or not event.pressed:
 		return
 	var k = event.keycode
+	if continue_menu(k):
+		return
 	if RouteUI.key(self, k) or journal.key(self, k):
 		return
 	if k == KEY_V and can_read_offers(true):
@@ -985,6 +1051,7 @@ func _process(dt):
 		spell_flash = maxf(0, spell_flash - dt)
 	book.track(self)
 	book.finish(self)
+	checkpoint.save(self)
 	music.update(self, dt)
 	position = Vector2.ZERO
 	if mode == Mode.FINALE and shake_enabled and not finale.timeout:
@@ -1008,6 +1075,7 @@ func _process(dt):
 				or DIFFICULTY.has_point(mouse)
 				or PRACTICE.has_point(mouse)
 				or START.has_point(mouse)
+				or (checkpoint.pending and checkpoint.ACTION.has_point(mouse))
 				or GUIDE.has_point(mouse)
 			)
 		Mode.PLAY:
@@ -1516,15 +1584,20 @@ func menu():
 	if hard:
 		label("交错增援", 513, 137, 15, GOLD)
 		label("符卡追加对射", 513, 160, 15, GOLD)
-	yin(Vector2(92, 438), 18, GOLD)
-	label("异 变 调 查    /    E C H O E S", 128, 445, 17, GOLD)
-	line(404, 438, 500, 438, GOLD)
-	diamond(502, 438, 4, GOLD)
-	label("幻想乡", 65, 568, 106, WHITE, -1, 0, true)
-	draw_rect(Rect2(413, 482, 41, 84), Color("ab2144"))
-	draw_rect(Rect2(416, 485, 35, 78), GOLD, false)
-	for i in 2:
-		mid("异变"[i], 434, 516 + i * 35, 25, WHITE, true)
+	if checkpoint.warning:
+		mid(checkpoint.warning, 315, 608, 15, ROSE)
+	if checkpoint.pending:
+		checkpoint.draw(self)
+	else:
+		yin(Vector2(92, 438), 18, GOLD)
+		label("异 变 调 查    /    E C H O E S", 128, 445, 17, GOLD)
+		line(404, 438, 500, 438, GOLD)
+		diamond(502, 438, 4, GOLD)
+		label("幻想乡", 65, 568, 106, WHITE, -1, 0, true)
+		draw_rect(Rect2(413, 482, 41, 84), Color("ab2144"))
+		draw_rect(Rect2(416, 485, 35, 78), GOLD, false)
+		for i in 2:
+			mid("异变"[i], 434, 516 + i * 35, 25, WHITE, true)
 	button(PRACTICE, "擦弹练习" if touch_ui else "擦弹练习   [ T ]", false)
 	line(646, 101, 799, 101, GOLD)
 	diamond(800, 101, 5, GOLD)
@@ -1593,6 +1666,15 @@ func render_hud():
 			if mode == Mode.PAUSE:
 				hud.draw_rect(FULL, Color("040920d8"))
 				mid("暂时休息", 640, 193, 52, GOLD, true)
+				if checkpoint.active:
+					var message = "已保存本局，返回选角后可继续调查" if not trial_active else "已保存本局，重新载入将从耐久宣告开始"
+					mid(
+						checkpoint.warning if checkpoint.warning else message,
+						640,
+						226,
+						17,
+						ROSE if checkpoint.warning else GOLD
+					)
 				mid(
 					(
 						"耐久符卡 · 仅可移动、低速集中与擦弹"

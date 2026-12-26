@@ -1,0 +1,179 @@
+extends RefCounted
+const Game = preload("res://main.gd")
+
+
+static func dispose(g):
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
+static func reload_game(t, g, location):
+	g.checkpoint.save(g, true)
+	var next = Game.new()
+	next.checkpoint.open(next, location)
+	t.check(not next.checkpoint.pending.is_empty(), "No checkpoint " + next.checkpoint.warning)
+	if not next.checkpoint.pending:
+		dispose(next)
+		return g
+	next.tap(next.checkpoint.ACTION.get_center())
+	dispose(g)
+	return next
+
+
+static func run(t):
+	var path = "user://test-continue-%d.dat" % Time.get_ticks_usec()
+	var g = Game.new()
+	g.checkpoint.open(g, path)
+	g.hero = 1
+	g.hard = true
+	g.plan()
+	g.depart(2)
+	g.pick_gift(2)
+	t.check(g.checkpoint.active and FileAccess.file_exists(path), "Missing opening checkpoint")
+	g.kills = 12
+	g.draft()
+	g.read_offers(0)
+	var aid = g.offers[0]
+	g.confirm_choice(0)
+	var held = g.treasures.held.duplicate()
+	var itinerary = g.itinerary.duplicate()
+	g.hp = 3
+	g.sp = 54
+	g.time = 4.95
+	g.checkpoint.save(g)
+	t.check(g.checkpoint.pending.state.time == 0, "Early periodic save")
+	g.time = 6.25
+	g.checkpoint.save(g)
+	t.check(g.checkpoint.pending.state.time == 6.25, "Periodic checkpoint missing")
+	g.stats.direct[g.Origin.SHOT] = 500
+	g.field.shard(g.player, Vector2.UP * 78, g.Field.ICE, 0.5)
+	g.field.bullets[0].grazed = true
+	g.background_pause()
+	g = reload_game(t, g, path)
+	t.check(
+		(
+			g.mode == g.Mode.PAUSE
+			and g.resume_mode == g.Mode.PLAY
+			and g.hp == 3
+			and g.sp == 54
+			and g.time == 6.25
+			and g.hero == 1
+			and g.hard
+		),
+		"Lost player"
+	)
+	t.check(
+		(
+			g.treasures.held == held
+			and g.levels[aid] == 1
+			and g.upgrades == 1
+			and not g.pending()
+			and g.itinerary == itinerary
+			and g.stats.direct.get(g.Origin.SHOT) == 500
+		),
+		"Lost build"
+	)
+	t.check(g.field.bullets.size() == 1 and g.field.bullets[0].grazed, "Lost bullets")
+	g.mode = g.resume_mode
+	g.step(0.02, Vector2.ZERO, false)
+	g.begin_card()
+	g = reload_game(t, g, path)
+	t.check(
+		g.mode in [g.Mode.DIALOGUE, g.Mode.DECLARE] and g.boss and is_same(g.boss, g.enemies[0]),
+		"Boss not linked"
+	)
+	g.advance_dialogue(true)
+	g.tick_intro(2)
+	g.player = g.boss.p + Vector2.DOWN * 100
+	g.shoot(g.player, g.boss, 0)
+	g.shots.back().hits.append(g.boss)
+	g.activate()
+	g = reload_game(t, g, path)
+	t.check(
+		(
+			g.mode == g.Mode.PAUSE
+			and is_same(g.boss, g.shots.back().lock)
+			and is_same(g.boss, g.shots.back().hits[0])
+		),
+		"Shot target not linked"
+	)
+	g.mode = g.resume_mode
+	g.boss.hp = 0
+	g.step(0.02, Vector2.ZERO, false)
+	g = reload_game(t, g, path)
+	t.check(g.mode == g.Mode.FINALE and g.finale != null, "Lost boss finale")
+	g.tick_intro(2)
+	t.check(g.card == 1 and g.mode == g.Mode.DECLARE, "Duplicate spell")
+	g.clear_arena()
+	g.mode = g.Mode.FORK
+	g.choose_trial(g.Trial.BOLD)
+	g.trial_time = 9.0
+	g.close_rings()
+	g = reload_game(t, g, path)
+	t.check(
+		g.trial_active and g.trial_time == 0 and g.trial_intro > 0 and g.mode == g.Mode.PAUSE,
+		"Trial restart"
+	)
+	g.mode = g.resume_mode
+	g.finish_trial()
+	var candidates = g.treasures.choices.duplicate()
+	g = reload_game(t, g, path)
+	t.check(
+		g.mode == g.Mode.GIFT and g.treasures.choices == candidates and g.fork_guard > 0,
+		"Rerolled gifts"
+	)
+	g.pick_gift(1)
+	var pacts = g.pact_choices.duplicate()
+	g = reload_game(t, g, path)
+	t.check(
+		(
+			g.mode == g.Mode.ROUTE
+			and g.act == 1
+			and g.pact_choices == pacts
+			and g.treasures.held.size() == 2
+		),
+		"Lost next act"
+	)
+	g.depart(2)
+	g.pause_game()
+	g.mode = g.Mode.MENU
+	g.tap(g.START.get_center())
+	t.check(g.mode == g.Mode.MENU and g.checkpoint.confirmation == "route", "No overwrite prompt")
+	g.tap(g.checkpoint.CANCEL.get_center())
+	g.start_practice()
+	g.checkpoint.save(g, true)
+	g = reload_game(t, g, path)
+	t.check(
+		not g.practice and g.act == 1 and g.treasures.held.size() == 2,
+		"Practice overwrote snapshot"
+	)
+	g.act = 2
+	g.investigating = true
+	g.evidence.assign([0, 1, 2])
+	g.mode = g.Mode.GATE
+	g = reload_game(t, g, path)
+	t.check(g.mode == g.Mode.GATE and g.evidence.size() == 3, "Lost EX gate")
+	g.enter_ex()
+	g = reload_game(t, g, path)
+	t.check(g.in_ex and g.card_count == 6 and g.boss and g.mode == g.Mode.DIALOGUE, "Lost EX entry")
+	g.mode = g.Mode.RESULT
+	g.checkpoint.save(g)
+	t.check(
+		not g.checkpoint.pending and not FileAccess.file_exists(path), "Save survived settlement"
+	)
+	g.start_classic()
+	g.pick_gift(0)
+	g = reload_game(t, g, path)
+	t.check(g.mode == g.Mode.PAUSE and g.act == -1 and g.levels.size() == 6, "Lost classic")
+	var data = g.checkpoint.pending.duplicate(true)
+	data.format = 900
+	t.check(
+		(
+			not g.checkpoint.decode(g, g.checkpoint.encode(data))
+			and not g.checkpoint.decode(g, "incomplete")
+		),
+		"Unsupported version accepted"
+	)
+	g.checkpoint.finish()
+	dispose(g)
