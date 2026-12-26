@@ -1,4 +1,5 @@
 extends RefCounted
+const Road = preload("res://road_encounter.gd")
 
 enum { SCOUT, FAN, DASH, SNIPER, RING, ELITE }
 const WARDEN_HP = 840
@@ -219,6 +220,11 @@ func lake_move(g, e):
 		ELITE:
 			if e.get("warden", false):
 				g.field.fan(e.p, e.p.angle_to_point(g.player), 7, 0.22, 161, true)
+			if Road.is_visitor(g, e):
+				Road.volley(g, e)
+				e.aim = Vector2.ZERO
+				e.rounds += 1
+				return
 			# Six scalloped petals alternate with a half-petal phase shift.
 			for i in 48:
 				var a = i * TAU / 48

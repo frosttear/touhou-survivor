@@ -551,7 +551,9 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 		treasures.on_kill(self)
 		if e.get("role", -1) == director.ELITE:
 			hp = mini(5, hp + 2)
-			announce("精英击破  ·  恢复两点生命")
+			announce(
+				"道中首领击破  ·  恢复两格生命" if director.Road.is_visitor(self, e) else "精英击破  ·  恢复两点生命"
+			)
 		if Treasures.PEARL not in treasures.held:
 			gain_sp(1.2)
 		effect(e.p, e.p, Color("ffd689"), 28)

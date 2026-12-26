@@ -760,4 +760,14 @@ func collection(g):
 		20,
 		g.GOLD
 	)
-	g.mid("同一异变在第三幕开放全部四张符卡。金色标记表示曾完美收取。", 640, 535, 17, g.SKY)
+	g.mid("第三幕开放全部四张符卡，金色标记表示曾完美收取。", 640, 520, 16, g.SKY)
+	g.label("终幕耐久成就", 155, 552, 19, g.GOLD)
+	for i in g.book.ENDURANCE.size():
+		var done = g.book.endurance_marks() & (1 << i)
+		g.mid(
+			g.book.ENDURANCE[i] + (" · 已达成" if done else " · 未达成"),
+			450 + i * 249,
+			552,
+			18,
+			g.GOLD if done else g.MUTED
+		)

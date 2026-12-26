@@ -110,3 +110,134 @@ static func motif(g, id, p, beat, verse, lite = false):
 					[g.Field.ROSE, g.Field.ICE, g.Field.GOLD, g.Field.LILAC][season],
 					(season - 1.5) * 0.28
 				)
+
+
+# The opening card quotes the road. Later cards move the firing points,
+# change the direction of travel, then combine both with a timed respite.
+static func spell(g, id, p, beat, card):
+	if card == 0:
+		motif(g, id, p, beat, 0)
+		return
+	var f = g.field
+	var side = 1 if beat % 2 == 0 else -1
+	var t = beat * 0.26
+	var ink = INK[id]
+	if card == 3 and beat % 6 == 5:
+		# One aimed volley, with no new curtain, gives time to change lanes.
+		f.fan(p, p.angle_to_point(g.player), 3, 0.17, 156, true)
+		return
+	match id:
+		0:
+			for sign_x in [-1, 1]:
+				var q = p + Vector2(sign_x * (226 + 74 * sin(t)), 0)
+				if card == 1:
+					f.fan(q, PI / 2 + side * 0.46, 9, 0.089, 162, sign_x == side)
+				elif card == 2:
+					for j in 11:
+						f.shard(
+							q,
+							Vector2(-sign_x * (34 + j * 10), 97 + 5 * j),
+							f.ROSE if sign_x > 0 else f.ICE,
+							sign_x * 0.16 * side
+						)
+				else:
+					for j in 14:
+						f.shard(
+							q,
+							Vector2.from_angle(j * TAU / 14 + t * sign_x) * 135,
+							ink,
+							0,
+							sign_x * 0.88
+						)
+		1:
+			if card == 2:
+				for j in 18:
+					f.shard(
+						Vector2(50 + j * 52, 36),
+						Vector2(26 * sin(t + j), 116 + 20 * cos(j)),
+						f.ICE,
+						0.19 * side
+					)
+			else:
+				for sign_x in [-1, 1]:
+					var q = p + Vector2(sign_x * 146, 0) if card == 1 else p
+					for j in 16:
+						var a = TAU * j / 16
+						f.shard(
+							q,
+							Vector2.from_angle(a + sign_x * t) * (121 + 28 * cos(4 * a)),
+							ink if sign_x > 0 else f.LILAC,
+							sign_x * 0.29
+						)
+		2:
+			for j in 22:
+				var a = TAU * j / 22 + t
+				if card == 1 and cos(a) * side > 0.6:
+					continue
+				var q = p + Vector2(182 * side, 0) if card == 2 else p
+				var v = Vector2.from_angle(a) * (132 if card < 3 else (78 if beat % 3 else 185))
+				f.shard(
+					q, v, f.GOLD if side > 0 else f.LILAC, 0, side * (1.55 if card == 2 else 0.66)
+				)
+		3:
+			for j in 6:
+				var a = t + j * PI / 3
+				var q = (
+					p + Vector2(168 * (1 if j % 2 else -1), 0)
+					if card == 1
+					else p + Vector2.from_angle(a) * 88
+				)
+				f.fan(q, a if card < 3 else a + PI, 5, 0.09, 127 + card * 8, j % 2 == 0)
+		4:
+			if card == 1:
+				for sign_x in [-1, 1]:
+					f.fan(
+						Vector2(492 + sign_x * (234 + 76 * sin(t)), 698),
+						-PI / 2 - sign_x * 0.28,
+						9,
+						0.14,
+						121,
+						true
+					)
+			else:
+				for j in 17:
+					var up = card == 3 and (j + beat) % 2 == 0
+					f.shard(
+						Vector2(66 + j * 53, 696 if up else 24),
+						Vector2(34 * sin(t), -126 if up else 126),
+						f.ICE if up else f.ROSE
+					)
+		5:
+			for sign_x in [-1, 1]:
+				var q = p + Vector2(sign_x * 202, 0) if card == 1 else p
+				for j in 15:
+					var a = TAU * j / 15
+					var v = Vector2.from_angle(a + t * sign_x) * (136 + 38 * cos(a * 5))
+					if card == 2:
+						v.y += 68
+					f.shard(
+						q,
+						v,
+						f.GOLD if sign_x > 0 else f.ICE,
+						sign_x * 0.26,
+						sign_x * 1.2 if card == 3 else 0.0
+					)
+		6:
+			for j in 10:
+				var x = 122 + 80 * j + 44 * sin(t)
+				var dx = 0 if card == 1 else 62 * side
+				f.shard(Vector2(x, 22), Vector2(dx, 122), f.LILAC, 0, 0.83 if card == 3 else 0.0)
+				f.shard(
+					Vector2(984 - x, 698), Vector2(-dx, -122), f.ICE, 0, -0.83 if card == 3 else 0.0
+				)
+		7:
+			for j in 24:
+				var a = j * TAU / 24 + t
+				if card == 1:
+					f.shard(p, Vector2.from_angle(a) * (88 + 12 * (j % 6)), f.GOLD, 0.42 * side)
+				elif card == 2:
+					f.shard(
+						Vector2(50 + 38 * j, 32), Vector2(54 * sin(a), 115), f.ROSE, 0, side * 0.82
+					)
+				else:
+					f.shard(p, Vector2.from_angle(a) * (143 + 34 * cos(a * 6)), f.ICE, 0.12 * side)

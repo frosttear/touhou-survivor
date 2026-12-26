@@ -24,6 +24,9 @@ static func play_card(t, g, timeout = false):
 
 static func run(t):
 	road_formations(t)
+	road_visitors(t)
+	spell_signatures(t)
+	endurance(t)
 	var g = Scene.new()
 	var slot = "user://route-%d.cfg" % Time.get_ticks_usec()
 	g.book.path = slot
@@ -501,6 +504,121 @@ static func road_formations(t):
 						t.check(
 							wing == wings[id] and rank == ranks[id], "Formation changed on replay"
 						)
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
+static func road_visitors(t):
+	var g = Scene.new()
+	var road = g.director.Road
+	for act in 3:
+		for id in g.Incidents.NAMES.size():
+			var normal = 0
+			for boosted in [false, true]:
+				g.plan()
+				g.act = act
+				g.incident = id
+				g.investigating = true
+				g.enhanced = boosted
+				g.director.section = -1
+				g.director.dispatch(g, 47.99, false)
+				t.check(
+					not g.enemies.any(func(e): return road.is_visitor(g, e)), "Visitor too early"
+				)
+				g.director.dispatch(g, 48, false)
+				var guests = g.enemies.filter(func(e): return road.is_visitor(g, e))
+				t.check(
+					guests.size() == 1 and g.ALLY[road.visitor(id, act)] != null, "Missing visitor"
+				)
+				var guest = guests[0]
+				g.time = g.stage_origin + 49.7
+				g.field.clear()
+				g.director.lake_move(g, guest)
+				var shots = g.field.bullets.size()
+				if boosted:
+					t.check(
+						shots == normal + 7 and guest.hp == 840, "Wrong investigation challenge"
+					)
+				else:
+					normal = shots
+					t.check(normal > 0 and guest.hp == 420, "Silent visitor")
+				g.hp = 2
+				g.damage(guest, 999)
+				t.check(g.hp == 4 and (g.Proof.SOURCE in g.evidence) == boosted, "Visitor reward")
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
+static func spell_signatures(t):
+	var g = Scene.new()
+	g.plan()
+	g.act = 2
+	g.hard = true
+	var peak = 0
+	for id in 8:
+		g.incident = id
+		var signatures = []
+		for index in 4:
+			g.card = index
+			g.begin_card()
+			var pattern = []
+			for frame in 360:
+				g.phase_time = frame * 0.1
+				var before = g.field.bullets.size()
+				g.spell_wave()
+				if g.field.bullets.size() > before and pattern.size() < 3:
+					var b = g.field.bullets[before]
+					pattern.append(
+						[b.pos, b.velocity, b.bend, b.spin, g.field.bullets.size() - before]
+					)
+				peak = maxi(peak, g.field.bullets.size())
+				g.field.advance(0.1, g.AREA)
+			t.check(
+				pattern.size() == 3 and pattern not in signatures,
+				"Missing spell variation %d/%d" % [id, index]
+			)
+			signatures.append(pattern)
+	t.check(peak < g.Field.LIMIT, "Spell field full")
+	print("Hard spell peak ", peak)
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
+static func endurance(t):
+	var g = Scene.new()
+	var slot = "user://endurance-%d.cfg" % Time.get_ticks_usec()
+	g.book.path = slot
+	for i in 5:
+		g.plan()
+		g.act = 2
+		g.mode = g.Mode.FORK
+		g.choose_trial(g.Trial.BOLD if i >= 3 else g.Trial.SAFE)
+		g.trial_time = 0 if i == 0 else g.TRIAL_SECONDS
+		g.trial_hits = 1 if i == 1 else 0
+		g.trial_grazes = 8
+		g.finish_trial()
+		t.check(
+			g.mode == g.Mode.ENDING and g.book.endurance_marks() == [0, 1, 3, 7, 7][i],
+			"Wrong endurance marks"
+		)
+		t.check(
+			g.book.last_result.endurance.size() == [0, 1, 1, 1, 0][i],
+			"Duplicate or missing endurance notice"
+		)
+		g.book = preload("res://chronicle.gd").new()
+		g.book.path = slot
+		t.check(
+			g.book.file.load(slot) == OK and g.book.endurance_marks() == [0, 1, 3, 7, 7][i],
+			"Lost achievements"
+		)
+		t.check(
+			g.book.history()[0][9].endurance.size() == [0, 1, 1, 1, 0][i],
+			"Achievement history missing"
+		)
+	DirAccess.remove_absolute(slot)
 	g.field.free()
 	g.hud.free()
 	g.free()

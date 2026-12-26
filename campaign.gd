@@ -282,7 +282,8 @@ func waves(dt):
 		return
 	director.dispatch(self, elapsed, false)
 	if elapsed >= 8 + beat * 4 and (elapsed < 40 or elapsed > 48):
-		Incidents.motif(self, incident, Vector2(492, 126), beat, 0, true)
+		if elapsed < 48:
+			Incidents.motif(self, incident, Vector2(492, 126), beat, 0, true)
 		beat += 1
 	elif elapsed >= 40 and elapsed <= 48:
 		beat = 11
@@ -338,13 +339,7 @@ func spell_wave():
 	var period = 1.34 - act * 0.12 - card * 0.08 - (0.1 if hard else 0.0)
 	if phase_time >= 0.6 + beat * period:
 		var p = boss.p
-		Incidents.motif(self, incident, p, beat, card)
-		if card >= 1:
-			field.fan(p + Vector2(180 * (-1 if beat % 2 else 1), 0), PI / 2, 5, 0.29, 130, true)
-		if card >= 2:
-			field.ring(p, 14, beat * 0.19, 92)
-		if card >= 3:
-			field.fan(p, p.angle_to_point(player), 3, 0.17, 156, true)
+		Incidents.spell(self, incident, p, beat, card)
 		if hard or act >= 1:
 			field.fan(p, PI / 2 + sin(beat) * 0.6, 3 + act, 0.24, 138)
 		beat += 1
@@ -459,7 +454,7 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 		and Proof.SOURCE not in evidence
 	):
 		evidence.append(Proof.SOURCE)
-		announce("击破强化精英  ·  获得异源之证")
+		announce("弹幕与本人不符  ·  获得异源之证")
 		cue("capture")
 
 

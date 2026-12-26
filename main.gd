@@ -1597,6 +1597,12 @@ func mob(e, p):
 	if "role" in e and mode != Mode.RETREAT:
 		director.warning(self, e, p)
 	if "route" in e:
+		if act >= 0:
+			if director.Road.is_visitor(self, e):
+				director.Road.draw_visitor(self, e, p)
+			else:
+				director.Road.draw_spirit(self, e, p)
+			return
 		var w = 78 if e.role == director.ELITE else (53 if e.fairy else 39)
 		var tilt = clampf(e.get("motion", Vector2.ZERO).x / 1100.0, -0.21, 0.21)
 		var tint = Color(1.6, 1.6, 1.6) if e.blink > 0 else Color.WHITE
@@ -2099,13 +2105,16 @@ func road_status():
 		var warden = e.get("warden", false)
 		var limit = director.WARDEN_HP if warden else director.HP[director.ELITE]
 		var goal = "强化精英  ·  击破取得异源之证" if warden else "精英  ·  击破恢复两格生命"
+		if director.Road.is_visitor(self, e):
+			var name = ALLIES[director.Road.visitor(incident, act)]
+			goal = name + (" · 击破取得异源之证" if warden else " · 击破恢复两格生命")
 		var left = ceili(e.born + e.expiry - time) if e.has("expiry") else remaining
 		var ink = ROSE if warden or left <= 3 else GOLD
 		mid(goal + "    /    %d 秒后撤退" % maxi(0, left), 492, 45, 19, ink)
 		bar(257, 53, 468, 5, e.hp / float(limit), ink)
 		return
 	var section = clampi(director.section, 0, director.STARTS.size() - 1)
-	var step = ["先锋", "两翼夹击", "纵队推进", "精英前哨", "精英接近", "最后攻势"][section]
+	var step = ["先锋", "两翼夹击", "纵队推进", "前哨", "首领接近", "最后攻势"][section]
 	var ink = Incidents.INK[incident]
 	mid(
 		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  首领还有 %d 秒" % remaining,
@@ -2179,15 +2188,21 @@ func stage_status():
 	var first_elite = act == 2 and elapsed >= 24 and elapsed < 26
 	if phase == 0 and (first_elite or (46 <= elapsed and elapsed < 48)):
 		var warning_y = 103 if player.y > 137 else 623
-		hud.draw_rect(Rect2(283, warning_y - 30, 418, 42), DARK)
-		mid(
-			"强化精英  ·  击破可得异源之证" if enhanced and not first_elite else "精英接近  ·  击破恢复两格生命",
-			492,
-			warning_y,
-			21,
-			GOLD,
-			true
-		)
+		if act >= 0 and not first_elite:
+			var visitor = director.Road.visitor(incident, act)
+			hud.draw_rect(Rect2(207, warning_y - 35, 570, 76), DARK)
+			portrait(ALLY[visitor], Rect2(214, warning_y - 29, 64, 64))
+			mid(
+				"道中首领 · " + ALLIES[visitor] + ("  /  已强化，击破取证" if enhanced else "  /  同来调查"),
+				524,
+				warning_y - 5,
+				19,
+				HUES[visitor]
+			)
+			mid(director.Road.CLUES[incident], 524, warning_y + 25, 20, WHITE)
+		else:
+			hud.draw_rect(Rect2(283, warning_y - 30, 418, 42), DARK)
+			mid("精英接近  ·  击破恢复两格生命", 492, warning_y, 21, GOLD, true)
 	elif player.y > 130 and (freeze > 0 or night_stop):
 		mid("冰晶冻结" if freeze > 0 else "永夜停顿 · 即将加速", 492, 97, 20, SKY, true)
 	elif (
@@ -2501,7 +2516,10 @@ func result_screen(data = null, history_tab = -1):
 		)
 	line(331, 300, 949, 300)
 	draw_damage_chart(data, tab)
-	if data.note:
+	if data.get("endurance", []):
+		mid(data.note, 640, 194, 15, SKY)
+		mid("新耐久成就  ·  " + "、".join(data.endurance), 640, 215, 17, GOLD)
+	elif data.note:
 		mid(data.note, 640, 206, 16, SKY)
 	var items = []
 	for item in data.treasures:

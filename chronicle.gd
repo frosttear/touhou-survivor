@@ -205,6 +205,30 @@ func snapshot(g):
 	)
 
 
+const ENDURANCE = ["首次通过", "稳妥无伤", "冒险通过"]
+
+
+func endurance_marks():
+	return int(file.get_value("challenge", "endurance", 0))
+
+
+func earn_endurance(g):
+	var names = []
+	if g.act != 2 or not g.final_trial_bonus() or g.practice or g.spell_lab:
+		return names
+	var marks = endurance_marks()
+	var earned = 1
+	if g.trial == g.Trial.BOLD:
+		earned |= 4
+	elif g.trial_hits == 0:
+		earned |= 2
+	for i in ENDURANCE.size():
+		if (earned & ~marks) & (1 << i):
+			names.append(ENDURANCE[i])
+	file.set_value("challenge", "endurance", marks | earned)
+	return names
+
+
 func finish(g):
 	if resolved or g.practice or g.mode not in [g.Mode.RESULT, g.Mode.ENDING]:
 		return
@@ -222,6 +246,7 @@ func finish(g):
 		file.set_value("best", key(g, 0), maxi(best(g), score))
 		var runs = history()
 		var entry = snapshot(g)
+		entry[9].endurance = earn_endurance(g)
 		last_result = report(entry)
 		runs.push_front(entry)
 		while runs.size() > HISTORY_LIMIT:

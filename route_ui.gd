@@ -144,15 +144,15 @@ static func draw(g):
 		if g.Proof.SOURCE not in g.evidence:
 			g.button(
 				WARDEN,
-				("强化精英  ·  已选" if g.enhanced else "挑战强化精英") + ("" if g.touch_ui else " [ X ]"),
+				("强化道中首领 · 已选" if g.enhanced else "强化道中首领") + ("" if g.touch_ui else " [ X ]"),
 				g.enhanced
 			)
 		g.mid(g.evidence_text() + "    /    集齐三证并通关可进入隐藏关 EX", 640, 681, 18, g.GOLD)
 		if g.Proof.SOURCE not in g.evidence:
-			g.mid("本幕可选  ·  后段精英生命 420 → 840，每轮追加 7 发瞄准弹", 640, 86, 17, g.ROSE)
-			g.mid("击破取得异源之证    /    未击破仍可过关", 640, 112, 17, g.SKY)
+			g.mid("本幕可选  ·  道中首领生命 420 → 840，每轮追加 7 发瞄准弹", 640, 86, 17, g.ROSE)
+			g.mid("第 48 秒出现，17 秒内击破取得异源之证  /  未击破仍可过关", 640, 112, 17, g.SKY)
 		else:
-			g.mid("异源之证已取得    /    本幕精英恢复普通状态", 640, 102, 18, g.SKY)
+			g.mid("异源之证已取得    /    本幕道中首领恢复普通状态", 640, 102, 18, g.SKY)
 	else:
 		g.mid("首次通过三幕后，下一局开放调查取证", 640, 680, 18, g.MUTED)
 	g.mid("异 变 调 查", 640, 51 if g.investigating else 64, 35, g.GOLD, true)
@@ -184,10 +184,12 @@ static func draw(g):
 			c
 		)
 		g.mid(g.Incidents.PLACES[id] + "  ·  " + g.Incidents.STYLE[id], x + 188, 313, 21, c, true)
-		if i == g.act and g.enhanced:
-			g.mid("后段精英已强化  ·  击破取证", x + 188, 347, 18, g.ROSE)
-		else:
-			g.mid("精英 %d    /    符卡 %d" % [2 if i == 2 else 1, i + 2], x + 188, 347, 18)
+		var name = g.ALLIES[g.director.Road.visitor(id, i)]
+		var boosted = i == g.act and g.enhanced
+		var encounter = ("强化道中首领" if boosted else "道中首领") + " · " + name
+		g.mid(
+			encounter + "  /  关底 %d 张符卡" % (i + 2), x + 188, 347, 17, g.ROSE if boosted else g.WHITE
+		)
 		g.mid("援助倾向  ·  " + g.ALLIES[g.Incidents.FAVORS[id]], x + 188, 382, 18, g.MUTED)
 		g.trim(r, g.GOLD if i == g.act else g.RULE)
 		if i == g.act:
@@ -239,7 +241,7 @@ static func ending(g):
 	)
 	if not g.in_ex and g.investigating:
 		if g.Proof.SOURCE not in g.evidence:
-			hint = "未取得异源之证  ·  下局可在出发前开启强化精英挑战"
+			hint = "未取得异源之证  ·  下局可在出发前强化道中首领"
 		elif g.Proof.ECHO not in g.evidence:
 			hint = "未取得残响之证  ·  下局通过一次耐久挑战即可取得"
 		else:
