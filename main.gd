@@ -942,6 +942,8 @@ func line(x, y, x2, y2, c = RULE, w = 1.0):
 
 
 func diamond(x, y, r, c):
+	if r < 0.5:  # Subpixel quads can collapse during triangulation near the end of a fade.
+		return
 	canvas.draw_colored_polygon(
 		PackedVector2Array(
 			[Vector2(x - r, y), Vector2(x, y - r), Vector2(x + r, y), Vector2(x, y + r)]
@@ -1283,8 +1285,11 @@ func _draw():
 			draw_circle(p, 10, DARK)
 			diamond(p.x, p.y, 9, GOLD)
 			draw_circle(p, 4, WHITE)
-		if entry_left > 0 and not trial_active:
-			draw_aid_entry()
+		var entry_age = time - entry_start
+		if mode == Mode.PLAY and not trial_active and entry_age >= 0 and entry_age < 0.88:
+			if entry_age < 0.72:
+				draw_aid_entry(entry_age)
+			draw_entry_title(entry_age)
 		if levels[2] and not trial_active:
 			draw_watch()
 		if barrier_left > 0:
@@ -2493,12 +2498,98 @@ func draw_entry_panel(id, side, age, duration):
 			)
 
 
+func entry_title():
+	if entry_tier < 2:
+		return CARDS[aid_feedback]
+	var link = changed_links[0]
+	return AWAKEN[link] if entry_tier == 3 else BONDS[link][2]
+
+
+func draw_entry_title(age):
+	var alpha = smoothstep(0, 0.08, age) * (1.0 - smoothstep(0.64, 0.88, age))
+	if alpha <= 0:
+		return
+	var ink = GOLD if entry_tier == 3 else HUES[aid_feedback]
+	var y = 360.0
+	# Keep the declaration off the hit point. Preserve the side chosen at pickup.
+	if absf(entry_origin.y - y) < 128:
+		y += -144 if entry_origin.y >= y else 144
+	if absf(player.x - 492) < 262:
+		alpha *= smoothstep(62, 116, absf(player.y - y))
+	var reveal = 1.0 - pow(1.0 - minf(1, age / 0.19), 3) if full_effects else 1.0
+	var center = Vector2(492, y)
+	var span = 196 + 116 * reveal
+	# Feather the ribbon into the illustration on each side.
+	for side in [-1, 1]:
+		var end = center + Vector2(side * span, 0)
+		var rise = Vector2(0, 60)
+		draw_polygon(
+			PackedVector2Array(
+				[center - rise, center + rise, end + rise * 0.72, end - rise * 0.72]
+			),
+			PackedColorArray(
+				[
+					Color(DARK, alpha * 0.97),
+					Color(DARK, alpha * 0.97),
+					Color(DARK, 0),
+					Color(DARK, 0)
+				]
+			)
+		)
+		for sign_y in [-1, 1]:
+			var offset = Vector2(0, sign_y * 54)
+			var line_end = end + offset * 0.83
+			draw_line(center + offset, line_end, Color(ink, alpha * 0.8), 1.6, true)
+			draw_line(
+				center + offset * 1.10,
+				center.lerp(end, 0.66) + offset,
+				Color(GOLD, alpha * 0.6),
+				1,
+				true
+			)
+			diamond(line_end.x, line_end.y, 5, Color(WHITE, alpha))
+		var star = center + Vector2(side * (144 + 35 * reveal), 10)
+		diamond(star.x, star.y, 9, Color(ink, alpha))
+		diamond(star.x, star.y, 4, Color(WHITE, alpha))
+		draw_line(star - Vector2.UP * 21, star + Vector2.UP * 21, Color(ink, alpha), 1.5, true)
+	var tag = ["援 护  ·  初 鸣", "援 护  ·  共 鸣", "羁 绊  ·  成 型", "羁 绊  ·  觉 醒"][entry_tier]
+	var size = roundi(52 + 14 * (1 - reveal))
+	var title = entry_title()
+	draw_string(SANS, center + Vector2(-200, -26), tag, CENTER, 400, 21, Color(ink, alpha))
+	for width in [12, 5]:
+		draw_string_outline(
+			SERIF,
+			center + Vector2(-200, 31),
+			title,
+			CENTER,
+			400,
+			size,
+			width,
+			Color(ink if width == 12 else DARK, alpha * (0.35 if width == 12 else 1.0))
+		)
+	draw_string(SERIF, center + Vector2(-200, 31), title, CENTER, 400, size, Color(WHITE, alpha))
+
+
+func draw_entry_sparks(age, ink):
+	for point in entry_sparks:
+		var delta = point - entry_origin
+		var start = 0.30 * delta.length() / ENTRY_RADII[entry_tier]
+		var f = (age - start) / 0.30
+		if f < 0 or f >= 1:
+			continue
+		var p = point + delta.normalized() * 24 * f
+		var r = 11 * (1 - f)
+		draw_line(p - Vector2.UP * r, p + Vector2.UP * r, Color(WHITE, 1 - f), 2, true)
+		draw_line(p - Vector2.RIGHT * r, p + Vector2.RIGHT * r, Color(ink, 1 - f), 2, true)
+		diamond(p.x, p.y, r * 0.5, Color(WHITE, 1 - f))
+
+
 # The burst stays where bullets were erased. The protection arc follows the pilot.
-func draw_aid_entry():
+func draw_aid_entry(age):
 	var t = 1.0 - entry_left / ENTRY_TIME
-	var sweep = 1.0 - pow(1.0 - minf(1.0, t * 1.5), 3)
+	var sweep = minf(1.0, age / 0.30)
 	var radius = lerpf(22, ENTRY_RADII[entry_tier], sweep)
-	var alpha = 1.0 - smoothstep(0.4, 1.0, t)
+	var alpha = 1.0 - smoothstep(0.38, 0.72, age)
 	var ink = HUES[aid_feedback]
 	var accent = ink
 	if entry_tier >= 2:
@@ -2506,14 +2597,23 @@ func draw_aid_entry():
 		accent = HUES[pair[1] if pair[0] == aid_feedback else pair[0]]
 	var origin = entry_origin
 	var strength = 1.0 if full_effects else 0.45
-	draw_arc(origin, radius, 0, TAU, 96, Color(ink, alpha * strength * 0.23), 13, true)
-	draw_arc(origin, radius, 0, TAU, 96, Color(ink, alpha * 0.9), 2.5, true)
-	draw_arc(player, 46, -PI / 2, -PI / 2 + TAU * (1 - t), 56, Color(WHITE, 0.9), 2.5, true)
+	# Bright leading edge, colored wake and an inner echo at the actual clear radius.
+	draw_circle(origin, radius, Color(ink, alpha * strength * 0.11))
+	for width in [48, 26, 14]:
+		draw_arc(
+			origin, radius, 0, TAU, 112, Color(ink, alpha * strength * 6.0 / width), width, true
+		)
+	draw_arc(origin, radius, 0, TAU, 112, Color(ink, alpha), 10, true)
+	draw_arc(origin, radius, 0, TAU, 112, Color(WHITE, alpha), 4, true)
+	draw_arc(origin, radius * 0.86, 0, TAU, 112, Color(accent, alpha * 0.9), 2, true)
+	if entry_left > 0:
+		draw_arc(player, 46, -PI / 2, -PI / 2 + TAU * (1 - t), 56, Color(WHITE, 0.9), 2.5, true)
 	if entry_tier >= 2:
 		draw_arc(origin, radius - 9, 0, TAU, 96, Color(accent, alpha), 2, true)
 	if not full_effects:
 		return
-	var count = [8, 12, 16, 24][entry_tier]
+	draw_entry_sparks(age, ink)
+	var count = [12, 16, 20, 24][entry_tier]
 	for j in count:
 		var a = TAU * j / count + t * 0.38 + aid_feedback * 0.43
 		var ray = Vector2.from_angle(a)
@@ -2562,6 +2662,8 @@ func draw_player_choices(keyboard = false):
 	)
 	var available = not offers.is_empty() and not trial_active
 	if not showing:
+		if time - entry_start < 0.88:
+			return
 		var text = ""
 		if aid_time > 0.55 and changed_links:
 			var i = changed_links[0]

@@ -263,6 +263,7 @@ const AWAKEN_HELP = [
 var changed_links = []
 const ENTRY_RADII = [140, 180, 230, 290]
 const ENTRY_TIME := 0.5
+var entry_sparks := PackedVector2Array()
 var entry_start := -2.0
 var entry_left := 0.0
 var entry_origin := Vector2.ZERO
@@ -352,6 +353,7 @@ func start_run():
 	thaw_count = 0
 	changed_links = []
 	entry_left = 0
+	entry_sparks.clear()
 	entry_start = -2.0
 	triggers.fill(0)
 	ice_damage = 0
@@ -451,7 +453,8 @@ func pick(index):
 	entry_start = time
 	entry_left = ENTRY_TIME
 	inv = maxf(inv, ENTRY_TIME)
-	erase(ENTRY_RADII[entry_tier], false)
+	entry_sparks.clear()
+	erase(ENTRY_RADII[entry_tier], false, false, entry_sparks)
 	field.queue_redraw()
 	if not practice and not spell_lab:
 		book.discover(10 + id)
@@ -463,16 +466,8 @@ func pick(index):
 		mode = choice_origin
 	if changed_links:
 		cue("capture", 1.2)
-		var i = changed_links[0]
-		announce(
-			(
-				("觉醒  ·  " + AWAKEN[i] if awakened(i) else "成型  ·  " + BONDS[i][2])
-				+ ("  +%d" % (changed_links.size() - 1) if changed_links.size() > 1 else "")
-			)
-		)
 	else:
 		cue("rank", 1.15)
-		announce(CARDS[id] + "  ·  " + ["初鸣", "共鸣"][levels[id] - 1])
 
 
 func effect(a, b, color, width, duration = 0.32):
@@ -568,13 +563,15 @@ func watch_target(pos, radius):
 	return d < radius * radius and (d < bullet_contact() ** 2 or d >= WATCH_INNER * WATCH_INNER)
 
 
-func erase(radius, reward = true, watch = false):
+func erase(radius, reward = true, watch = false, sparks = null):
 	var n := 0
 	for b in field.bullets:
 		if (
 			b.alive
 			and (watch_target(b.pos, radius) if watch else player.distance_to(b.pos) < radius)
 		):
+			if sparks != null and sparks.size() < 64:
+				sparks.append(b.pos)
 			b.alive = false
 			n += 1
 	if reward and n >= 5:

@@ -2248,6 +2248,11 @@ func check_aid_entry():
 			g.read_offers()
 			check(g.entry_left == 0 and g.field.bullets[0].alive, "Preview triggered entry")
 		g.pick(0)
+		check(
+			g.entry_sparks.size() == 8 and g.entry_sparks[0].distance_to(g.player) == radius - 1,
+			"Wrong entry sparks"
+		)
+		check(g.entry_title() == ["半灵反击", "半灵反击", "时停斩", "环形剑阵"][tier], "Entry title")
 		check(g.entry_tier == tier and g.entry_left == 0.5 and g.inv == 0.5, "Entry protection")
 		check(
 			(
