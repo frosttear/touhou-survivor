@@ -2169,10 +2169,10 @@ func road_status():
 			continue
 		var warden = e.get("warden", false)
 		var limit = e.get("full_hp", 840 if warden else director.HP[director.ELITE])
-		var goal = "强化精英  ·  击破取得异源之证" if warden else "精英  ·  击破恢复两格生命"
+		var goal = "强化精英  ·  击破取得异源之证" if warden else "精英 · 金线间避花弹，击破恢复两格生命"
 		if e.get("detour", false):
 			limit = e.get("full_hp", 840)
-			goal = "岔路精英 · 击破回两格生命并加8000分"
+			goal = "岔路精英 · 金线间避花弹，红线预警瞄准弹"
 		if director.Road.is_visitor(self, e):
 			var name = ALLIES[director.Road.visitor(incident, act)]
 			goal = name + (" · 击破取得异源之证" if warden else " · 击破恢复两格生命")

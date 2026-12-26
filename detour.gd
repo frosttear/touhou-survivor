@@ -128,7 +128,7 @@ func lines(g, id):
 			return ["按原路线前进", "保持常规编队", "没有额外奖励", "保留所有珍宝"]
 		ELITE:
 			return [
-				"第26秒出现强化精英" if chapter < 2 else "第26秒的精英生命翻倍",
+				"26秒强化精英，金线间留空" if chapter < 2 else "26秒精英血量翻倍，金线间留空",
 				"%d生命，每轮追加7发瞄准弹" % (g.director.ELITE_HP[chapter] * 2),
 				"40秒前击破回两格生命",
 				"另得8000分，超时照常前进"

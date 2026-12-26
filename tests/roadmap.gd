@@ -9,6 +9,7 @@ static func run(t):
 	planning(t, g)
 	events(t, g)
 	tempo(t, g)
+	formations(t, g)
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -253,3 +254,48 @@ static func tempo(t, g):
 			)
 		g.begin_card()
 		t.check(g.max_health == [2805, 4290, 5775][act], "boss health")
+
+
+static func formations(t, g):
+	g.plan()
+	var d = g.director
+	d.section = 1
+	d.wave = 0
+	d.next = 12
+	d.lake_wave(g)
+	var wings = g.enemies.filter(func(e): return e.role == d.FAN)
+	t.check(
+		wings.size() == 2 and absf(wings[0].stagger - wings[1].stagger) > 0.5, "staggered wings"
+	)
+	g.time = 13.6
+	for e in wings:
+		d.lake_move(g, e)
+	t.check(wings[0].rounds + wings[1].rounds == 1, "simultaneous wings")
+	g.clear_arena()
+	d.section = 2
+	d.next = 26
+	d.place(g, d.ELITE, Vector2(492, 130), 1)
+	var elite = g.enemies.back()
+	elite.detour = true
+	var gaps = []
+	for i in 3:
+		g.field.clear()
+		g.time = 27.2 + i * 1.8
+		d.lake_move(g, elite)
+		var angle = elite.gate
+		gaps.append(angle)
+		var aim = elite.locked
+		g.player.x += 50
+		g.time += 0.5
+		d.lake_move(g, elite)
+		t.check(g.field.bullets.size() == 52, "petal and aimed volleys")
+		for j in 45:
+			t.check(
+				absf(angle_difference(g.field.bullets[j].velocity.angle(), angle)) > 0.25,
+				"closed gate"
+			)
+		t.check(
+			absf(angle_difference(g.field.bullets[48].velocity.angle(), aim)) < 0.001,
+			"late tracking"
+		)
+	t.check(gaps[0] < gaps[2] and gaps[1] > gaps[2], "missing alternation")

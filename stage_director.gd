@@ -188,6 +188,14 @@ func place(g, role, slot, side):
 			else (SCOUT_HP[g.act] if role == SCOUT else FAIRY_HP[g.act])
 		)
 		e.full_hp = e.hp
+		e.stagger = 0.0
+		if section == 1 and role == FAN:
+			e.stagger = -0.28 if side == (1 if wave % 2 == 0 else -1) else 0.28
+		if section == 2 and role == RING:
+			e.stagger = 0.35
+		if role == SNIPER:
+			e.stagger = -0.14
+		e.sweep = side * (1 if wave % 2 == 0 else -1)
 	elif role == SCOUT:
 		e.hp = 14
 
@@ -199,6 +207,19 @@ func lake_position(e, age):
 		return slot + Vector2(offset, -14 - slot.y) * (1.0 - age) ** 2
 	if e.role == ELITE:
 		return slot + Vector2(72 * sin((age - 1) * 0.55), 0)
+	if e.has("sweep"):
+		if e.role == SNIPER:
+			var retreat = clampf((age - 1.35) / 3.6, 0, 1)
+			return slot + Vector2(e.sweep * 165 * sin(PI * retreat), -440 * retreat * retreat)
+		if e.role == RING:
+			var turn = clampf((age - 2.05) / 2.9, 0, 1)
+			return slot + Vector2(e.sweep * 185 * sin(TAU * turn), -370 * turn * turn)
+		if e.role == SCOUT and e.route == 2:
+			var dive = clampf((age - 1) / 3.95, 0, 1)
+			return (
+				slot
+				+ Vector2(e.sweep * 114 * sin(TAU * dive), 220 * sin(PI * dive) - 410 * dive ** 4)
+			)
 	var u = clampf((age - 1.85) / 3.1, 0, 1)
 	if e.route == 1:
 		return (
@@ -217,11 +238,14 @@ func lake_move(g, e):
 		return
 	if e.role == SCOUT or (e.role != ELITE and e.rounds):
 		return
-	e.cd = (1.28 if e.role == SNIPER else 1.65) + 1.8 * e.rounds - age
+	e.cd = (1.28 if e.role == SNIPER else 1.65) + e.get("stagger", 0.0) + 1.8 * e.rounds - age
 	if e.cd > 0.62:
 		return
 	if e.aim == Vector2.ZERO:
 		e.aim = e.slot.direction_to(g.player) if e.role == SNIPER else Vector2.DOWN
+	if e.role == ELITE and e.has("sweep") and not e.has("locked"):
+		e.locked = e.p.angle_to_point(g.player)
+		e.gate = PI / 2 + [-0.48, 0.48, 0.0][e.rounds % 3]
 	if e.cd > 0:
 		return
 	match e.role:
@@ -242,6 +266,11 @@ func lake_move(g, e):
 					e.p, Vector2.from_angle(i * TAU / 16) * 118, g.Field.LILAC, e.side * 0.38
 				)
 		ELITE:
+			if e.has("gate"):
+				elite_wave(g, e)
+				e.aim = Vector2.ZERO
+				e.rounds += 1
+				return
 			if e.get("warden", false) or e.get("detour", false):
 				g.field.fan(e.p, e.p.angle_to_point(g.player), 7, 0.22, 161, true)
 			if Road.is_visitor(g, e):
@@ -261,6 +290,22 @@ func lake_move(g, e):
 				)
 	e.aim = Vector2.ZERO
 	e.rounds += 1
+
+
+# The indicated opening applies to the petal ring. Red rays are separately aimed.
+func elite_wave(g, e):
+	for i in range(2, 47):
+		var a = i * TAU / 48
+		var speed = 116 + 25 * cos(a * (6 if e.rounds % 3 != 2 else 4))
+		g.field.shard(
+			e.p,
+			Vector2.from_angle(a + e.gate) * speed,
+			g.Field.GOLD if i in [2, 46] else (g.Field.ROSE if i % 8 < 4 else g.Field.LILAC)
+		)
+	if e.get("detour", false):
+		g.field.fan(e.p, e.locked, 7, 0.22, 161, true)
+	e.erase("locked")
+	e.erase("gate")
 
 
 func hall_wave(g, t):
@@ -367,7 +412,19 @@ func warning(g, e, p):
 		)
 	if e.aim == Vector2.ZERO or e.dash > 0 or e.role == SCOUT:
 		return
-	if e.role in [DASH, SNIPER]:
+	if e.has("gate"):
+		for side in [-1, 1]:
+			var ray = Vector2.from_angle(e.gate + side * PI / 12)
+			g.draw_line(p + ray * 40, p + ray * 125, Color(g.GOLD, 0.8), 2, true)
+		if e.get("detour", false):
+			for n in range(-3, 4):
+				g.draw_dashed_line(
+					p, p + Vector2.from_angle(e.locked + n * 0.22) * 190, Color(g.ROSE, 0.7), 1.5, 8
+				)
+	elif e.has("sweep") and e.role == FAN:
+		var a = PI / 2 + e.side * (0.42 if e.route == 1 else 0.0)
+		g.draw_arc(e.slot, 38 + e.cd * 18, a - 0.688, a + 0.688, 20, c, 3, true)
+	elif e.role in [DASH, SNIPER]:
 		var length = 355 if e.role == DASH else 1200
 		if "route" in e:
 			p = e.slot
