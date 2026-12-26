@@ -272,14 +272,28 @@ const IDS = [
 	"silver_thread",
 	"moon_time",
 	"ghost_flame",
-	"ghost_blade"
+	"ghost_blade",
+	"clock_lance",
+	"fox_hunt",
+	"moon_arrow",
+	"doll_garden",
+	"river_judge",
+	"hell_furnace",
+	"mind_counter",
+	"lotus_light",
+	"cloud_doll",
+	"reverse_mallet",
+	"rift_storm",
+	"back_gate",
+	"dance_duet",
+	"moon_medicine"
 ]
 const BASE = 4
 var highlights := {}
 
 
 func state(i):
-	return file.get_value("bonds", IDS[i], AVAILABLE if i < BASE or i == 8 else LOCKED)
+	return file.get_value("bonds", IDS[i], AVAILABLE if i < BASE or i >= 8 else LOCKED)
 
 
 func count_at_least(target):

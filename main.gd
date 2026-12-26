@@ -348,8 +348,9 @@ func pause_bonds():
 	for n in rows.size():
 		var i = rows[n]
 		var b = BONDS[i]
-		var x = 44 if n < 5 else 892
-		var y = 164 + (n % 5) * 79
+		var per_side = maxi(5, ceili(rows.size() / 2.0))
+		var x = 44 if n < per_side else 892
+		var y = 157 + (n % per_side) * floori(390.0 / per_side)
 		var active = bond_stage(i) != Link.MISSING
 		var ink = GOLD if awakened(i) else (SKY if active else MUTED)
 		var state = "觉醒" if awakened(i) else "成型"
@@ -362,11 +363,11 @@ func pause_bonds():
 			state += " · 待触发"
 		else:
 			state += " · %d 次" % stage_uses(i)
-		hud.draw_rect(Rect2(x, y - 26, 344, 69), DARK)
+		hud.draw_rect(Rect2(x, y - 26, 344, mini(69, floori(390.0 / per_side) - 3)), DARK)
 		pair_portraits(i, x + 9, y - 21, 27)
 		label(AWAKEN[i] if awakened(i) else b[2], x + 76, y, 19, ink)
 		label(state, x + 196, y, 16, ink, 136, RIGHT)
-		label(info, x + 11, y + 30, 16, WHITE)
+		label(info, x + 11, y + 20, 14 if info.length() > 20 else 16, WHITE)
 
 
 func aid_help(id):
@@ -1998,7 +1999,13 @@ func draw_build(top, bottom):
 			n += 1
 	if not n:
 		if not touch_ui:
-			label("按 V 选择登场时机" if standby else "击破 5 只敌人后选择援助", 1006, 551, 17, MUTED)
+			label(
+				"按 V 选择登场时机" if standby else ("按击破或时间获得援助" if act >= 0 else "击破 5 只敌人后选择援助"),
+				1006,
+				551,
+				17,
+				MUTED
+			)
 		return 0
 	var y = top + rows_needed * pitch + 3
 	var active = []
@@ -2352,7 +2359,7 @@ func draw_inspection(id, x):
 		var i = rows[n]
 		var pair = BONDS[i]
 		var other = pair[0] if pair[1] == id else pair[1]
-		var y = 330 + n * 57
+		var y = 320 + n * mini(57, int(240.0 / rows.size()))
 		var after = bond_stage(i, id)
 		var state = "缺搭档"
 		var ink = MUTED
@@ -2363,11 +2370,13 @@ func draw_inspection(id, x):
 			state = "可成型"
 			ink = SKY
 		var title = AWAKEN[i] if after == Link.AWAKE else pair[2]
-		hud.draw_rect(Rect2(x - 173, y, 346, 53), Color(ink, 0.08))
+		hud.draw_rect(
+			Rect2(x - 173, y, 346, mini(53, int(240.0 / rows.size()) - 2)), Color(ink, 0.08)
+		)
 		portrait(other, Rect2(x - 167, y + 4, 43, 43))
 		label(ALLIES[other] + " · " + title, x - 113, y + 21, 17, ink)
 		label(state, x + 93, y + 21, 16, ink, 71, RIGHT)
-		label(link_effect(i, id), x - 113, y + 44, 17, WHITE)
+		label(link_effect(i, id), x - 113, y + 39, 16, WHITE)
 	if skill_bond(id) >= 0:
 		mid("自机联动  ·  " + skill_hint(), x, 578, 16, GOLD)
 

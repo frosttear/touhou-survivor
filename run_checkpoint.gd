@@ -286,8 +286,14 @@ func decode(g, raw):
 	for values in [s.levels, s.timers, s.contrib, data.stats.burst]:
 		if not values is Array or values.size() != count:
 			return {}
-	if not s.bond_enabled is Array or s.bond_enabled.size() != g.BONDS.size():
-		return {}
+	# Preserve the original nine slots. Remaining pairs are eligible only on this route.
+	for key in ["bond_enabled", "reactions", "triggers", "link_damage", "link_until"]:
+		if not s[key] is Array or s[key].size() not in [9, g.BONDS.size()]:
+			return {}
+		for i in range(s[key].size(), g.BONDS.size()):
+			var pair = g.BONDS[i]
+			var enabled = s.act >= 0 and pair[0] in s.roster and pair[1] in s.roster
+			s[key].append(enabled if key == "bond_enabled" else 0)
 	for ids in [data.treasures.choices, data.treasures.held, data.treasures.deck]:
 		if not ids is Array:
 			return {}

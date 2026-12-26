@@ -2,6 +2,8 @@ extends RefCounted
 const ENTRY = Rect2(60, 423, 249, 56)
 const BACK = Rect2(43, 616, 233, 64)
 const AUTO = Rect2(886, 616, 342, 64)
+const NEXT = Rect2(956, 20, 274, 62)
+var page = 0
 var opened = false
 var automatic = false
 var order = []
@@ -10,6 +12,10 @@ var busy = false
 
 func options(g):
 	return range(g.BONDS.size()).filter(func(i): return g.bond_enabled[i])
+
+
+func visible_ids(g):
+	return options(g).slice(page * 9, (page + 1) * 9)
 
 
 func toggle(i):
@@ -49,12 +55,14 @@ func tap(g, p):
 	if not opened:
 		opened = ENTRY.has_point(p)
 		return opened
-	if BACK.has_point(p):
+	if NEXT.has_point(p) and options(g).size() > 9:
+		page = (page + 1) % ceili(options(g).size() / 9.0)
+	elif BACK.has_point(p):
 		opened = false
 	elif AUTO.has_point(p):
 		automatic = not automatic
 	else:
-		var ids = options(g)
+		var ids = visible_ids(g)
 		for n in ids.size():
 			if box(n).has_point(p):
 				toggle(ids[n])
@@ -67,17 +75,28 @@ func key(g, k):
 		return opened
 	if k in [KEY_ESCAPE, KEY_P, KEY_ENTER]:
 		opened = false
+	elif k == KEY_TAB:
+		tap(g, NEXT.get_center())
 	elif k == KEY_A:
 		automatic = not automatic
-	elif k >= KEY_1 and k < KEY_1 + options(g).size():
-		toggle(options(g)[k - KEY_1])
+	elif k >= KEY_1 and k < KEY_1 + visible_ids(g).size():
+		toggle(visible_ids(g)[k - KEY_1])
 	return true
 
 
 func draw(g):
+	if options(g).size() > 9:
+		g.button(
+			NEXT,
+			(
+				"翻页 %d/%d" % [page + 1, ceili(options(g).size() / 9.0)]
+				+ ("" if g.touch_ui else " [Tab]")
+			),
+			false
+		)
 	g.mid("本局羁绊规划", 640, 52, 34, g.GOLD, true)
 	g.mid("依次点选目标，再选取消。每组先凑齐两人，再将任一人升到二阶觉醒。", 640, 92, 19, g.WHITE)
-	var ids = options(g)
+	var ids = visible_ids(g)
 	for n in ids.size():
 		var i = ids[n]
 		var pair = g.BONDS[i]

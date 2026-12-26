@@ -1987,7 +1987,14 @@ func check_bond_save():
 	var b = g.book
 	check(g.hard and b.reached_hall() and b.history().size() == 1, "Old save lost")
 	check(
-		b.count_at_least(b.AVAILABLE) == 5 and not b.count_at_least(b.FOUND),
+		(
+			b.count_at_least(b.AVAILABLE) == 19
+			and not b.count_at_least(b.FOUND)
+			and (
+				b.begin_run().slice(0, 9)
+				== [true, true, true, true, false, false, false, false, true]
+			)
+		),
 		"Incorrect legacy unlocks"
 	)
 	touch(g, 4, g.journal.BOND_BUTTON.get_center())

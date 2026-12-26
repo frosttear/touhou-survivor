@@ -12,7 +12,7 @@ const RESULT_HISTORY = Rect2(1048, 616, 212, 76)
 const FINDINGS = Rect2(20, 616, 212, 76)
 const TAB = Rect2(899, 601, 275, 65)
 var bonds := false
-var second = false
+var bond_page = 0
 const MORE = Rect2(106, 601, 275, 65)
 const HISTORY_FINDINGS = Rect2(29, 516, 194, 57)
 const UNLOCK_HINTS = ["携带妖梦完成一次擦弹反击", "让咲夜的怀表消除至少一发敌弹", "携带咲夜通过永夜异变", "携带帕秋莉通过春雪异变"]
@@ -50,7 +50,7 @@ func show_archive(g, show_bonds):
 	from_results = g.mode == g.Mode.RESULT
 	bonds = show_bonds
 	findings = g.book.highlights if from_results and bonds else {}
-	second = false
+	bond_page = 0
 	gallery = false
 	history_tab = g.current_damage_tab() if from_results else -1
 	turn_page(g, 0)
@@ -79,14 +79,22 @@ func discoveries(g):
 		20,
 		g.WHITE
 	)
-	g.button(MORE, ("基础羁绊" if second else "异变与挑战") + ("" if g.touch_ui else "  [ P ]"), false)
-	for i in range(6, total) if second else range(6):
+	g.button(
+		MORE,
+		(
+			["异变与挑战", "羁绊 第3页", "羁绊 第4页", "羁绊 第5页", "返回基础羁绊"][bond_page]
+			+ ("" if g.touch_ui else "  [ P ]")
+		),
+		false
+	)
+	var first = [0, 6, 9, 15, 21][bond_page]
+	for i in range(first, mini(total, first + (3 if bond_page == 1 else 6))):
 		var pair = g.BONDS[i]
 		var state = g.book.state(i)
 		var locked = state == g.book.LOCKED
 		var fresh = i in g.book.highlights
 		var x = 58 + i % 3 * 394
-		var y = 126 + (i % 6 / 3) * 216
+		var y = 126 + ((i - first) / 3) * 216
 		var r = Rect2(x, y, 376, 199)
 		var ink = [g.MUTED, g.WHITE, g.SKY, g.GOLD][state]
 		g.hud.draw_rect(r, g.DARK)
@@ -118,7 +126,7 @@ func discoveries(g):
 				g.GOLD if state == g.book.MASTERED else g.SKY
 			)
 			g.label(g.AWAKEN_HELP[i], x + 18, y + 177, 17, g.MUTED)
-	if second:
+	if bond_page == 1:
 		collection(g)
 	var note = "搭档到齐即成型，任一方达到二阶即觉醒。三阶只强化个人。实际触发后点亮图鉴。"
 	if g.book.failed:
@@ -300,14 +308,14 @@ func tap(g, pos):
 			elif TAB.has_point(pos):
 				findings = {}
 				bonds = true
-				second = false
+				bond_page = 0
 			return true
 		if history_findings() and HISTORY_FINDINGS.has_point(pos):
 			findings = entry.findings
 			return true
 		if MORE.has_point(pos):
 			if bonds:
-				second = not second
+				bond_page = (bond_page + 1) % 5
 			else:
 				gallery = not gallery
 			return true
@@ -380,7 +388,7 @@ func key(g, k):
 			return true
 		if k == KEY_P:
 			if bonds:
-				second = not second
+				bond_page = (bond_page + 1) % 5
 			else:
 				gallery = not gallery
 			return true

@@ -10,6 +10,7 @@ static func run(t):
 	events(t, g)
 	tempo(t, g)
 	formations(t, g)
+	duos(t, g)
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -299,3 +300,80 @@ static func formations(t, g):
 			"late tracking"
 		)
 	t.check(gaps[0] < gaps[2] and gaps[1] > gaps[2], "missing alternation")
+
+
+static func duos(t, g):
+	var covered = []
+	for pair in g.BONDS:
+		for n in 2:
+			if pair[n] not in covered:
+				covered.append(pair[n])
+	t.check(covered.size() == g.ALLIES.size(), "missing partner")
+	for i in range(9, g.BONDS.size()):
+		var previous = 0
+		for level in [1, 2]:
+			g.plan()
+			var pair = g.BONDS[i]
+			var chapter = 0
+			for c in 8:
+				if pair[0] in g.GROUPS[c]:
+					chapter = c
+			g.itinerary = [chapter, (chapter + 1) % 8, (chapter + 2) % 8]
+			g.preview()
+			g.mode = g.Mode.PLAY
+			g.levels[pair[0]] = level
+			g.levels[pair[1]] = 1
+			g.director.spawn(g, g.director.ELITE, 0)
+			var e = g.enemies[0]
+			e.p = g.player + Vector2.UP * 160
+			e.hp = 5000
+			g.timers.fill(4)
+			g.timers[pair[0]] = 0
+			if i == 15:
+				g.stack = g.counter_threshold() - 1
+				g.graze()
+			elif i == 16:
+				g.sp = 100
+				g.spell()
+			else:
+				g.attacks(0.01)
+			t.check(
+				g.reactions[i] == 1 and g.triggers[i] == level - 1 and g.link_damage[i] > previous,
+				"duo " + str(i)
+			)
+			t.check(g.book.state(i) == g.book.FOUND + level - 1, "discovery " + str(i))
+			previous = g.link_damage[i]
+			g.mode = g.Mode.RESULT
+			g.book.finish(g)
+			t.check(i in g.book.history()[0][9].links, "duo history")
+	g.plan()
+	g.itinerary = [0, 1, 2]
+	g.preview()
+	g.bond_enabled.fill(true)
+	g.page_guard = 0
+	var p = g.planner
+	g.RouteUI.key(g, KEY_P)
+	g.RouteUI.key(g, KEY_TAB)
+	g.tap(p.box(0).get_center())
+	t.check(p.order == [9], "planner next page")
+	var c = g.checkpoint
+	var data = c.capture(g, g.mode)
+	for key in ["bond_enabled", "link_until", "link_damage", "triggers", "reactions"]:
+		data.state[key] = data.state[key].slice(0, 9)
+	c.pending = c.decode(g, c.encode(data))
+	c.resume(g)
+	t.check(g.bond_enabled[9] and not g.bond_enabled[21] and g.link_damage.size() == 23, "old save")
+	g.book = preload("res://chronicle.gd").new()
+	g.plan()
+	for a in 8:
+		for b in 8:
+			for k in 8:
+				if a == b or a == k or b == k:
+					continue
+				g.itinerary = [a, b, k]
+				g.preview()
+				for id in g.roster.slice(4):
+					t.check(
+						g.planner.options(g).any(func(i): return id in g.BONDS[i]),
+						"unpaired recruit " + str(id)
+					)

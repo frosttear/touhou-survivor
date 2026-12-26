@@ -267,10 +267,43 @@ var echoes := []
 var thread_cd := 0.0
 var doll_fire_cd := 0.0
 var book = preload("res://chronicle.gd").new()
-var bond_enabled := [true, true, true, true, false, false, false, false, false]
+
+
+static func link_slots(value):
+	var result = []
+	result.resize(BONDS.size())
+	result.fill(value)
+	return result
+
+
+var bond_enabled = link_slots(false)
 const RIFT_BLADE = 4
 const SILVER_THREAD = 5
-const AWAKEN = ["火圈连爆", "环形剑阵", "交叉火力", "冰弹反射", "隙间十字斩", "双线交织", "蓬莱之刻", "冥界余火", "彼岸双斩"]
+const AWAKEN = [
+	"火圈连爆",
+	"环形剑阵",
+	"交叉火力",
+	"冰弹反射",
+	"隙间十字斩",
+	"双线交织",
+	"蓬莱之刻",
+	"冥界余火",
+	"彼岸双斩",
+	"停钟贯枪",
+	"九尾追猎",
+	"月面满弓",
+	"双花齐放",
+	"十王裁决",
+	"地狱熔炉",
+	"心象复写",
+	"白莲再现",
+	"千拳布阵",
+	"天地翻覆",
+	"雷鼓齐奏",
+	"四季之门",
+	"秘仪双舞",
+	"蓬莱月华"
+]
 const AWAKEN_HELP = [
 	"火圈依次引爆周围敌人",
 	"反击剑阵与短暂无敌",
@@ -280,7 +313,21 @@ const AWAKEN_HELP = [
 	"两侧人偶同时贯穿",
 	"再追加月光贯穿",
 	"蝶爆半径扩大一倍",
-	"反击再追加全场剑气"
+	"反击再追加全场剑气",
+	"枪击追加纵向贯穿",
+	"每次折返波及周围敌人",
+	"再射一箭，回灵翻倍",
+	"双人偶夹击同一目标",
+	"追加一道横向审判",
+	"范围扩大并在自机旁引爆",
+	"重复贯穿并回复灵力",
+	"宝光加倍并返还灵力",
+	"冲击扩散到两侧",
+	"追加自下而上的贯穿",
+	"纵雷再向两侧跳跃",
+	"再从远敌贯穿到近敌",
+	"交叉斩加宽并加速茗荷舞",
+	"月爆扩大并缩短技能冷却"
 ]
 var changed_links = []
 const ENTRY_RADII = [140, 180, 230, 290]
@@ -290,17 +337,17 @@ var entry_start := -2.0
 var entry_left := 0.0
 var entry_origin := Vector2.ZERO
 var entry_tier := 0
-var triggers := [0, 0, 0, 0, 0, 0, 0, 0, 0]
+var triggers = link_slots(0)
 var blades := []
 var ice_damage := 0
-var link_damage := [0, 0, 0, 0, 0, 0, 0, 0, 0]
-var link_until := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0]
+var link_damage = link_slots(0)
+var link_until = link_slots(0)
 var link_saved := 0.0
 var link_sp := 0.0
 var last_link := -1
 var pulse_at := -2.0
 var thaw_count := 0
-var reactions := [0, 0, 0, 0, 0, 0, 0, 0, 0]
+var reactions = link_slots(0)
 const BONDS = [
 	[0, 1, "隙间引燃", "激光追加火圈"],
 	[2, 3, "时停斩", "怀表消弹时斩击"],
@@ -310,7 +357,21 @@ const BONDS = [
 	[2, 4, "银线人偶", "怀表消弹人偶贯穿"],
 	[2, 10, "永远与须臾", "怀表消弹减冷却并回灵"],
 	[1, 7, "幽冥鬼火", "返魂蝶在火圈中引爆"],
-	[3, 7, "幽明之境", "反击在最近敌人处蝶爆"]
+	[3, 7, "幽明之境", "反击在最近敌人处蝶爆"],
+	[6, 2, "红月时计", "夜枪命中加速怀表"],
+	[8, 9, "式神连携", "飞猫爪追加折返斩"],
+	[11, 12, "月都药方", "银箭齐射并回复灵力"],
+	[13, 4, "花田剧场", "日轮从人偶处射出光束"],
+	[14, 15, "渡川审判", "渡船追击剩余生命最高者"],
+	[16, 17, "灼热地狱", "烈日灼烧近敌周围"],
+	[18, 3, "心眼反击", "擦弹反击追加读心贯穿"],
+	[19, 20, "法界宝光", "施放符卡追加全场宝光"],
+	[21, 4, "云上傀儡", "云山拳追加人偶冲击"],
+	[22, 23, "逆转万宝", "万宝槌从敌人背后穿回"],
+	[24, 0, "隙间雷鸣", "雷鼓从隙间劈落纵雷"],
+	[25, 0, "后户结界", "开门横扫最远的敌人"],
+	[26, 27, "双舞神乐", "竹叶舞引出左右交叉斩"],
+	[10, 11, "永夜抄录", "永远之月引爆银箭"]
 ]
 var enemies := []
 var shots := []

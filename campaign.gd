@@ -1,5 +1,6 @@
 extends "res://expedition.gd"
 
+const Duo = preload("res://duo.gd")
 const Manor = preload("res://manor.gd")
 const Scarlet = preload("res://scarlet.gd")
 const Incidents = preload("res://incidents.gd")
@@ -209,6 +210,8 @@ func graze():
 	super.graze()
 	if detour.active(self, detour.CLUE) and grazes - detour.start_grazes >= 12:
 		detour.award(self, 5000)
+	if counters > before and act >= 0 and not watch_scarlet:
+		Duo.fire(self, 15, nearest(player))
 	if counters > before and bond_enabled[8] and levels[7] and levels[3]:
 		var target = nearest(player)
 		reaction(8)
@@ -221,6 +224,13 @@ func graze():
 				if e.hp > 0:
 					effect(e.p - Vector2(38, 38), e.p + Vector2(38, 38), HUES[7], 10)
 					damage(e, 45, 7, 8)
+
+
+func spell():
+	var before = cast_count
+	super.spell()
+	if act >= 0 and cast_count > before and not watch_scarlet:
+		Duo.fire(self, 16, nearest(player))
 
 
 func attacks(dt):
@@ -238,6 +248,8 @@ func attacks(dt):
 		var master = levels[id] == MAX_AID_LEVEL
 		var ink = HUES[id]
 		timers[id] = [3, 4, 2, 4, 3][kind]
+		if Duo.TIMED.has(id):
+			Duo.fire(self, Duo.TIMED[id], target)
 		match kind:
 			0:
 				beam(player, target, power, ink, id, 16)
