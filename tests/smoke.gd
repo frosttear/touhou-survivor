@@ -1227,6 +1227,7 @@ func check_magic():
 	g.magic.step(g, 0.60)
 	check(front.hp == 943 and side.hp == 867 and late.hp == 905, "Beam failed to sweep")
 	check(g.magic.beams.is_empty(), "Cannon did not end")
+	check(g.stats.direct == {g.Origin.SKILL: 285}, "Skill beam attribution")
 	for fps in [30, 60, 120]:
 		g.start_run()
 		front = dummy(g.player + Vector2.UP * 160)
@@ -1239,6 +1240,7 @@ func check_magic():
 		for i in roundi(fps * g.magic.SPELL_TIME):
 			g.magic.step(g, 1.0 / fps)
 		check(front.hp == 710 and side.hp == 950 and g.magic.beams.is_empty(), "Master Spark ticks")
+		check(g.stats.direct == {g.Origin.SPELL: 340}, "Spell beam attribution")
 	g.start_run()
 	g.sp = 100
 	g.spell()
@@ -1261,6 +1263,7 @@ func check_magic():
 	)
 	g.magic.step(g, 0.7)
 	check(g.magic.seal.is_empty() and front.hp == 760, "Seal did not end")
+	check(g.stats.direct == {g.Origin.SPELL: 240}, "Seal attribution")
 	g.start_run()
 	g.inv = 0
 	g.field.fan(g.player + Vector2.RIGHT * 28, 0, 2, 0, 0)
@@ -2056,6 +2059,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_damage_sources()
 	check_reserve_wheel()
 	check_mastery()
 	check_standby()
@@ -2597,6 +2601,8 @@ func check_reserve_wheel():
 	g.levels = [1, 1, 1, 0, 0, 1]
 	g.contrib = [120, 230, 9999, 0, 0, 999]
 	g.ice_damage = 170
+	for id in [0, 1, 5]:
+		g.stats.record_damage(g, id, g.ice_damage if id == 5 else g.contrib[id])
 	check(
 		g.stats.damage_order(g) == [1, 5, 0] and g.stats.lead(g) == 1, "Defense counted as damage"
 	)
@@ -2610,6 +2616,66 @@ func check_reserve_wheel():
 	check(
 		g.barrier_origin == center and g.player != center and is_equal_approx(g.barrier_left, 1.65),
 		"Moving barrier timing"
+	)
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_damage_sources():
+	var g = preload("res://main.gd").new()
+	g.start_run()
+	var enemy = dummy(g.player + Vector2.UP * 60)
+	g.enemies = [enemy]
+	g.levels[2] = 1
+	g.levels[3] = 1
+	g.field.ring(g.player, 2, 0, 0)
+	g.activate()
+	check(
+		g.player_opacity() < 0.6 and g.link_damage[1] == 40 and g.stats.direct.is_empty(),
+		"Barrier slash counted twice"
+	)
+	g.damage(enemy, 100)
+	g.damage(enemy, 160, 3)
+	g.damage(enemy, 50, g.Origin.PACT)
+	g.damage(enemy, 1800, 3, 1)
+	g.damage(enemy, 999)
+	check(
+		g.stats.breakdown(g) == [100, 160, 690, 50] and g.contrib[3] == 850,
+		"Overkill or duplicate attribution"
+	)
+	g.mode = g.Mode.RESULT
+	g.tap(g.damage_box(2).get_center())
+	check(g.current_damage_tab() == g.DamageGroup.BOND, "Result tab tap")
+	key_press(g, KEY_1)
+	check(g.current_damage_tab() == g.DamageGroup.PILOT, "Result tab key")
+	g.start_run()
+	check(g.stats.breakdown(g) == [0, 0, 0, 0] and g.damage_tab == -1, "Result carried over")
+	g.inv = 0
+	check(g.player_opacity() == 1.0, "Opacity not restored")
+	g.inv = 0.01
+	check(g.player_opacity() < 0.6, "Invincibility without barrier")
+	g.inv = 0
+	enemy = dummy(g.player + Vector2.UP * 60)
+	g.enemies = [enemy]
+	for item in [g.Treasures.COMET, g.Treasures.PETAL]:
+		g.treasures.take(g, g.treasures.deck.find(item))
+	g.attack_cd = 10
+	g.activate()
+	g.attacks(0.07)
+	g.stack = g.counter_threshold() - 1
+	g.graze()
+	check(
+		(
+			g.stats.direct.get(g.Origin.COMET, 0) > 0
+			and g.stats.direct.get(g.Origin.PETAL, 0) == 36
+			and g.stats.direct.get(g.Origin.COUNTER, 0) == 40
+		),
+		"Treasure and counter attribution"
+	)
+	check(
+		g.stats.breakdown(g)[0] == 40 and g.stats.breakdown(g)[3] == 960 - enemy.hp,
+		"Treasure mixed into pilot"
 	)
 	g.hud.free()
 	g.field.free()

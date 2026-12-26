@@ -53,7 +53,7 @@ func start_spell(g):
 		fire(g, true)
 	# Both spells have an immediate field-wide blast before their follow-up.
 	for e in g.enemies:
-		g.damage(e, 50)
+		g.damage(e, 50, g.Origin.SPELL)
 
 
 func pulse(g, b):
@@ -66,7 +66,7 @@ func pulse(g, b):
 			continue
 		var contact = Geometry2D.get_closest_point_to_segment(e.p, g.player, end)
 		if contact.distance_to(e.p) < b.radius + e.r:
-			g.damage(e, 16 if b.wide else 19)
+			g.damage(e, 16 if b.wide else 19, g.Origin.SPELL if b.wide else g.Origin.SKILL)
 			count += 1
 	if count >= 3 and not b.rated:
 		b.rated = true
@@ -109,7 +109,7 @@ func advance_seal(g, dt):
 		for e in g.enemies:
 			if e.hp > 0:
 				g.effect(e.p, e.p, Color("ffb2ca"), 72, 0.46)
-				g.damage(e, 190)
+				g.damage(e, 190, g.Origin.SPELL)
 	if seal.age + 1e-7 >= SPELL_TIME:
 		seal.clear()
 

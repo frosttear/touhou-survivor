@@ -62,7 +62,15 @@ func on_skill(g):
 	if COMET in held:
 		for i in range(-3, 4):
 			var angle = -PI / 2 + i * 0.18
-			g.shoot(g.player, {p = g.player + Vector2.from_angle(angle) * 400}, 1, 0, 11)
+			g.shoot(
+				g.player,
+				{p = g.player + Vector2.from_angle(angle) * 400},
+				1,
+				0,
+				11,
+				false,
+				g.Origin.COMET
+			)
 		mark(g, COMET)
 	if BELL in held:
 		var changed = false
@@ -98,7 +106,7 @@ func on_counter(g):
 		for e in g.enemies:
 			if e.hp > 0 and e.p.distance_to(g.player) < 240 + e.r:
 				g.effect(e.p - Vector2(26, 22), e.p + Vector2(26, 22), Color("ff91cf"), 9)
-				g.damage(e, 36)
+				g.damage(e, 36, g.Origin.PETAL)
 		mark(g, PETAL)
 
 

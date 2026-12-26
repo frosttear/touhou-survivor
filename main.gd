@@ -488,6 +488,7 @@ func finish_trial():
 
 
 func start_run():
+	damage_tab = -1
 	standby_view = false
 	card_select = 0
 	reset_meters()
@@ -660,6 +661,10 @@ func music_button(rect):
 
 func tap(point: Vector2, pointer := MOUSE_POINTER):
 	mouse = point
+	var tab = damage_at(point)
+	if tab >= 0:
+		damage_tab = tab
+		return
 	if RouteUI.tap(self, point) or journal.tap(self, point):
 		return
 	if music_hover():
@@ -883,6 +888,8 @@ func _input(event):
 			if enter:
 				confirm_choice(card_select)
 		Mode.RESULT:
+			if not spell_lab and k >= KEY_1 and k <= KEY_4:
+				damage_tab = k - KEY_1
 			if enter or k == KEY_R:
 				retry()
 			if k == KEY_ESCAPE:
@@ -1015,7 +1022,7 @@ func _process(dt):
 		Mode.FORK, Mode.CONTRACT, Mode.GIFT, Mode.NOMINATE:
 			hand = intermission_hover(mouse)
 		_:
-			hand = AGAIN.has_point(mouse) or HOME.has_point(mouse)
+			hand = AGAIN.has_point(mouse) or HOME.has_point(mouse) or damage_at(mouse) >= 0
 			hand = hand or (can_read_offers() and pause_offer_box().has_point(mouse))
 			hand = hand or (can_read_offers(true) and PAUSE_STANDBY.has_point(mouse))
 	Input.set_default_cursor_shape(
@@ -1407,7 +1414,7 @@ func _draw():
 			draw_barrier()
 		elif inv > 0:
 			sigil(player, 41, GOLD)
-		actor(hero, player, 68, inv > 0 and sin((trial_time if trial_active else time) * 28) > 0)
+		actor(hero, player, 68, false, player_opacity())
 		if practice or focus or stick.precise():
 			draw_arc(player, 36, 0, TAU, 48, SKY if focus else Color("ffffff88"), 1.6, true)
 		if focus:
@@ -1448,12 +1455,16 @@ func sigil(p, r, c):
 		)
 
 
-func actor(id, p, w, blink):
+func player_opacity():
+	return 0.46 if inv > 0 else 1.0
+
+
+func actor(id, p, w, blink, opacity = 1.0):
 	draw_texture_rect_region(
 		ACTORS,
 		Rect2(p - Vector2.ONE * w / 2, Vector2.ONE * w),
 		Rect2(724 * id, 0, 724, 724),
-		Color(1.45, 1.45, 1.45, 0.85) if blink else Color.WHITE
+		Color(1.45, 1.45, 1.45, 0.85) if blink else Color(1, 1, 1, opacity)
 	)
 
 
@@ -2153,59 +2164,125 @@ func choice_screen():
 		mid("回车或点卡确认    /    Q 或 Esc 暂存返回", 640, 672, 17, MUTED)
 
 
+const DamageGroup = preload("res://run_stats.gd").Group
+const DAMAGE_LABELS = ["自机", "援护", "羁绊", "珍宝与契约"]
+const DAMAGE_COLORS = [GOLD, SKY, Color("ebaaff"), Color("9fedc4")]
+var damage_tab = -1
+
+
+func damage_box(i):
+	return Rect2(278 + i * 183, 335, 176, 61)
+
+
+func damage_at(point):
+	if mode == Mode.RESULT and not spell_lab:
+		for i in DAMAGE_LABELS.size():
+			if damage_box(i).has_point(point):
+				return i
+	return -1
+
+
+func current_damage_tab():
+	if damage_tab >= 0:
+		return damage_tab
+	return DamageGroup.AID if levels.count(0) < levels.size() else DamageGroup.PILOT
+
+
 func draw_damage_chart():
-	var ids = stats.damage_order(self)
-	label("援护伤害", 279, 333, 21, WHITE, -1, 0, true)
-	label(
-		"符卡消弹 %d    /    反击 %d    /    联动 %d" % [cleaned, counters, combos],
-		431,
-		332,
-		16,
-		MUTED,
-		561,
-		RIGHT
-	)
-	if not ids and not levels[2]:
-		mid("还有待选援助，下次按 Q 查看" if pending() else "击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
-		return
-	var high = maxi(1, stats.aid_damage(self, ids[0])) if ids else 1
+	var totals = stats.breakdown(self)
+	var total = 0
+	for amount in totals:
+		total += amount
+	var tab = current_damage_tab()
+	label("总伤害  %d" % total, 280, 324, 19, WHITE, -1, 0, true)
+	label("点选查看明细" if touch_ui else "点击或按 1 至 4 查看明细", 619, 323, 16, MUTED, 378, RIGHT)
+	for i in totals.size():
+		var box = damage_box(i)
+		var ink = DAMAGE_COLORS[i]
+		var share = float(totals[i]) / maxi(1, total)
+		hud.draw_rect(box, Color(ink, 0.18 if i == tab else 0.05))
+		hud.draw_rect(box, ink if i == tab else RULE, false, 2 if i == tab else 1)
+		var x = box.position.x + 10
+		label(DAMAGE_LABELS[i], x, 357, 17, ink)
+		label("%.1f%%" % (share * 100), x + 83, 357, 16, ink, 72, RIGHT)
+		label(str(totals[i]), x, 382, 22, WHITE, -1, 0, true)
+		hud.draw_rect(Rect2(x, 387, 155, 4), Color(ink, 0.16))
+		hud.draw_rect(Rect2(x, 387, 155 * share, 4), ink)
+	var ids = []
+	match tab:
+		DamageGroup.AID:
+			ids = stats.damage_order(self)
+		DamageGroup.BOND:
+			for i in BONDS.size():
+				if reactions[i] or triggers[i] or link_damage[i] or bond_stage(i) != Link.MISSING:
+					ids.append(i)
+			ids.sort_custom(func(a, b): return link_damage[a] > link_damage[b])
+		DamageGroup.PILOT:
+			ids = [Origin.SHOT, Origin.SKILL, Origin.SPELL, Origin.COUNTER]
+		DamageGroup.EXTRA:
+			for id in [Origin.PETAL, Origin.COMET, Origin.PACT]:
+				if stats.direct.has(id):
+					ids.append(id)
+	var bond = tab == DamageGroup.BOND
+	var high = 1
+	for id in ids:
+		high = maxi(high, link_damage[id] if bond else stats.direct.get(id, 0))
 	var rows = (ids.size() + 1) / 2 if ids.size() > 6 else maxi(1, ids.size())
 	var width = 352 if ids.size() > 6 else 714
-	var pitch = mini(40, 155 / rows)
+	var pitch = mini(34, 138 / rows)
 	for i in ids.size():
 		var id = ids[i]
 		var x = 280 + 368 * (i / rows)
-		var y = 356 + (i % rows) * pitch
-		var ink = HUES[id]
-		var amount = stats.aid_damage(self, id)
-		var length = width - 205
-		portrait(id, Rect2(x, y - 11, 22, 22))
-		label(CARDS[id], x + 27, y + 6, 16, ink, 85)
-		label(level_name(id), x + 109, y + 5, 13, GOLD if levels[id] == 3 else MUTED)
-		hud.draw_rect(Rect2(x + 143, y - 5, length, 10), Color(ink, 0.15))
+		var y = 412 + (i % rows) * pitch
+		var ink = DAMAGE_COLORS[tab]
+		var amount = link_damage[id] if bond else stats.direct.get(id, 0)
+		var offset = 145
+		if bond:
+			pair_portraits(id, x, y - 10, 20)
+			var name_text = BONDS[id][2]
+			if triggers[id] and width > 400:
+				name_text += " · " + AWAKEN[id]
+			label(name_text, x + 48, y + 6, 16, ink)
+			offset = 338 if width > 400 else 180
+			var count_x = 248 if width > 400 else 132
+			label("×%d" % reactions[id], x + count_x, y + 5, 14, MUTED)
+		elif tab == DamageGroup.AID:
+			ink = HUES[id]
+			portrait(id, Rect2(x, y - 10, 20, 20))
+			label(CARDS[id], x + 26, y + 6, 16, ink, 79)
+			label(level_name(id), x + 105, y + 5, 14, GOLD if levels[id] == 3 else MUTED)
+		else:
+			var names = {
+				Origin.SHOT: "普通射击",
+				Origin.SKILL: SKILL[hero],
+				Origin.SPELL: SPELL[hero],
+				Origin.COUNTER: "擦弹反击",
+				Origin.PETAL: Treasures.NAMES[Treasures.PETAL],
+				Origin.COMET: Treasures.NAMES[Treasures.COMET],
+				Origin.PACT: PACT_NAMES[Pact.MIST]
+			}
+			label(names[id], x, y + 6, 17, ink)
+		var length = width - offset - 73
+		hud.draw_rect(Rect2(x + offset, y - 5, length, 10), Color(ink, 0.15))
 		if amount:
 			var fill = length * float(amount) / high
-			hud.draw_rect(Rect2(x + 143, y - 5, fill, 10), ink)
-			hud.draw_rect(Rect2(x + 143, y - 5, fill, 2), Color(WHITE, 0.38))
-		label(
-			str(amount), x + width - 61, y + 6, 16, GOLD if i == 0 and amount else WHITE, 61, RIGHT
-		)
+			hud.draw_rect(Rect2(x + offset, y - 5, fill, 10), ink)
+			hud.draw_rect(Rect2(x + offset, y - 5, fill, 2), Color(WHITE, 0.38))
+		label(str(amount), x + width - 73, y + 6, 16, GOLD if amount == high else WHITE, 73, RIGHT)
 	if not ids:
-		mid("本局仅有防御援护", 640, 412, 19, MUTED)
-	for id in [2, 5]:
-		if levels[id]:
-			var x = 280 if id == 2 else 648
-			portrait(id, Rect2(x, 502, 22, 22))
-			label(CARDS[id] + " · " + level_name(id), x + 29, 519, 16, HUES[id])
-			label(
-				("消弹 %d 发" if id == 2 else "冻结 %d 次") % contrib[id],
-				x + 188,
-				519,
-				16,
-				SKY,
-				163,
-				RIGHT
-			)
+		mid(["", "暂无输出援护", "本局尚未形成羁绊", "珍宝和契约未直接造成伤害"][tab], 640, 467, 19, MUTED)
+	var notes = ["符卡消弹 %d" % cleaned, "反击 %d" % counters, "联动 %d" % combos]
+	if levels[2]:
+		notes.append("怀表消弹 %d" % contrib[2])
+	if levels[5]:
+		notes.append("冻结 %d 次" % contrib[5])
+	if bond:
+		notes = ["联动 %d 次" % combos]
+		if thaw_count:
+			notes.append("碎冰消弹 %d 发" % thaw_count)
+		if reactions[6]:
+			notes.append("冷却缩短 %.1f 秒" % (1.5 * reactions[6]))
+	mid("    /    ".join(notes), 640, 553, 16, SKY)
 
 
 func result_screen():
@@ -2276,19 +2353,6 @@ func result_screen():
 			16,
 			SKY
 		)
-	var details = []
-	for i in reactions.size():
-		if triggers[i]:
-			details.append(AWAKEN[i] + " " + link_value(i))
-		elif reactions[i] > 0:
-			details.append(BONDS[i][2] + " " + link_value(i))
-	if details.size() > 4:
-		for j in details.size():
-			var cols = mini(5, details.size() - (j / 5) * 5)
-			var w = 740.0 / cols
-			label(details[j], 270 + (j % 5) * w, 541 + (j / 5) * 18, 13, GOLD, w, CENTER)
-	else:
-		mid("  ".join(details), 640, 550, 14, GOLD)
 	var items = []
 	for item in treasures.held:
 		items.append(Treasures.NAMES[item] + " ×%d" % treasures.uses[item])

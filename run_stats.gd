@@ -10,6 +10,7 @@ var clean := 0.0
 var best_clean := 0.0
 var next_clean := 15
 var close_calls := 0
+var direct := {}
 var burst_second := -1
 var burst_phase := -1
 var burst := [0, 0, 0, 0, 0, 0]
@@ -33,6 +34,9 @@ func moment(g):
 
 
 func record_damage(g, id, amount):
+	direct[id] = direct.get(id, 0) + amount
+	if id < 0:
+		return
 	if int(g.time) != burst_second or burst_phase != g.phase:
 		burst.fill(0)
 		burst_second = int(g.time)
@@ -126,22 +130,30 @@ func title(g):
 	return "寻声而来" if g.act >= 0 else "初探雾湖"
 
 
-# Timepiece counts cancellations and ice counts freezes. Only compare damage.
-func aid_damage(g, id):
-	if id == 2:
-		return 0
-	return g.ice_damage if id == 5 else g.contrib[id]
+enum Group { PILOT, AID, BOND, EXTRA }
+
+
+func breakdown(g):
+	var groups = [0, 0, 0, 0]
+	for id in direct:
+		var group = (
+			Group.AID if id >= 0 else (Group.PILOT if id >= g.Origin.COUNTER else Group.EXTRA)
+		)
+		groups[group] += direct[id]
+	for amount in g.link_damage:
+		groups[Group.BOND] += amount
+	return groups
 
 
 func damage_order(g):
 	var ids = []
 	for id in g.levels.size():
-		if g.levels[id] and id != 2:
+		if g.levels[id] and (id != 2 or direct.has(id)):
 			ids.append(id)
-	ids.sort_custom(func(a, b): return aid_damage(g, a) > aid_damage(g, b))
+	ids.sort_custom(func(a, b): return direct.get(a, 0) > direct.get(b, 0))
 	return ids
 
 
 func lead(g):
 	var ids = damage_order(g)
-	return ids[0] if ids and aid_damage(g, ids[0]) > 0 else -1
+	return ids[0] if ids and direct.get(ids[0], 0) > 0 else -1

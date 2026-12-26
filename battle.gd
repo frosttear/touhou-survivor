@@ -205,6 +205,8 @@ var lines := []
 var line_index := 0
 var intro_elapsed := 0.0
 var spell_lab := false
+# Positive IDs and zero are reserved for aid characters.
+enum Origin { SHOT = -1, SKILL = -2, SPELL = -3, COUNTER = -4, PETAL = -5, COMET = -6, PACT = -7 }
 var stats = preload("res://run_stats.gd").new()
 var practice := false
 var practice_hits := 0
@@ -521,7 +523,7 @@ func nearest(pos):
 	return best
 
 
-func damage(e, amount, source = -1):
+func damage(e, amount, source = Origin.SHOT, link = -1):
 	if e.hp <= 0:
 		return
 	if e.get("blink", 0.0) <= 0:
@@ -529,12 +531,17 @@ func damage(e, amount, source = -1):
 	e.blink = 0.07
 	if practice:
 		return
-	if source >= 0:
-		stats.record_damage(self, source, mini(e.hp, amount))
+	var actual = mini(e.hp, amount)
+	if link >= 0:
+		link_damage[link] += actual
+		link_until[link] = time + 1.6
+	else:
+		stats.record_damage(self, source, actual)
+	# Keep inclusive combat credit for EX mimic selection.
 	if source == 5:
-		ice_damage += mini(e.hp, amount)
+		ice_damage += actual
 	elif source >= 0:
-		contrib[source] += mini(e.hp, amount)
+		contrib[source] += actual
 	e.hp -= amount
 	if e.hp <= 0 and not e.big:
 		cue("breaks", 0.95 + (kills % 4) * 0.04)
@@ -550,13 +557,6 @@ func damage(e, amount, source = -1):
 		stats.on_kill(self)
 
 
-func linked_hit(e, amount, source, link):
-	if link >= 0 and e.hp > 0 and not practice:
-		link_damage[link] += mini(e.hp, amount)
-		link_until[link] = time + 1.6
-	damage(e, amount, source)
-
-
 func beam(origin, target, power, color, source = -1, radius = 32, link = -1):
 	var end = origin + origin.direction_to(target.p) * 1400
 	effect(origin, end, color, radius * 1.5)
@@ -569,7 +569,7 @@ func beam(origin, target, power, color, source = -1, radius = 32, link = -1):
 				< radius + e.r
 			)
 		):
-			linked_hit(e, power, source, link)
+			damage(e, power, source, link)
 			count += 1
 	if count >= 3:
 		rate(5, "贯穿  ×  %d" % count)
@@ -706,7 +706,7 @@ func graze():
 		rate(7, "擦弹反击")
 		var e = nearest(player)
 		if e:
-			beam(player, e, 40, Color("ffbedf") if hero == 0 else Color("ffda75"))
+			beam(player, e, 40, Color("ffbedf") if hero == 0 else Color("ffda75"), Origin.COUNTER)
 		if levels[3]:
 			book.advance(self, RIFT_BLADE, book.AVAILABLE)
 			if bond_enabled[RIFT_BLADE] and levels[0]:
@@ -940,7 +940,9 @@ func pulse():
 		rate(5, "贯穿  ×  %d" % hits.size())
 
 
-func shoot(origin, target, kind, angle = 0.0, power = 0, concentrated = false):
+func shoot(
+	origin, target, kind, angle = 0.0, power = 0, concentrated = false, source = Origin.SHOT
+):
 	var aim = star_aim(origin, target) if kind == 1 else target.p
 	var heading = origin.direction_to(aim).rotated(angle)
 	var guided = angle == 0.0 and kind in [0, 2] and origin.distance_to(target.p) <= SEEK_RANGE
@@ -952,6 +954,7 @@ func shoot(origin, target, kind, angle = 0.0, power = 0, concentrated = false):
 			p = origin,
 			v = heading * speed,
 			main_star = kind == 1 and angle == 0,
+			source = 4 if kind == 2 else (5 if kind in [3, 4] else source),
 			cross_hits = [] if kind == 1 and angle == 0 else null,
 			power = power if power > 0 else [17, 26, 14][kind],
 			heading = heading,
@@ -1015,7 +1018,7 @@ func time_slash(target):
 		return false
 	effect(target.p - Vector2(50, 50), target.p + Vector2(50, 50), HUES[3], 18)
 	cue("slash")
-	linked_hit(target, 40 * mini(2, levels[3]), 3, 1)
+	damage(target, 40 * mini(2, levels[3]), 3, 1)
 	reaction(1)
 	return true
 
@@ -1041,7 +1044,7 @@ func sweep_fire(beam, end):
 		for e in enemies:
 			if e.hp > 0 and e not in beam.blast_hits and e.p.distance_to(pool.p) <= radius + e.r:
 				beam.blast_hits.append(e)
-				linked_hit(e, 36 if levels[1] == 1 else 48, 1, link)
+				damage(e, 36 if levels[1] == 1 else 48, 1, link)
 		if before < beam.blast_hits.size():
 			reaction(link)
 	if fired:
@@ -1081,7 +1084,7 @@ func rift_blade():
 		effect(a, b, HUES[0], 14, 0.22)
 		for e in enemies:
 			if e.hp > 0 and absf((e.p - p).cross(axis)) <= e.r + 10:
-				linked_hit(e, 32, 3, RIFT_BLADE)
+				damage(e, 32, 3, RIFT_BLADE)
 	reaction(RIFT_BLADE)
 	if cross:
 		trigger_awakening(RIFT_BLADE)
@@ -1193,7 +1196,7 @@ func advance_blades(dt):
 		blade.r += dt * 540
 		for e in enemies:
 			if e.hp > 0 and e.p.distance_to(blade.p) < blade.r + e.r and e not in blade.hits:
-				linked_hit(e, 52, 3, 1)
+				damage(e, 52, 3, 1)
 				blade.hits.append(e)
 	blades = blades.filter(func(b): return b.r < 285)
 
@@ -1213,7 +1216,7 @@ func detonate(pool):
 	effect(pos, pos, HUES[1], 84)
 	for e in enemies:
 		if e.p.distance_to(pos) < 84 + e.r:
-			linked_hit(e, 8 if e.big else 14, 1, 0)
+			damage(e, 8 if e.big else 14, 1, 0)
 
 
 func reflect_ice():
@@ -1369,7 +1372,7 @@ func attacks(dt):
 					# Overlapping circles share the burn interval on the same target.
 					if time >= e.get("burn_at", 0.0):
 						e.burn_at = time + 0.32
-						linked_hit(e, 10 * mini(2, levels[1]), 1, pool.link)
+						damage(e, 10 * mini(2, levels[1]), 1, pool.link)
 			pool.cd = 0.35
 		if pool.t <= 0 and not pool.spent and levels[1] == 3:
 			blast_at(pool.p, pool.r * 1.35, 54, 1)
@@ -1385,12 +1388,7 @@ func attacks(dt):
 				doll_fire_cd = 3
 				ignite(e.p, 2)
 				reaction(2)
-			linked_hit(
-				e,
-				s.power,
-				4 if s.kind == 2 else (5 if s.kind in [3, 4] else -1),
-				3 if s.kind == 3 else -1
-			)
+			damage(e, s.power, s.source, 3 if s.kind == 3 else -1)
 			s.hits.append(e)
 			if s.main_star and levels[4]:
 				s.cross_hits.append(e)

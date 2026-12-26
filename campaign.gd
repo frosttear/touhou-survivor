@@ -177,7 +177,7 @@ func blossom(pos, radius, power, link = -1):
 	effect(pos, pos, HUES[7], radius, 0.32)
 	for e in enemies:
 		if e.hp > 0 and pos.distance_to(e.p) < radius + e.r:
-			linked_hit(e, power, 7, link)
+			damage(e, power, 7, link)
 
 
 func graze():
@@ -191,7 +191,7 @@ func graze():
 			for e in enemies:
 				if e.hp > 0:
 					effect(e.p - Vector2(38, 38), e.p + Vector2(38, 38), HUES[7], 10)
-					linked_hit(e, 45, 7, 8)
+					damage(e, 45, 7, 8)
 
 
 func attacks(dt):
@@ -435,9 +435,9 @@ func evidence_text():
 	return "    /    ".join(labels)
 
 
-func damage(e, amount, source = -1):
+func damage(e, amount, source = Origin.SHOT, link = -1):
 	var was_alive = e.hp > 0
-	super.damage(e, amount, source)
+	super.damage(e, amount, source, link)
 	if (
 		investigating
 		and enhanced

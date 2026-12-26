@@ -513,9 +513,9 @@ func enter_hall(index):
 	announce("冰晶回廊  ·  " + PACT_NAMES[pact])
 
 
-func damage(e, amount, source = -1):
+func damage(e, amount, source = Origin.SHOT, link = -1):
 	var alive = e.hp > 0
-	super.damage(e, amount, source)
+	super.damage(e, amount, source, link)
 	if not alive or e.hp > 0 or e.big:
 		return
 	if pact == Pact.MIST:
@@ -545,7 +545,7 @@ func attacks(dt):
 			effect(target.p, target.p, HUES[1], 128, 0.5)
 			for e in enemies:
 				if e.p.distance_to(target.p) <= 128:
-					damage(e, 70)
+					damage(e, 70, Origin.PACT)
 
 
 func waves(dt):
