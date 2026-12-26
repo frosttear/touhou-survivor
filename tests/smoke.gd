@@ -120,7 +120,7 @@ func check_touch():
 	before = g.player
 	g._physics_process(0.05)
 	check(not g.focus and is_equal_approx(g.player.x - before.x, 14.0), "Stick full speed")
-	var slow = g.TOUCH_SLOW.get_center()
+	var slow = Vector2(845, 550)
 	touch(g, 3, slow)
 	before = g.player
 	g._physics_process(0.05)
@@ -163,7 +163,20 @@ func check_touch():
 	g.draft()
 	touch(g, 3, g.quick_box(0).get_center())
 	touch(g, 3, g.quick_box(0).get_center(), false)
-	check(g.upgrades == 1 and g.stick.finger == 2, "Quick pick interrupted steering")
+	check(
+		(
+			g.mode == g.Mode.CHOICE
+			and g.card_select == 0
+			and g.upgrades == 0
+			and g.stick.suspended_finger == 2
+		),
+		"Sidebar committed an aid"
+	)
+	touch(g, 3, g.choice_box(0).get_center())
+	touch(g, 3, g.choice_box(0).get_center(), false)
+	check(g.upgrades == 1, "Fresh confirmation failed")
+	touch(g, 3, g.TOUCH_BACK.get_center())
+	touch(g, 3, g.TOUCH_BACK.get_center(), false)
 	touch(g, 4, slow)
 	touch(g, 3, g.TOUCH_DETAIL.get_center())
 	check(
@@ -470,6 +483,16 @@ func check_clock_and_slide():
 				check(g.cast_count == casts, "Hold cast spell")
 			touch(g, 5, drag.position, false)
 		check(
+			g.mode == g.Mode.CHOICE and g.card_select == 1 and g.upgrades == picks,
+			"Slide spent an aid"
+		)
+		touch(g, 5, g.choice_box(1).get_center())
+		touch(g, 5, g.choice_box(1).get_center(), false)
+		if g.mode == g.Mode.CHOICE:
+			touch(g, 5, g.TOUCH_BACK.get_center())
+			touch(g, 5, g.TOUCH_BACK.get_center(), false)
+		touch(g, 2, Vector2(240, 420))
+		check(
 			(
 				g.skill_cd > 0
 				and g.cast_count == casts + 1
@@ -763,7 +786,26 @@ func check_pause_offers():
 	test_keys.offer_preview = 0
 	check(not test_keys.keyboard_wheel(false) and test_keys.keyboard_wheel(true), "Wheel hold")
 	var chosen = test_keys.offers[1]
+	test_keys.tap(test_keys.quick_box(2).get_center())
+	check(
+		(
+			test_keys.mode == test_keys.Mode.CHOICE
+			and test_keys.card_select == 2
+			and not test_keys.upgrades
+		),
+		"Mouse bypassed review"
+	)
+	key_press(test_keys, KEY_ESCAPE)
 	key_press(test_keys, KEY_2)
+	check(
+		(
+			test_keys.mode == test_keys.Mode.CHOICE
+			and test_keys.card_select == 1
+			and not test_keys.upgrades
+		),
+		"Keyboard bypassed review"
+	)
+	key_press(test_keys, KEY_ENTER)
 	check(
 		(
 			test_keys.levels[chosen] == 1
@@ -814,6 +856,8 @@ func check_pause_offers():
 	g.draft()
 	key_press(g, KEY_Q)
 	key_press(g, KEY_3)
+	check(g.upgrades == 2 and g.card_select == 2, "Changing focus spent an aid")
+	key_press(g, KEY_ENTER)
 	check(g.upgrades == 3 and g.mode == g.Mode.PLAY, "Regular choice returned to pause")
 	g.kills = 80
 	g.draft()
