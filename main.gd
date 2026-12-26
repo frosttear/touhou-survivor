@@ -1522,6 +1522,8 @@ func render_hud():
 					mid(evidence_text(), 640, 542, 17, GOLD)
 				music_button(PAUSE_MUSIC)
 				nav("继续战斗")
+				if not practice and not spell_lab and upgrades:
+					draw_lineup(628)
 
 
 func treasure_list():
@@ -1768,7 +1770,9 @@ func draw_build(top, bottom):
 		)
 		pair_portraits(i, 998, y + 4, 28)
 		label(title, 1064, y + 25, 16, ink)
-		label(state, 1150, y + 25, 15, ink, 112, RIGHT)
+		if j == count - 1 and count < rows.size():
+			state += " +%d" % (rows.size() - count)
+		label(state, 1150, y + 25, 14 if state.length() > 6 else 15, ink, 112, RIGHT)
 		y += 36
 	return n
 
@@ -2034,12 +2038,17 @@ func draw_inspection(id, x):
 
 func choice_screen():
 	hud.draw_rect(FULL, Color("030a20ed"))
-	mid("待命援护" if standby_view else "援助与羁绊", 640, 58, 36, GOLD, true)
+	var title = "待命援护" if standby_view else "援助与羁绊"
 	var tip = "点卡选择，或暂存返回" if touch_ui else "数字键预选，回车确认"
-	if standby_view:
-		mid("战斗已暂停    /    确认后登场、消弹并强化    /    " + tip, 640, 98, 20)
+	var info = "确认后登场、消弹并强化" if standby_view else "待选 %d 次" % pending()
+	var hint = "战斗已暂停    /    " + info + "    /    " + tip
+	if upgrades:
+		mid(title, 255, 25, 24, GOLD, true)
+		mid(hint, 765, 24, 18, WHITE)
+		draw_lineup(30)
 	else:
-		mid("战斗已暂停    /    待选 %d 次    /    " % pending() + tip, 640, 98, 20)
+		mid(title, 640, 58, 36, GOLD, true)
+		mid(hint, 640, 98, 20)
 	for i in choice_count():
 		var id = standby[i] if standby_view else offers[i]
 		var r = choice_box(i)
@@ -2188,7 +2197,13 @@ func result_screen():
 			details.append(AWAKEN[i] + " " + link_value(i))
 		elif reactions[i] > 0:
 			details.append(BONDS[i][2] + " " + link_value(i))
-	mid("  ".join(details), 640, 550, 12 if details.size() > 4 else 14, GOLD)
+	if details.size() > 4:
+		for j in details.size():
+			var cols = mini(5, details.size() - (j / 5) * 5)
+			var w = 740.0 / cols
+			label(details[j], 270 + (j % 5) * w, 541 + (j / 5) * 18, 13, GOLD, w, CENTER)
+	else:
+		mid("  ".join(details), 640, 550, 14, GOLD)
 	var items = []
 	for item in treasures.held:
 		items.append(Treasures.NAMES[item] + " ×%d" % treasures.uses[item])
@@ -2398,7 +2413,7 @@ func touch_panel():
 		mid("一次受击结束", 1131, 370, 20)
 	elif offers.is_empty():
 		progress(998, 245, 266)
-		var row = draw_build(270, 590)
+		var row = draw_build(296 if standby else 270, 590)
 		if row == 0 and standby:
 			mid("援护已待命", 1131, 339, 23, GOLD, true)
 			mid("点待命选择登场时机", 1131, 380, 19, SKY)
@@ -3145,14 +3160,14 @@ func intermission_key(k, confirm):
 
 # Keep both groups in view while comparing rewards. A reserved copy has
 # no active level and may also appear in the first group.
-func gift_lineup():
+func draw_lineup(top):
 	var active = []
 	for id in levels.size():
 		if levels[id] > 0:
 			active.append(id)
 	var total = active.size() + standby.size()
 	if not total:
-		mid("暂无已登场或待命的援护", 640, 139, 21, MUTED)
+		mid("暂无已登场或待命的援护", 640, top + 55, 21, MUTED)
 		return
 	var headers = 2 if active and standby else 1
 	var pitch = minf(100, floorf((1220 - headers * 86.0) / total))
@@ -3163,34 +3178,34 @@ func gift_lineup():
 			continue
 		var ink = GOLD if held else SKY
 		var width = group.size() * pitch + 86
-		hud.draw_rect(Rect2(x + 3, 84, width - 6, 87), Color(DARK, 0.91))
-		hud.draw_rect(Rect2(x + 3, 84, 80, 87), Color(ink, 0.10))
-		line(x + 3, 84, x + 3, 171, ink, 2)
-		mid("待命" if held else "已登场", x + 43, 122, 19, ink, true)
-		mid("× %d" % group.size(), x + 43, 150, 19, WHITE)
+		hud.draw_rect(Rect2(x + 3, top, width - 6, 87), Color(DARK, 0.91))
+		hud.draw_rect(Rect2(x + 3, top, 80, 87), Color(ink, 0.10))
+		line(x + 3, top, x + 3, top + 87, ink, 2)
+		mid("待命" if held else "已登场", x + 43, top + 38, 19, ink, true)
+		mid("× %d" % group.size(), x + 43, top + 66, 19, WHITE)
 		x += 86
 		for id in group:
 			var cx = roundf(x + pitch / 2)
-			portrait(id, Rect2(cx - 26, 89, 52, 52))
+			portrait(id, Rect2(cx - 26, top + 5, 52, 52))
 			if not held:
-				hud.draw_rect(Rect2(cx - 34, 87, 33, 21), DARK)
+				hud.draw_rect(Rect2(cx - 34, top + 3, 33, 21), DARK)
 				label(
 					"%d阶" % levels[id],
 					cx - 34,
-					103,
+					top + 19,
 					15,
 					GOLD if levels[id] == 2 else WHITE,
 					33,
 					CENTER
 				)
-			mid(CARDS[id], cx, 164, 17, HUES[id])
+			mid(CARDS[id], cx, top + 80, 17, HUES[id])
 			x += pitch
 
 
 func gift_header(title, subtitle):
 	mid(title, 640, 43, 34, WHITE, true)
 	label(subtitle, 80, 72, 17, GOLD, 1120, CENTER)
-	gift_lineup()
+	draw_lineup(84)
 
 
 func intermission_screen():
