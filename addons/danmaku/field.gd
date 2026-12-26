@@ -18,6 +18,7 @@ class Bullet:
 	var ink := Color.TRANSPARENT
 	var origin: Vector2
 	var age := 0.0
+	var cast := false
 	var hold := 0.0
 	var spin := 0.0
 	var bend := 0.0
@@ -26,13 +27,27 @@ class Bullet:
 
 var bullets: Array[Bullet] = []
 
+var emitting := false
+var bounds_cast := Rect2(20, 20, 944, 680)
+const WARMUP = 0.20
+
+
+func source(b: Bullet, origin: Vector2):
+	b.cast = emitting
+	if emitting:
+		var safe = bounds_cast.grow(-12)
+		origin = origin.clamp(safe.position, safe.end)
+		b.hold = WARMUP
+	b.origin = origin
+	b.pos = origin
+
 
 func fan(origin: Vector2, angle: float, count: int, step: float, speed: float, pink := false):
 	for i in range(count):
 		if bullets.size() >= LIMIT:
 			break
 		var b := Bullet.new()
-		b.pos = origin
+		source(b, origin)
 		b.velocity = Vector2.from_angle(angle + (i - (count - 1) * 0.5) * step) * speed
 		b.sprite = int(pink)
 		bullets.append(b)
@@ -46,8 +61,9 @@ func shard(origin: Vector2, velocity: Vector2, ink: Color, spin := 0.0, bend := 
 	if bullets.size() >= LIMIT:
 		return
 	var b := Bullet.new()
-	b.origin = origin
-	b.pos = origin + velocity * 0.28
+	source(b, origin)
+	if not emitting:
+		b.pos += velocity * 0.28
 	b.velocity = velocity
 	b.direction = velocity.normalized()
 	b.ink = ink
@@ -58,14 +74,15 @@ func shard(origin: Vector2, velocity: Vector2, ink: Color, spin := 0.0, bend := 
 
 
 func advance_shard(b: Bullet, dt: float):
+	var lead = 0.0 if b.cast else 0.28
 	var previous = b.pos
 	b.age += dt
 	if b.bend != 0 and b.age > BEND_TIME:
-		var corner = b.origin + b.velocity * (BEND_TIME + 0.28)
+		var corner = b.origin + b.velocity * (BEND_TIME + lead)
 		b.pos = corner + b.velocity.rotated(b.bend) * (b.age - BEND_TIME)
 	else:
 		var rotation = b.spin * smoothstep(0, 1.9, b.age)
-		b.pos = b.origin + b.velocity.rotated(rotation) * (b.age + 0.28)
+		b.pos = b.origin + b.velocity.rotated(rotation) * (b.age + lead)
 	b.direction = previous.direction_to(b.pos)
 
 
@@ -82,6 +99,7 @@ func advance(dt: float, bounds: Rect2, center := Vector2.ZERO, outer := 0.0, inn
 			advance_time -= wait
 			b.hold -= wait
 		if b.ink.a == 0:
+			b.age += advance_time
 			b.pos += b.velocity * advance_time
 		elif advance_time > 0:
 			advance_shard(b, advance_time)
@@ -122,9 +140,30 @@ func _ready():
 
 func _draw():
 	var count := 0
+	var sources = {}
 	for b in bullets:
 		if not b.alive:
 			continue
+		if b.cast and b.age < 0.38:
+			if not sources.has(b.origin):
+				sources[b.origin] = true
+				var ink = b.ink if b.ink.a else (ROSE if b.sprite else ICE)
+				var light = 1.0 - b.age / 0.38
+				var r = 9 + 6 * minf(1, b.hold / WARMUP) + b.age * 30
+				draw_circle(b.origin, r + 4, Color(ink, 0.17 * light))
+				draw_arc(b.origin, r, 0, TAU, 32, Color(ink, light), 2, true)
+				for i in 4:
+					var d = Vector2.from_angle(i * PI / 2 + (b.age - b.hold) * 4)
+					draw_line(
+						b.origin + d * (r - 4),
+						b.origin + d * (r + 3),
+						Color(Color.WHITE, light),
+						2,
+						true
+					)
+				draw_circle(b.origin, 4, Color(Color.WHITE, light))
+			if b.hold > 0:
+				continue
 		var angle = b.direction.angle() if b.sprite >= 2 else 0.0
 		batch.set_instance_transform_2d(count, Transform2D(angle, b.pos))
 		batch.set_instance_custom_data(count, Color(b.sprite / 6.0, 0.0, 0.0, 1.0))

@@ -24,7 +24,11 @@ const SEEK_RANGE := 290.0
 const SEEK_CONE := 75.0 * PI / 180.0
 const TURN_RATE := 5.2
 const LAUNCH_DELAY := 0.06
-const AREA := Rect2(20, 20, 944, 680)
+const STANDARD_AREA := Rect2(20, 20, 944, 680)
+var AREA := STANDARD_AREA:
+	set(value):
+		AREA = value
+		field.bounds_cast = value
 const BOSS_AT := 65.0
 const MAX_BOSS := 1820.0
 # Stable, unique marks for assistance, in the same order as CARDS.
@@ -727,6 +731,10 @@ func local_radius(radius):
 	return radius * (0.8 if Treasures.COMET in treasures.held else 1.0)
 
 
+func lane(x):
+	return x if AREA == STANDARD_AREA else 492 + (x - 492) * AREA.size.x / STANDARD_AREA.size.x
+
+
 func skill_ready():
 	return skill_cd <= 0 or (Treasures.MIRROR in treasures.held and treasures.extra_ready)
 
@@ -736,6 +744,7 @@ func erase(radius, reward = true, watch = false, sparks = null, convert = false)
 	for b in field.bullets:
 		if (
 			b.alive
+			and (radius >= 1000 or not b.cast or b.hold <= 0)
 			and (watch_target(b.pos, radius) if watch else player.distance_to(b.pos) < radius)
 		):
 			if sparks != null and sparks.size() < 64:
@@ -1380,7 +1389,7 @@ func reflect_ice():
 		return
 	var n = 0
 	for b in field.bullets:
-		if b.alive and watch_target(b.pos, 195):
+		if b.alive and not (b.cast and b.hold > 0) and watch_target(b.pos, 195):
 			shoot(b.pos, target, 3, 0, 11)
 			n += 1
 			if n == 8:
@@ -1477,7 +1486,9 @@ func attacks(dt):
 					beam(start, target, 7, HUES[4], 4, 7, 2)
 			timers[4] = 0.65
 		if levels[0] and timers[0] <= 0:
-			var origin = Vector2(28 if player.x > 492 else 956, target.p.y)
+			var origin = Vector2(
+				AREA.position.x + 8 if player.x > 492 else AREA.end.x - 8, target.p.y
+			)
 			beam(origin, target, 45 * mini(2, levels[0]), HUES[0], 0)
 			if levels[0] == 3:
 				beam(Vector2(target.p.x, -30), target, 45, HUES[0], 0, 22)
@@ -1626,7 +1637,7 @@ func step(dt, direction, slow):
 		WATCH_INNER
 	)
 	for b in field.bullets:
-		if not b.alive:
+		if not b.alive or (b.cast and b.hold > 0):
 			continue
 		var d = player.distance_to(b.pos)
 		if d >= bullet_contact() and d < 16 and inv <= 0:

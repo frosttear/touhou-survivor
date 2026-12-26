@@ -1,6 +1,8 @@
 extends "res://campaign.gd"
 const RouteUI = preload("res://route_ui.gd")
 
+const PortraitRun = preload("res://portrait_run.gd")
+var tall = null
 var checkpoint = preload("res://run_checkpoint.gd").new()
 var journal = preload("res://journal_ui.gd").new()
 
@@ -505,6 +507,9 @@ func choose_trial(index):
 
 func complete_phase():
 	super.complete_phase()
+	if tall and mode in [Mode.GIFT, Mode.FORK]:
+		won = true
+		mode = Mode.RESULT
 	if act >= 0 and mode == Mode.GIFT:
 		fork_guard = 0.35
 		card_select = 0
@@ -576,6 +581,7 @@ func _ready():
 	add_child(music)
 	var live = get_tree().current_scene == self
 	var args = OS.get_cmdline_user_args()
+	var vertical = "--test=portrait" in args
 	var test_slot = "--test=3-3" in args
 	var boosted = "--test=3-3-boost" in args
 	var red = "--test=scarlet" in args
@@ -583,6 +589,7 @@ func _ready():
 	var manor = "--test=manor" in args
 	if OS.has_feature("web"):
 		var loc = JavaScriptBridge.get_interface("location")
+		vertical = loc.search == "?test=portrait" or loc.hash == "#test=portrait"
 		test_slot = loc.search == "?test=3-3" or loc.hash == "#test=3-3"
 		boosted = loc.search == "?test=3-3-boost" or loc.hash == "#test=3-3-boost"
 		red = loc.search == "?test=scarlet" or loc.hash == "#test=scarlet"
@@ -602,6 +609,13 @@ func _ready():
 	hud.draw.connect(render_hud)
 	hud.draw.connect(draw_gutters)
 	canvas = self
+	if live and vertical:
+		open_vertical()
+
+
+func open_vertical():
+	tall = PortraitRun.new()
+	tall.enter(self)
 
 
 func hero_box(i):
@@ -671,6 +685,8 @@ func read_offers(slot = 0, stored = false):
 
 
 func _exit_tree():
+	if tall:
+		tall.buttons.clear()
 	checkpoint.save(self, true)
 	if background_callback != null:
 		var doc = JavaScriptBridge.get_interface("document")
@@ -987,6 +1003,19 @@ func draw_gutters():
 func _input(event):
 	if event is InputEventKey and event.echo:
 		return
+	if tall:
+		tall.input(self, event)
+		return
+	if mode == Mode.MENU and event.is_pressed():
+		if (
+			(event is InputEventKey and event.keycode == KEY_P)
+			or (
+				(event is InputEventScreenTouch or event is InputEventMouseButton)
+				and PortraitRun.ENTRY.has_point(event.position)
+			)
+		):
+			open_vertical()
+			return
 	# Do not include camera shake in the hit boxes.
 	if (
 		play_scale < 1.0
@@ -1241,9 +1270,10 @@ func _process(dt):
 		aid_time = maxf(0, aid_time - dt)
 		skill_flash = maxf(0, skill_flash - dt)
 		spell_flash = maxf(0, spell_flash - dt)
-	book.track(self)
-	book.finish(self)
-	checkpoint.save(self)
+	if not tall:
+		book.track(self)
+		book.finish(self)
+		checkpoint.save(self)
 	music.update(self, dt)
 	play_scale = thumb_scale(get_window().size)
 	transform = play_transform()
@@ -1253,6 +1283,8 @@ func _process(dt):
 			position += Vector2(sin(118 * age), sin(159 * age)) * 6 * (1 - age / 0.26)
 	if shake_enabled and flash > 0.08 and mode == Mode.PLAY:
 		position += Vector2(sin(flash * 148), cos(flash * 112)) * flash * 13
+	if tall:
+		tall.layout(self)
 	clock += dt
 	field.visible = mode in [Mode.PLAY, Mode.CHOICE, Mode.PAUSE]
 	var hand = false
@@ -1269,6 +1301,7 @@ func _process(dt):
 				or PRACTICE.has_point(mouse)
 				or START.has_point(mouse)
 				or (checkpoint.pending and checkpoint.ACTION.has_point(mouse))
+				or PortraitRun.ENTRY.has_point(mouse)
 				or GUIDE.has_point(mouse)
 			)
 		Mode.PLAY:
@@ -1556,6 +1589,8 @@ func draw_local_status():
 
 func _draw():
 	canvas = self
+	if tall and mode == Mode.MENU:
+		return
 	var second = (
 		lake_clear
 		and not trial_active
@@ -1603,7 +1638,7 @@ func _draw():
 		for patch in snow:
 			draw_circle(patch.p, 70, Color(SKY, 0.15))
 			draw_arc(patch.p, 70, 0, TAU, 48, Color(SKY, 0.55), 2, true)
-		if touch_ui and mode == Mode.PLAY:
+		if touch_ui and mode == Mode.PLAY and not tall:
 			draw_stick()
 		if trial_active:
 			enemy_shadow()
@@ -1636,7 +1671,7 @@ func _draw():
 						draw_arc(player, 45 + 22 * u, -start, -start + 1.9, 20, ink, 2, true)
 		MagicFx.draw_casts(self)
 		# Render feedback below actors and hostile bullets.
-		if not trial_active:
+		if not trial_active and not tall:
 			rank_badge()
 		if mode == Mode.RETREAT:
 			for i in departing.size():
@@ -1729,7 +1764,7 @@ func _draw():
 			var keyboard = keyboard_wheel(Input.is_key_pressed(KEY_TAB))
 			if (
 				keyboard
-				or (touch_ui and wheel_mode == Wheel.PLAYER)
+				or (touch_ui and (tall or wheel_mode == Wheel.PLAYER))
 				or (aid_time > 0.55 and (entry_left > 0 or not touch_ui or changed_links))
 			):
 				draw_player_choices(keyboard)
@@ -1857,6 +1892,7 @@ func menu():
 			diamond(x, 399, 13, DARK)
 			line(x - 6, 399, x - 1, 404, GOLD, 2)
 			line(x - 1, 404, x + 6, 394, GOLD, 2)
+	button(PortraitRun.ENTRY, "竖版红雾" if touch_ui else "竖版红雾  [ P ]", false)
 	button(RouteUI.CLASSIC, "雾之湖" if touch_ui else "雾之湖  [ C ]", false)
 	button(START, "三幕调查   ›" if touch_ui else "三幕调查  [ Enter ]")
 	mid(
@@ -1870,6 +1906,9 @@ func menu():
 
 func render_hud():
 	canvas = hud
+	if tall:
+		tall.draw(self)
+		return
 	if RouteUI.active(self):
 		RouteUI.draw(self)
 		return
@@ -3132,7 +3171,11 @@ func draw_entry_panel(id, side, age, duration):
 	var fade = smoothstep(0.0, 0.10, age) * (1.0 - smoothstep(duration - 0.30, duration, age))
 	var glide = pow(1.0 - minf(age / 0.22, 1.0), 3)
 	var size = [308, 324, 320, 348][entry_tier] if full_effects else 244
-	var center = Vector2(492 + side * (476 - size * 0.44), 278 if entry_origin.y > 360 else 450)
+	if tall:
+		size = 208
+	var center = Vector2(
+		492 + side * (AREA.size.x / 2 + 4 - size * 0.44), 278 if entry_origin.y > 360 else 450
+	)
 	var alpha = fade * smoothstep(size * 0.49, size * 0.85, player.distance_to(center))
 	if alpha < 0.01:
 		return
@@ -3352,7 +3395,7 @@ func draw_aid_entry(age):
 
 func player_choice_anchor():
 	# Leave space for the boss HUD above and the enemy marker below.
-	return Vector2(clampf(player.x, 230, 754), player.y)
+	return Vector2(clampf(player.x, AREA.position.x + 210, AREA.end.x - 210), player.y)
 
 
 func choice_side():

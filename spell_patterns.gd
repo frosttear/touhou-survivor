@@ -17,6 +17,12 @@ static func position(phase, elapsed):
 
 
 static func step(g):
+	g.field.emitting = true
+	emit_cues(g)
+	g.field.emitting = false
+
+
+static func emit_cues(g):
 	g.boss.p = position(g.phase, g.phase_time)
 	# Dispatch each cue once, including when the tick lands on a boundary.
 	while true:

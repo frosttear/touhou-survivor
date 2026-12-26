@@ -1,4 +1,4 @@
-# 三幕调查 · MVP 26 试玩版
+# 三幕调查 · MVP 27 试玩版
 
 基于东方 Project 的非官方同人弹幕生存射击游戏，正式名称待定。原作归上海爱丽丝幻乐团（ZUN）所有。
 
@@ -7,6 +7,10 @@ Godot 4.7.2、GDScript、兼容渲染器、本地弹幕插件。支持键鼠与�
 ## 开始试玩
 
 **[在线试玩最新版本](https://frosttear.github.io/touhou-survivor/)** · [下载离线初版 v0.1.0-mvp](https://github.com/frosttear/touhou-survivor/releases/download/v0.1.0-mvp/mist-lake.html) · [查看所有版本](https://github.com/frosttear/touhou-survivor/releases)
+
+**[竖版红雾单幕试玩](https://frosttear.github.io/touhou-survivor/?test=portrait)**　主菜单点「竖版红雾」或按 P。左右选自机，1～3 选幕，Enter 从道中开始，B 直达道中首领。竖屏用下方左右两区移动、按住低速和滑选，横屏使用战场两侧。按 F 切换停火，按 P 暂停。首领出弹前观察发亮的法阵。单幕试玩独立于正式存档。对照版见 [MVP 26](https://github.com/frosttear/touhou-survivor/tree/706b954)。
+
+本地运行用 `godot -- --test=portrait`，离线 HTML 可在地址末尾加 `#test=portrait`。复测步骤见[迭代记录](ITERATIONS.md#第-27-版)。
 
 请使用支持 WebGL 2 的浏览器在线试玩。离线初版仍使用自动弹窗，仅支持键鼠。
 

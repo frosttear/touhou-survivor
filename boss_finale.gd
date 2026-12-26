@@ -48,7 +48,7 @@ func draw(v):
 	var u = clampf(t / duration, 0, 1)
 	var core = v.phase == 4
 	var accent = ICE if timeout else (PINK if core else LILAC)
-	var pan = (Vector2(640, 282) - origin) * smoothstep(0.0, 0.46, t)
+	var pan = (Vector2(492 if v.tall else 640, 282) - origin) * smoothstep(0.0, 0.46, t)
 	var p = origin + pan
 	var fade = 1.0 - smoothstep(0.81, 1.0, u)
 	v.draw_rect(v.FULL, Color("04112a", 0.43 + 0.27 * smoothstep(0, 0.24, t)))
@@ -191,15 +191,14 @@ func title(v, show, ink, core):
 	if not timeout:
 		heading = "冰晶核心击破" if core else ("月下冰轮击破" if v.phase == 1 else "琪露诺击破")
 	var y = 595 + 12 * (1 - show)
-	var width = 302 * show
-	v.draw_rect(Rect2(640 - width, y - 62, width * 2, 133), Color("07132c", 0.87 * show))
+	var x = 492 if v.tall else 640
+	var width = (245 if v.tall else 302) * show
+	v.draw_rect(Rect2(x - width, y - 62, width * 2, 133), Color("07132c", 0.87 * show))
 	for edge in [y - 62, y + 71]:
-		v.draw_line(
-			Vector2(640 - width, edge), Vector2(640 + width, edge), Color(ink, show), 2, true
-		)
+		v.draw_line(Vector2(x - width, edge), Vector2(x + width, edge), Color(ink, show), 2, true)
 		for side in [-1, 1]:
-			v.diamond(640 + side * width, edge, 6, Color(ink, show))
+			v.diamond(x + side * width, edge, 6, Color(ink, show))
 	if v.act >= 0:
 		heading = "撑过时限" if timeout else ("符卡击破" if v.visiting() else "回声消散")
-	v.mid(heading, 640, y - 3, 39, Color(v.WHITE, show), true)
-	v.mid(v.finish_text, 640, y + 45, 23, Color(v.GOLD, show))
+	v.mid(heading, x, y - 3, 39, Color(v.WHITE, show), true)
+	v.mid(v.finish_text, x, y + 45, 19 if v.tall else 23, Color(v.GOLD, show))

@@ -81,7 +81,7 @@ static func seam(g, n, road):
 	for i in 21:
 		var x = 62 + i * 43
 		if abs(x - gap) > (100 if road else 72) and (not road or i % 2 == 0):
-			g.field.shard(Vector2(x, 80), Vector2(0, 110 if road else 131), g.Field.ICE)
+			g.field.shard(Vector2(g.lane(x), 80), Vector2(0, 110 if road else 131), g.Field.ICE)
 
 
 # Sample outlines in velocity space. The entire silhouette opens in flight.
@@ -120,7 +120,7 @@ static func fire(g, p, action, stage, n):
 				var x = 64 + j * 56
 				var v = Vector2(side * (38 + 12 * stage), 132 + 24 * sin(j * PI / 4))
 				f.shard(
-					Vector2(x, 70 + 26 * cos(j * PI / 4 + turn)),
+					Vector2(g.lane(x), 70 + 26 * cos(j * PI / 4 + turn)),
 					v * speed,
 					f.ICE if j % 4 else f.GOLD
 				)
@@ -150,7 +150,7 @@ static func fire(g, p, action, stage, n):
 			for s in [-1, 1]:
 				if action == THREAD and s != side:
 					continue
-				var q = p + Vector2(s * (270 + 44 * sin(turn)), 0)
+				var q = p + Vector2(s * g.AREA.size.x / 944 * (270 + 44 * sin(turn)), 0)
 				for j in 15:
 					var a = PI / 2 + s * (0.1 + j * 0.07)
 					var r = 129 + 31 * sin(j * PI / 7 + turn)

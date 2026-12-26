@@ -2163,6 +2163,7 @@ func _initialize():
 	check_treasures()
 	check_weapons()
 	await process_frame
+	preload("res://tests/portrait.gd").run(self)
 	check_stage_loading()
 	check_records()
 	check_bond_save()

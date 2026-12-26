@@ -189,7 +189,7 @@ static func knives(g, p, n, delay):
 		if f.bullets.size() >= g.Field.LIMIT:
 			break
 		f.shard(p + Vector2(i * 24, 0), v, f.ICE)
-		f.bullets.back().hold = delay + abs(i) * 0.045
+		f.bullets.back().hold = maxf(f.bullets.back().hold, delay + abs(i) * 0.045)
 
 
 static func signature(g, n):

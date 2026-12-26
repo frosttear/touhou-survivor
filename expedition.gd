@@ -325,6 +325,7 @@ func reverse_shards():
 	trial_petals.clear()
 	for b in field.bullets:
 		b.velocity = -b.direction * b.velocity.length() * 1.15
+		b.cast = false
 		b.origin = b.pos - b.velocity * 0.28
 		b.spin = 0
 		b.age = 0
@@ -364,6 +365,22 @@ func close_rings():
 		var d = Vector2.from_angle(shard.angle + elapsed * 0.46)
 		b.pos = RING_CENTER + d * radius
 		b.direction = -d
+		# Predict the rim crossing without shifting the rotating gaps.
+		if not b.cast:
+			var future = elapsed + Field.WARMUP
+			var entry = (
+				RING_CENTER
+				+ Vector2.from_angle(shard.angle + future * .46) * (shard.radius - future * 192)
+			)
+			if not AREA.has_point(entry) and not AREA.has_point(b.pos):
+				continue
+			b.origin = entry if not AREA.has_point(b.pos) else b.pos
+			b.cast = true
+			shard.first = future if not AREA.has_point(b.pos) else elapsed
+		b.hold = maxf(0, shard.first - elapsed)
+		b.age = maxf(0, elapsed - shard.first)
+		if b.hold > 0:
+			b.pos = b.origin
 		if AREA.has_point(b.pos):
 			field.bullets.append(b)
 	field.queue_redraw()
@@ -429,7 +446,9 @@ func trial_step(dt, direction, slow):
 	trial_pos.x = 492 + 98 * sin(minf(trial_time, 4) * PI / 4)
 	if trial_time < 4:
 		if trial_time >= 0.12 + trial_wave * 1.15:
+			field.emitting = true
 			trial_bloom()
+			field.emitting = false
 			trial_wave += 1
 		field.advance(dt, AREA)
 	elif trial_time >= 8:
@@ -439,7 +458,7 @@ func trial_step(dt, direction, slow):
 			reverse_shards()
 		field.advance(dt, AREA)
 	for b in field.bullets:
-		if not b.alive:
+		if not b.alive or (b.cast and b.hold > 0):
 			continue
 		var d = player.distance_to(b.pos)
 		if d < bullet_contact():

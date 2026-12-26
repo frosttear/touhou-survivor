@@ -467,6 +467,7 @@ func spell_remaining() -> float:
 
 
 func spell_wave():
+	field.emitting = true
 	boss.blink -= 1.0 / 60
 	if visiting():
 		director.Road.shoot(self)
@@ -484,6 +485,7 @@ func spell_wave():
 			if hard or act >= 1:
 				field.fan(p, PI / 2 + sin(beat) * 0.6, 3 + act, 0.24, 138)
 			beat += 1
+	field.emitting = false
 	if player.distance_to(boss.p) < boss.r + hit_radius():
 		hurt(true)
 

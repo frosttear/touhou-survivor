@@ -133,7 +133,9 @@ static func fire(g, action, n, stage, road):
 					var before = f.bullets.size()
 					f.shard(p, v, g.Field.GOLD if night else g.Field.ROSE, s * 0.35)
 					if f.bullets.size() > before:
-						f.bullets.back().hold = 0.52 if night else 0.12 * (j % 4)
+						f.bullets.back().hold = maxf(
+							f.bullets.back().hold, 0.52 if night else 0.12 * (j % 4)
+						)
 
 
 static func backdrop(g):

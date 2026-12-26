@@ -174,6 +174,7 @@ func lake_wave(g):
 func place(g, role, slot, side):
 	add_enemy(g, role, lake_position({slot = slot, role = role, route = section, side = side}, 0.0))
 	var e = g.enemies.back()
+	e.p.x = g.lane(e.p.x)
 	e.route = section
 	e.side = side
 	e.slot = slot
@@ -231,6 +232,7 @@ func lake_position(e, age):
 func lake_move(g, e):
 	var age = g.time - e.born
 	e.p = lake_position(e, age)
+	e.p.x = g.lane(e.p.x)
 	if (age >= 4.95 and e.role != ELITE) or age >= e.get("expiry", INF):
 		e.hp = 0
 		return
