@@ -1281,6 +1281,8 @@ func _draw():
 			draw_circle(p, 10, DARK)
 			diamond(p.x, p.y, 9, GOLD)
 			draw_circle(p, 4, WHITE)
+		if entry_left > 0 and not trial_active:
+			draw_aid_entry()
 		if levels[2] and not trial_active:
 			draw_watch()
 		if barrier_left > 0:
@@ -1302,10 +1304,13 @@ func _draw():
 			if (
 				keyboard
 				or (touch_ui and wheel_mode == Wheel.PLAYER)
-				or (aid_time > 0.55 and (not touch_ui or changed_links))
+				or (aid_time > 0.55 and (entry_left > 0 or not touch_ui or changed_links))
 			):
 				draw_player_choices(keyboard)
-			if not keyboard and (aid_time <= 0.55 or (touch_ui and not changed_links)):
+			if (
+				not keyboard
+				and (aid_time <= 0.55 or (touch_ui and not changed_links and entry_left <= 0))
+			):
 				draw_ready_notice()
 		if flash > 0:
 			draw_rect(AREA, Color(1, 0.1, 0.2, flash * (0.6 if full_effects else 0.23)))
@@ -2388,6 +2393,42 @@ func draw_speed_panel():
 			draw_action_stick()
 
 
+# The burst stays where bullets were erased. The protection arc follows the pilot.
+func draw_aid_entry():
+	var t = 1.0 - entry_left / ENTRY_TIME
+	var sweep = 1.0 - pow(1.0 - minf(1.0, t * 1.5), 3)
+	var radius = lerpf(22, ENTRY_RADII[entry_tier], sweep)
+	var alpha = 1.0 - smoothstep(0.4, 1.0, t)
+	var ink = HUES[aid_feedback]
+	var accent = ink
+	if entry_tier >= 2:
+		var pair = BONDS[changed_links[0]]
+		accent = HUES[pair[1] if pair[0] == aid_feedback else pair[0]]
+	var origin = entry_origin
+	var strength = 1.0 if full_effects else 0.45
+	draw_arc(origin, radius, 0, TAU, 96, Color(ink, alpha * strength * 0.23), 13, true)
+	draw_arc(origin, radius, 0, TAU, 96, Color(ink, alpha * 0.9), 2.5, true)
+	draw_arc(player, 46, -PI / 2, -PI / 2 + TAU * (1 - t), 56, Color(WHITE, 0.9), 2.5, true)
+	if entry_tier >= 2:
+		draw_arc(origin, radius - 9, 0, TAU, 96, Color(accent, alpha), 2, true)
+	if not full_effects:
+		return
+	var count = [8, 12, 16, 24][entry_tier]
+	for j in count:
+		var a = TAU * j / count + t * 0.38 + aid_feedback * 0.43
+		var ray = Vector2.from_angle(a)
+		var hue = accent if j % 2 else ink
+		var tip = origin + ray * radius
+		var tail = ray * (8 + entry_tier * 4) * sweep
+		draw_line(tip - tail, tip, Color(hue, alpha * 0.72), 2, true)
+		diamond(tip.x, tip.y, 3 + entry_tier, Color(WHITE, alpha))
+		if entry_tier >= 1:
+			var spark = tip - tail * (1.6 + sin(j * 19.0))
+			diamond(spark.x, spark.y, 3, Color(hue, alpha))
+		if entry_tier == 3 and j % 3 == 0:
+			draw_arc(origin, radius - 17, a - 0.28, a + 0.28, 20, Color(GOLD, alpha), 3, true)
+
+
 func player_choice_anchor():
 	# Leave space for the boss HUD above and the enemy marker below.
 	return Vector2(clampf(player.x, 230, 754), player.y)
@@ -2429,7 +2470,12 @@ func draw_player_choices(keyboard = false):
 			if changed_links.size() > 1:
 				title += "  +%d" % (changed_links.size() - 1)
 			draw_rect(Rect2(pos - Vector2(180, 30), Vector2(360, 60)), Color(DARK, 0.82))
-			pair_portraits(i, pos.x - 172, pos.y - 21, 42)
+			if entry_tier == 3 and entry_left > 0 and full_effects:
+				# Use the supplied portrait crops as a paired cut-in.
+				var size = 42 + 35 * sin(PI * entry_left / ENTRY_TIME)
+				pair_portraits(i, maxf(4, pos.x - 88 - size * 2), pos.y - size / 2, size)
+			else:
+				pair_portraits(i, pos.x - 172, pos.y - 21, 42)
 			mid(title, pos.x + 44, pos.y - 5, 21, GOLD if awakened(i) else SKY, true)
 			mid(link_effect(i), pos.x + 44, pos.y + 20, 18, WHITE)
 			return

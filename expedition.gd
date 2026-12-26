@@ -486,6 +486,7 @@ func enter_hall(index):
 	pact = pact_choices[index]
 	mode = Mode.PLAY
 	player = Vector2(492, 490)
+	entry_origin = player
 	barrier_left = 0
 	hp = mini(5, hp + 2)
 	inv = 2

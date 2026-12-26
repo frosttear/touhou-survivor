@@ -2005,6 +2005,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_aid_entry()
 	check_wheel_inspection()
 	check_bond_markers()
 	preload("res://tests/campaign.gd").run(self)
@@ -2225,6 +2226,60 @@ func check_wheel_inspection():
 	g.background_pause()
 	touch(g, 9, drag.position, false)
 	check(g.mode == g.Mode.PAUSE and g.inspect_elapsed == 0 and not g.upgrades, "Background hold")
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_aid_entry():
+	var g = preload("res://main.gd").new()
+	for tier in 4:
+		g.start_run()
+		g.inv = 0
+		g.limits = [5]
+		g.kills = 5
+		g.levels[3] = tier % 2
+		g.levels[2] = int(tier >= 2)
+		g.offers = [3, 1, 4]
+		var radius = [100, 130, 170, 220][tier]
+		g.field.ring(g.player + Vector2.RIGHT * (radius - 1), 8, 0, 0)
+		g.field.ring(g.player + Vector2.LEFT * (radius + 1), 1, 0, 0)
+		if tier % 2:
+			g.read_offers()
+			check(g.entry_left == 0 and g.field.bullets[0].alive, "Preview triggered entry")
+		g.pick(0)
+		check(g.entry_tier == tier and g.entry_left == 0.5 and g.inv == 0.5, "Entry protection")
+		check(
+			(
+				g.field.bullets.filter(func(b): return b.alive).size() == 1
+				and g.field.bullets.back().alive
+			),
+			"Entry radius"
+		)
+		check(g.style == 0 and g.grazes == 0 and g.counters == 0, "Entry awarded combat credit")
+		g.hurt()
+		check(g.hp == 5, "Entry damage")
+		g.mode = g.Mode.PAUSE
+		g.step(1, Vector2.ZERO, false)
+		check(g.inv == 0.5 and g.entry_left == 0.5, "Paused entry elapsed")
+		g.mode = g.Mode.PLAY
+		g.timers[2] = 3  # Isolate the pulse from the independent pocket watch.
+		g.field.ring(g.player + Vector2.RIGHT * 60, 1, 0, 0)
+		for n in 31:
+			g.step(1.0 / 60, Vector2.ZERO, false)
+		check(
+			g.entry_left == 0 and g.inv <= 0 and g.field.bullets.size() >= 2,
+			"Entry did not expire or erased twice"
+		)
+	g.start_run()
+	g.offers = [0, 1, 2]
+	g.inv = 2
+	g.trial_active = true
+	g.pick(0)
+	check(g.entry_left == 0 and g.levels[0] == 0, "Trial allowed entry")
+	g.trial_active = false
+	g.pick(0)
+	check(g.inv == 2 and g.entry_left == 0.5, "Entry shortened invulnerability")
 	g.hud.free()
 	g.field.free()
 	g.free()
