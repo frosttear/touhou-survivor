@@ -339,11 +339,15 @@ func link_targets(g, targets):
 
 
 # Test runs have neither a writable profile nor an autosave location.
-func load_fixture(g):
+func load_fixture(g, boosted = false):
 	pending = decode(g, FileAccess.get_file_as_string(FIXTURE_PATH))
 	if not pending:
 		warning = "测试存档版本不兼容，请重新生成"
 		return
+	# Configure only this in-memory snapshot, so reset restores the same challenge.
+	if boosted:
+		pending.state.evidence.erase(g.Proof.SOURCE)
+		pending.state.enhanced = true
 	fixture = true
 	resume(g)
 

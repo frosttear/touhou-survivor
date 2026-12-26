@@ -122,6 +122,7 @@ static func check_fixture(t):
 
 
 static func run(t):
+	check_visitor_resume(t)
 	legacy_final_loan(t)
 	check_fixture(t)
 	var path = "user://test-continue-%d.dat" % Time.get_ticks_usec()
@@ -289,3 +290,48 @@ static func run(t):
 	)
 	g.checkpoint.finish()
 	dispose(g)
+
+
+static func check_visitor_resume(t):
+	var g = Game.new()
+	g.checkpoint.load_fixture(g, true)
+	t.check(g.enhanced and g.evidence == [g.Proof.ECHO], "Boosted fixture proof state")
+	g.evidence.append(g.Proof.SOURCE)
+	g.tap(g.RESET_TEST.get_center())
+	t.check(g.enhanced and g.Proof.SOURCE not in g.evidence, "Boosted reset kept previous proof")
+	g.checkpoint.load_fixture(g)
+	t.check(not g.enhanced and g.Proof.SOURCE in g.evidence, "Boosted test changed original")
+	dispose(g)
+	for act in 3:
+		for id in 8:
+			g = Game.new()
+			g.plan()
+			g.act = act
+			for i in 3:
+				g.itinerary[i] = (id + i - act + 8) % 8
+			g.preview()
+			g.enhanced = true
+			g.investigating = true
+			g.director.dispatch(g, 48, false)
+			g.mode = g.Mode.PLAY
+			g.time = g.stage_origin + 49.7
+			g.move_enemies(0.02)
+			var saved = g.checkpoint.capture(g, g.mode)
+			g.checkpoint.pending = g.checkpoint.decode(g, g.checkpoint.encode(saved))
+			g.checkpoint.fixture = true
+			g.checkpoint.resume(g)
+			t.check(g.mode == g.Mode.PAUSE and g.enhanced, "Visitor snapshot did not pause")
+			var guests = g.enemies.filter(func(e): return g.director.Road.is_visitor(g, e))
+			t.check(
+				guests.size() == 1 and guests[0].warden and guests[0].rounds == 1, "Visitor lost"
+			)
+			g.tap(g.AGAIN.get_center())
+			g.time = g.stage_origin + 65.0
+			g.waves(0.01)
+			t.check(
+				g.mode == g.Mode.RETREAT and g.boss and g.Proof.SOURCE not in g.evidence,
+				"Timeout granted proof"
+			)
+			g.tick_intro(1.0)
+			t.check(g.mode == g.Mode.DIALOGUE, "Lost handoff after timeout")
+			dispose(g)

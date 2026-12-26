@@ -546,12 +546,15 @@ func _ready():
 	music = Soundtrack.new()
 	add_child(music)
 	var live = get_tree().current_scene == self
-	var test_slot = "--test=3-3" in OS.get_cmdline_user_args()
+	var args = OS.get_cmdline_user_args()
+	var test_slot = "--test=3-3" in args
+	var boosted = "--test=3-3-boost" in args
 	if OS.has_feature("web"):
 		var loc = JavaScriptBridge.get_interface("location")
 		test_slot = loc.search == "?test=3-3" or loc.hash == "#test=3-3"
-	if live and test_slot:
-		checkpoint.load_fixture(self)
+		boosted = loc.search == "?test=3-3-boost" or loc.hash == "#test=3-3-boost"
+	if live and (test_slot or boosted):
+		checkpoint.load_fixture(self, boosted)
 	else:
 		book.open(self)
 		if live:
@@ -1717,7 +1720,12 @@ func render_hud():
 				hud.draw_rect(FULL, Color("040920d8"))
 				mid("暂时休息", 640, 193, 52, GOLD, true)
 				if checkpoint.fixture:
-					mid("测试起点 · 第三幕道中第三批   /   不写入正式存档", 640, 226, 17, GOLD)
+					var start = (
+						"取证测试 · 第 48 秒挑战强化首领"
+						if checkpoint.pending.state.enhanced
+						else "测试起点 · 第三幕道中第三批"
+					)
+					mid(start + "   /   不写入正式存档", 640, 226, 17, GOLD)
 				elif checkpoint.active:
 					var message = "已保存本局，返回选角后可继续调查" if not trial_active else "已保存本局，重新载入将从耐久宣告开始"
 					mid(
@@ -2117,7 +2125,7 @@ func road_status():
 	var step = ["先锋", "两翼夹击", "纵队推进", "前哨", "首领接近", "最后攻势"][section]
 	var ink = Incidents.INK[incident]
 	mid(
-		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  首领还有 %d 秒" % remaining,
+		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  关底还有 %d 秒" % remaining,
 		492,
 		45,
 		16,

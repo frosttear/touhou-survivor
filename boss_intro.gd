@@ -102,6 +102,13 @@ static func dialogue(v):
 	if v.act >= 0:
 		heading = v.route_name()
 	v.mid(heading, 640, 73, 25, v.GOLD, true)
+	if v.act >= 0 and not v.in_ex and v.enhanced and v.card == 0:
+		var found = v.Proof.SOURCE in v.evidence
+		var outcome = "已取得异源之证  ·  道中首领的招式与眼前的仿制品不同"
+		if not found:
+			outcome = "道中首领已撤退，未取得异源之证  ·  " + ("下一幕可重试" if v.act < 2 else "本局仍可达成普通结局")
+		h.draw_rect(Rect2(300, 88, 680, 36), INK)
+		v.mid(outcome, 640, 113, 18, v.SKY if found else v.GOLD)
 	v.button(SKIP, "跳过对话" if v.touch_ui else "跳过  Esc", false)
 	var box = Rect2(75, 473, 1130, 199)
 	h.draw_rect(box, INK)
