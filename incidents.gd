@@ -127,28 +127,6 @@ static func spell(g, id, p, beat, card):
 		f.fan(p, p.angle_to_point(g.player), 3, 0.17, 156, true)
 		return
 	match id:
-		0:
-			for sign_x in [-1, 1]:
-				var q = p + Vector2(sign_x * (226 + 74 * sin(t)), 0)
-				if card == 1:
-					f.fan(q, PI / 2 + side * 0.46, 9, 0.089, 162, sign_x == side)
-				elif card == 2:
-					for j in 11:
-						f.shard(
-							q,
-							Vector2(-sign_x * (34 + j * 10), 97 + 5 * j),
-							f.ROSE if sign_x > 0 else f.ICE,
-							sign_x * 0.16 * side
-						)
-				else:
-					for j in 14:
-						f.shard(
-							q,
-							Vector2.from_angle(j * TAU / 14 + t * sign_x) * 135,
-							ink,
-							0,
-							sign_x * 0.88
-						)
 		1:
 			if card == 2:
 				for j in 18:

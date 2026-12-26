@@ -34,8 +34,16 @@ func dispatch(g, t, hall):
 			section += 1
 			wave = 0
 		lake_wave(g)
-		wave += 1
-		next = STARTS[section] + wave * BEATS[section]
+		advance_schedule()
+
+
+func advance_schedule():
+	wave += 1
+	next = STARTS[section] + wave * BEATS[section]
+	if section < 5 and next >= STARTS[section + 1]:
+		section += 1
+		wave = 0
+		next = STARTS[section]
 
 
 # Each wing has two escorts and a fan shooter. Mirror the same three
@@ -127,17 +135,13 @@ func lake_wave(g):
 			for j in range(-2, 3):
 				place(g, SCOUT, Vector2(492 + j * 96, 230 + 28 * abs(j)), side)
 		4:
-			g.cue("alert")
 			if g.act < 0:
+				g.cue("alert")
 				g.announce("精英接近  ·  留意莲花弹")
 			return
 		5:
-			if wave == 0:
+			if wave == 0 and g.act < 0:
 				place(g, ELITE, Vector2(492, 168), 1)
-				if g.act >= 0 and g.enhanced:
-					var guard = g.enemies.back()
-					guard.warden = true
-					guard.hp = WARDEN_HP
 			for j in [-2, -1, 1, 2]:
 				place(
 					g, FAN if j == side else SCOUT, Vector2(492 + 153 * j, 310 - abs(j) * 57), side

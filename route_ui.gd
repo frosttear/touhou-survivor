@@ -149,8 +149,8 @@ static func draw(g):
 			)
 		g.mid(g.evidence_text() + "    /    集齐三证并通关可进入隐藏关 EX", 640, 681, 18, g.GOLD)
 		if g.Proof.SOURCE not in g.evidence:
-			g.mid("本幕可选  ·  道中首领生命 420 → 840，每轮追加 7 发瞄准弹", 640, 86, 17, g.ROSE)
-			g.mid("第 48 秒出现，17 秒内击破取得异源之证  /  未击破仍可过关", 640, 112, 17, g.SKY)
+			g.mid("本幕可选  ·  道中两张符卡各 420 → 840 生命，每轮追加 7 发瞄准弹", 640, 86, 17, g.ROSE)
+			g.mid("第 40 秒交手，击破第二张取得异源之证  /  撑过时限仍可前进", 640, 112, 17, g.SKY)
 		else:
 			g.mid("异源之证已取得    /    本幕道中首领恢复普通状态", 640, 102, 18, g.SKY)
 	else:
@@ -186,9 +186,13 @@ static func draw(g):
 		g.mid(g.Incidents.PLACES[id] + "  ·  " + g.Incidents.STYLE[id], x + 188, 313, 21, c, true)
 		var name = g.ALLIES[g.director.Road.visitor(id, i)]
 		var boosted = i == g.act and g.enhanced
-		var encounter = ("强化道中首领" if boosted else "道中首领") + " · " + name
+		var encounter = ("强化 · " if boosted else "") + name
 		g.mid(
-			encounter + "  /  关底 %d 张符卡" % (i + 2), x + 188, 347, 17, g.ROSE if boosted else g.WHITE
+			encounter + "  /  道中 2 张 · 关底 %d 张" % (i + 2),
+			x + 188,
+			347,
+			17,
+			g.ROSE if boosted else g.WHITE
 		)
 		g.mid("援助倾向  ·  " + g.ALLIES[g.Incidents.FAVORS[id]], x + 188, 382, 18, g.MUTED)
 		g.trim(r, g.GOLD if i == g.act else g.RULE)

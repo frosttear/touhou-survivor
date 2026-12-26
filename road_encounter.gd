@@ -140,3 +140,125 @@ static func draw_spirit(g, e, p):
 	g.draw_set_transform(Vector2.ZERO)
 	if e.fairy:
 		g.diamond(p.x, p.y - 26 * size, 4, g.director.COLORS[e.role])
+
+
+const RED_NAMES = [["刻符「银针校时」", "钟符「十二刻回廊」"], ["书符「彩页翻飞」", "晶符「七曜书架」"], ["翼符「黄昏剪影」", "蔷薇「绯月花园」"]]
+const RED_LINES = [
+	["钟慢了半拍。让我看看，你听见的是哪一声？", "我停了钟，楼上却还响了十三下。"],
+	["同一行咒文，书上竟然出现了两次。", "第二行是倒着写的。去钟楼看看。"],
+	["我刚收起翅膀，雾里却还有一双。", "敢冒用我的名号？去把那家伙找出来。"]
+]
+const SIGNS = [
+	[],
+	["樱符「幽庭双瓣」", "雪符「寒枝回廊」"],
+	["月符「竹影」", "夜符「双月回潮」"],
+	["花符「朝露」", "映符「万花镜」"],
+	["焰符「地底星火」", "火符「双泉」"],
+	["舟符「浮灯」", "星符「逆风航线」"],
+	["镜符「倒影」", "逆符「翻转楼阁」"],
+	["季符「风叶」", "门符「四时轮转」"]
+]
+
+
+static func begin(g, index):
+	if index == 0:
+		g.prepare_retreat()
+	g.clear_arena()
+	g.phase = 4
+	g.phase_time = 0
+	g.beat = 0
+	g.intro_elapsed = 0
+	g.line_index = 0
+	g.perfect = true
+	g.duration = 12 + index
+	g.max_health = g.director.WARDEN_HP if g.enhanced else g.director.HP[g.director.ELITE]
+	g.spell_label = RED_NAMES[g.act][index] if g.incident == 0 else SIGNS[g.incident][index]
+	g.boss = {
+		p = Vector2(492, 162),
+		hp = g.max_health,
+		blink = 0.0,
+		big = true,
+		r = 32,
+		guest = visitor(g.incident, g.act),
+		part = index,
+		warden = g.enhanced and index == 1
+	}
+	g.enemies.append(g.boss)
+	if index == 0:
+		g.lines = [
+			[3, CLUES[g.incident]],
+			[g.hero, "你也在调查？那就让我看看真正的招式。"],
+			[3, RED_LINES[g.act][0] if g.incident == 0 else "好。看清楚了，再和那道影子比一比。"]
+		]
+		g.mode = g.Mode.RETREAT if g.departing else g.Mode.DIALOGUE
+	else:
+		g.lines.clear()
+		g.mode = g.Mode.DECLARE
+		g.cue("declare")
+
+
+static func finish(g):
+	if g.boss.part == 0:
+		begin(g, 1)
+		return
+	var won = g.boss.hp <= 0
+	if won:
+		g.hp = mini(5, g.hp + 2)
+		g.kills += 1
+		g.treasures.on_kill(g)
+		g.stats.on_kill(g)
+	g.boss.leaving = true
+	g.lines = [
+		[3, RED_LINES[g.act][1] if g.incident == 0 else "听，前面又有谁在重复我的招式。"],
+		[g.hero, "这回听清了。前面那道回声，才是异变的源头。"]
+	]
+	g.line_index = 0
+	g.intro_elapsed = 0
+	g.mode = g.Mode.DIALOGUE
+
+
+static func leave(g):
+	g.clear_arena()
+	g.lines.clear()
+	g.phase = 0
+	g.phase_time = 0
+	g.beat = 11
+	g.mode = g.Mode.PLAY
+	g.inv = maxf(g.inv, 1.0)
+	# Don't replay all the road waves which elapsed during the duel.
+	while g.director.next <= g.time - g.stage_origin and g.director.next < g.BOSS_AT:
+		g.director.advance_schedule()
+	if g.time - g.stage_origin >= g.BOSS_AT - 0.00001:
+		g.begin_card()
+
+
+static func shoot(g):
+	var e = g.boss
+	var n = g.beat
+	var cues = [0.0, 0.12, 0.21, 0.36, 0.53, 0.6, 0.74, 0.87]
+	if n >= cues.size() or g.phase_time < 0.65 + cues[n] * (g.duration - 0.65):
+		return
+	g.beat += 1
+	if g.incident == 0:
+		var s = g.Scarlet
+		var actions = [
+			[
+				[s.RAIN, s.HAND, s.CROSS, s.PENDULUM, s.RAIN, s.ARCH, s.HAND, s.DIAL],
+				[s.DIAL, s.HAND, s.PENDULUM, s.RAIN, s.HAND, s.HAND, s.CROSS, s.DIAL]
+			],
+			[
+				[s.THREAD, s.ARCH, s.LOOM, s.LACE, s.ARCH, s.CROSS, s.THREAD, s.GLASS],
+				[s.GLASS, s.CROSS, s.SEAM, s.LACE, s.LOOM, s.ARCH, s.CURL, s.GLASS]
+			],
+			[
+				[s.WING, s.CROSS, s.THREAD, s.COCOON, s.WING, s.LACE, s.CURL, s.WING],
+				[s.BLOOM, s.ARCH, s.CURL, s.WING, s.COCOON, s.THREAD, s.LACE, s.BLOOM]
+			]
+		][g.act][e.part]
+		s.fire(g, e.p, actions[n], e.part, n)
+	else:
+		g.Incidents.motif(g, g.incident, e.p, n, e.part, true)
+		if e.part:
+			g.field.ring(e.p, 12 + g.act * 4, n * 0.24, 115)
+	if g.enhanced:
+		g.field.fan(e.p, e.p.angle_to_point(g.player), 7, 0.22, 161, true)

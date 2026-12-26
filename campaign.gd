@@ -1,5 +1,6 @@
 extends "res://expedition.gd"
 
+const Scarlet = preload("res://scarlet.gd")
 const Incidents = preload("res://incidents.gd")
 const AID_KILLS = [[5, 35, 80, 125], [23, 60, 105, 150], [23, 60, 105, 150]]
 enum Proof { ECHO, FAKE, SOURCE }
@@ -30,8 +31,11 @@ var duration = 0.0
 var spell_label = ""
 var page_guard = 0.0
 
+var watch_scarlet = false
+
 
 func start_run():
+	watch_scarlet = false
 	super.start_run()
 	roster = []
 	for values in [levels, contrib, timers]:
@@ -97,6 +101,7 @@ func depart(index):
 	card_count = 2 + act
 	beat = 0
 	director.section = -1
+	director.next = 0.0
 	trial = Trial.SKIP
 	trial_success = false
 	reward_used = false
@@ -191,6 +196,8 @@ func graze():
 
 
 func attacks(dt):
+	if watch_scarlet:
+		return
 	super.attacks(dt)
 	for id in roster:
 		if id < 6 or not levels[id] or timers[id] > 0:
@@ -267,6 +274,19 @@ func attacks(dt):
 					blast_at(player, 150, 28, id)
 
 
+func visiting():
+	return boss != null and boss.has("guest")
+
+
+func advance_dialogue(skip = false):
+	if visiting() and boss.get("leaving", false) and mode == Mode.DIALOGUE:
+		line_index += 1
+		if skip or line_index >= lines.size():
+			director.Road.leave(self)
+	else:
+		super.advance_dialogue(skip)
+
+
 func waves(dt):
 	if act < 0:
 		super.waves(dt)
@@ -280,9 +300,17 @@ func waves(dt):
 		prepare_retreat()
 		begin_card()
 		return
+	if elapsed >= 40 and director.next <= 40:
+		director.section = 3
+		director.wave = 0
+		director.next = 40.0
+		director.Road.begin(self, 0)
+		return
 	director.dispatch(self, elapsed, false)
 	if elapsed >= 8 + beat * 4 and (elapsed < 40 or elapsed > 48):
-		if elapsed < 48:
+		if incident == 0 and elapsed >= 26 and elapsed < 40:
+			Scarlet.seam(self, beat, true)
+		elif elapsed < 48:
 			Incidents.motif(self, incident, Vector2(492, 126), beat, 0, true)
 		beat += 1
 	elif elapsed >= 40 and elapsed <= 48:
@@ -331,18 +359,20 @@ func spell_remaining() -> float:
 
 func spell_wave():
 	boss.blink -= 1.0 / 60
-	if in_ex:
+	if visiting():
+		director.Road.shoot(self)
+	elif incident == 0 and not in_ex:
+		Scarlet.wave(self)
+	elif in_ex:
 		Mountain.wave(self)
-		if player.distance_to(boss.p) < boss.r + hit_radius():
-			hurt(true)
-		return
-	var period = 1.34 - act * 0.12 - card * 0.08 - (0.1 if hard else 0.0)
-	if phase_time >= 0.6 + beat * period:
-		var p = boss.p
-		Incidents.spell(self, incident, p, beat, card)
-		if hard or act >= 1:
-			field.fan(p, PI / 2 + sin(beat) * 0.6, 3 + act, 0.24, 138)
-		beat += 1
+	else:
+		var period = 1.34 - act * 0.12 - card * 0.08 - (0.1 if hard else 0.0)
+		if phase_time >= 0.6 + beat * period:
+			var p = boss.p
+			Incidents.spell(self, incident, p, beat, card)
+			if hard or act >= 1:
+				field.fan(p, PI / 2 + sin(beat) * 0.6, 3 + act, 0.24, 138)
+			beat += 1
 	if player.distance_to(boss.p) < boss.r + hit_radius():
 		hurt(true)
 
@@ -352,7 +382,7 @@ func next_phase():
 		super.next_phase()
 		return
 	if not finale:
-		if not in_ex and card + 1 == card_count:
+		if not visiting() and not in_ex and card + 1 == card_count:
 			if incident == 2 and levels[2]:
 				book.advance(self, 6, book.AVAILABLE)
 			if incident == 1 and levels[1]:
@@ -367,6 +397,9 @@ func complete_phase():
 		super.complete_phase()
 		return
 	finale = null
+	if visiting():
+		director.Road.finish(self)
+		return
 	book.chapter(self)
 	if perfect:
 		captures += 1
@@ -443,6 +476,8 @@ func evidence_text():
 
 
 func damage(e, amount, source = Origin.SHOT, link = -1):
+	if watch_scarlet:
+		return
 	var was_alive = e.hp > 0
 	super.damage(e, amount, source, link)
 	if (

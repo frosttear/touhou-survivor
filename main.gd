@@ -549,12 +549,18 @@ func _ready():
 	var args = OS.get_cmdline_user_args()
 	var test_slot = "--test=3-3" in args
 	var boosted = "--test=3-3-boost" in args
+	var red = "--test=scarlet" in args
+	var watch = "--test=scarlet-dodge" in args
+	var manor = "--test=manor" in args
 	if OS.has_feature("web"):
 		var loc = JavaScriptBridge.get_interface("location")
 		test_slot = loc.search == "?test=3-3" or loc.hash == "#test=3-3"
 		boosted = loc.search == "?test=3-3-boost" or loc.hash == "#test=3-3-boost"
-	if live and (test_slot or boosted):
-		checkpoint.load_fixture(self, boosted)
+		red = loc.search == "?test=scarlet" or loc.hash == "#test=scarlet"
+		watch = loc.search == "?test=scarlet-dodge" or loc.hash == "#test=scarlet-dodge"
+		manor = loc.search == "?test=manor" or loc.hash == "#test=manor"
+	if live and (test_slot or boosted or red or watch or manor):
+		checkpoint.load_fixture(self, boosted, red or watch, watch, manor)
 	else:
 		book.open(self)
 		if live:
@@ -1477,7 +1483,9 @@ func _draw():
 				continue
 			if e.big:
 				sigil(e.p, 63, SKY)
-				if phase == 4:
+				if visiting():
+					director.Road.draw_visitor(self, e, e.p)
+				elif phase == 4:
 					crystal(e.p, time, e.blink > 0)
 				else:
 					actor(2, e.p, 105, e.blink > 0)
@@ -1721,10 +1729,16 @@ func render_hud():
 				mid("暂时休息", 640, 193, 52, GOLD, true)
 				if checkpoint.fixture:
 					var start = (
-						"取证测试 · 第 48 秒挑战强化首领"
+						"取证测试 · 第 40 秒挑战强化首领"
 						if checkpoint.pending.state.enhanced
 						else "测试起点 · 第三幕道中第三批"
 					)
+					if checkpoint.pending.get("scarlet", false):
+						start = "红魔馆测试 · 从第一张符卡开始"
+					if watch_scarlet:
+						start = "红魔馆测试 · 已关闭伤害输出"
+					if checkpoint.pending.get("manor", false):
+						start = "红魔馆测试 · 第 40 秒道中首领"
 					mid(start + "   /   不写入正式存档", 640, 226, 17, GOLD)
 				elif checkpoint.active:
 					var message = "已保存本局，返回选角后可继续调查" if not trial_active else "已保存本局，重新载入将从耐久宣告开始"
@@ -2101,7 +2115,18 @@ func spell_clock():
 	var x = 195 if player.y < 100 and absf(player.x - 794) < 88 else 794
 	hud.draw_rect(Rect2(x - 47, 20, 94, 45), DARK)
 	mid(seconds + " 秒", x, 51, 24, ink, true)
-	bar(x - 43, 61, 86, 3, left / (duration if act >= 0 else SPELL_LIMITS[phase]), ink)
+	if act >= 0 and incident == 0 and not in_ex and not visiting():
+		for i in 3:
+			bar(
+				x - 43 + i * 30,
+				61,
+				26,
+				4,
+				clampf(phase_time * 3.0 / duration - i, 0, 1),
+				Scarlet.COLORS[i]
+			)
+	else:
+		bar(x - 43, 61, 86, 3, left / (duration if act >= 0 else SPELL_LIMITS[phase]), ink)
 
 
 func road_status():
@@ -2122,7 +2147,7 @@ func road_status():
 		bar(257, 53, 468, 5, e.hp / float(limit), ink)
 		return
 	var section = clampi(director.section, 0, director.STARTS.size() - 1)
-	var step = ["先锋", "两翼夹击", "纵队推进", "前哨", "首领接近", "最后攻势"][section]
+	var step = ["先锋", "两翼夹击", "纵队推进", "收尾", "收尾", "最后攻势"][section]
 	var ink = Incidents.INK[incident]
 	mid(
 		route_name() + "  /  " + PACT_NAMES[pact] + "  /  " + step + "  /  关底还有 %d 秒" % remaining,
@@ -2160,14 +2185,21 @@ func stage_status():
 		if player.y > 110:
 			hud.draw_rect(Rect2(241, 20, 502, 45), DARK)
 			if boss:
+				var scarlet = incident == 0 and not in_ex and not visiting()
 				mid(
-					spell_label + "   %d / %d" % [card + 1, card_count],
-					492,
+					(
+						(ALLIES[boss.guest] + " · " + spell_label + "  %d / 2" % (boss.part + 1))
+						if visiting()
+						else spell_label + "   %d / %d" % [card + 1, card_count]
+					),
+					420 if scarlet else 492,
 					45,
 					19,
 					Incidents.INK[incident]
 				)
 				bar(257, 53, 468, 5, boss.hp / float(max_health), Incidents.INK[incident])
+				if scarlet:
+					Scarlet.indicator(self)
 			else:
 				road_status()
 	elif phase == 3:
@@ -2194,7 +2226,13 @@ func stage_status():
 		mid("首领降临    %02d 秒" % ceili(BOSS_AT - time), 492, 53, 17, MUTED)
 	var elapsed = time - stage_origin
 	var first_elite = act == 2 and elapsed >= 24 and elapsed < 26
-	if phase == 0 and (first_elite or (46 <= elapsed and elapsed < 48)):
+	if (
+		phase == 0
+		and (
+			first_elite
+			or ((38 if act >= 0 else 46) <= elapsed and elapsed < (40 if act >= 0 else 48))
+		)
+	):
 		var warning_y = 103 if player.y > 137 else 623
 		if act >= 0 and not first_elite:
 			var visitor = director.Road.visitor(incident, act)

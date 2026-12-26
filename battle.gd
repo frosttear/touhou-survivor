@@ -1473,7 +1473,8 @@ func step(dt, direction, slow):
 			return
 		phase_time += dt
 		if spell_remaining() < 1e-8:
-			survived_spells.append(phase)
+			if not boss.has("guest"):
+				survived_spells.append(phase)
 			perfect = false
 			next_phase()
 			return

@@ -36,7 +36,9 @@ static func panel(v, id, center, size, accent, active, tilt):
 	var uv = PackedVector2Array()
 	for pt in points:
 		uv.append((pt - center) / (size * 1.18) + Vector2(.5, .46))
-	if id == 3:
+	if id == 3 and v.visiting():
+		h.draw_colored_polygon(points, Color.WHITE, uv, v.ALLY[v.boss.guest])
+	elif id == 3:
 		h.draw_colored_polygon(points, Color("14204bdd"))
 		ice_wheel(v, center, side * 0.86, accent)
 		h.draw_set_transform(center, 0, Vector2.ONE * 2.1)
@@ -101,8 +103,18 @@ static func dialogue(v):
 		heading = "雾之湖    /    冰释" if v.phase == 2 else "冰晶回廊    /    月归湖心"
 	if v.act >= 0:
 		heading = v.route_name()
+		if v.visiting():
+			heading += " · 道中首领"
 	v.mid(heading, 640, 73, 25, v.GOLD, true)
-	if v.act >= 0 and not v.in_ex and v.enhanced and v.card == 0:
+	if v.visiting():
+		var outcome = "两张符卡  ·  击破第二张恢复两格生命" + ("并取得异源之证" if v.enhanced else "")
+		if v.boss.get("leaving", false):
+			outcome = "第二张击破 · 恢复两格生命" if v.boss.hp <= 0 else "已撑过第二张 · 继续前进"
+			if v.enhanced:
+				outcome += "  /  " + ("已取得异源之证" if v.Proof.SOURCE in v.evidence else "未取证，可继续通关")
+		h.draw_rect(Rect2(300, 88, 680, 36), INK)
+		v.mid(outcome, 640, 113, 18, v.GOLD)
+	elif v.act >= 0 and not v.in_ex and v.enhanced and v.card == 0:
 		var found = v.Proof.SOURCE in v.evidence
 		var outcome = "已取得异源之证  ·  道中首领的招式与眼前的仿制品不同"
 		if not found:
@@ -115,7 +127,7 @@ static func dialogue(v):
 	v.trim(box, accent)
 	var name = [v.HERO[0], v.HERO[1], "琪露诺", "冰晶的回声"][speaking]
 	if speaking == 3 and v.act >= 0:
-		name = "无名山彦" if v.in_ex else "异变的回声"
+		name = v.ALLIES[v.boss.guest] if v.visiting() else ("无名山彦" if v.in_ex else "异变的回声")
 	h.draw_rect(Rect2(116, 445, 238, 56), v.DARK)
 	v.trim(Rect2(116, 445, 238, 56), accent)
 	v.mid(name, 235, 483, 27, accent, true)
@@ -125,6 +137,8 @@ static func dialogue(v):
 	var action = "继续"
 	if v.line_index + 1 == v.lines.size():
 		action = ("查看加赛" if v.phase == 2 else "查看战绩") if v.finale else "迎战"
+	if v.visiting() and v.boss.get("leaving", false):
+		action = "继续"
 	v.label(("轻触" if v.touch_ui else "点击 / 回车  ") + action, 700, 644, 21, v.WHITE, 412, v.RIGHT)
 	v.diamond(1134, 636 + 3 * sin(v.intro_elapsed * 5), 7, accent)
 
@@ -159,9 +173,13 @@ static func declaration(v):
 	)
 	v.mid(
 		(
-			v.route_name() + "  ·  %d / %d" % [v.card + 1, v.card_count]
-			if v.act >= 0
-			else "冰晶核心    ·    终幕" if v.phase == 4 else "琪露诺    ·    %02d / 02" % v.phase
+			("道中首领 · " + v.ALLIES[v.boss.guest] + "  %d / 2" % (v.boss.part + 1))
+			if v.visiting()
+			else (
+				v.route_name() + "  ·  %d / %d" % [v.card + 1, v.card_count]
+				if v.act >= 0
+				else "冰晶核心    ·    终幕" if v.phase == 4 else "琪露诺    ·    %02d / 02" % v.phase
+			)
 		),
 		x,
 		438,
@@ -174,4 +192,12 @@ static func declaration(v):
 	var instruction = "击破或撑过 %d 秒" % (v.duration if v.act >= 0 else v.SPELL_LIMITS[v.phase])
 	if v.phase == 2 and 1 in v.survived_spells:
 		instruction = "已撑过月下冰轮    /    " + instruction
+	if v.visiting():
+		if v.boss.part == 1:
+			instruction += "  /  击破恢复两格生命" + ("并取证" if v.enhanced else "")
+	elif v.act >= 0 and v.incident == 0 and not v.in_ex:
+		v.mid("三段变化  ·  " + " → ".join(v.Scarlet.NAMES[v.card]), 889, 467, 20, ink)
+		v.mid("每过三分之一时限换招，倒计时结束即通过", 889, 630, 17, v.SKY)
+	if v.watch_scarlet:
+		instruction = "无输出测试  ·  撑过 %d 秒" % v.duration
 	v.mid(instruction, 889, 589, 21, v.WHITE)

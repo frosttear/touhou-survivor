@@ -312,26 +312,33 @@ static func check_visitor_resume(t):
 			g.preview()
 			g.enhanced = true
 			g.investigating = true
-			g.director.dispatch(g, 48, false)
 			g.mode = g.Mode.PLAY
-			g.time = g.stage_origin + 49.7
-			g.move_enemies(0.02)
+			g.time = g.stage_origin + 40
+			g.waves(0.01)
+			g.advance_dialogue(true)
+			g.tick_intro(3)
+			g.step(0.7, Vector2.ZERO, false)
 			var saved = g.checkpoint.capture(g, g.mode)
 			g.checkpoint.pending = g.checkpoint.decode(g, g.checkpoint.encode(saved))
 			g.checkpoint.fixture = true
 			g.checkpoint.resume(g)
 			t.check(g.mode == g.Mode.PAUSE and g.enhanced, "Visitor snapshot did not pause")
-			var guests = g.enemies.filter(func(e): return g.director.Road.is_visitor(g, e))
-			t.check(
-				guests.size() == 1 and guests[0].warden and guests[0].rounds == 1, "Visitor lost"
-			)
+			t.check(g.visiting() and g.beat == 1 and g.boss.part == 0, "Visitor lost")
 			g.tap(g.AGAIN.get_center())
-			g.time = g.stage_origin + 65.0
-			g.waves(0.01)
+			for i in 2:
+				g.time += g.duration - g.phase_time - 0.01
+				g.phase_time = g.duration - 0.01
+				g.step(0.02, Vector2.ZERO, false)
+				g.tick_intro(2)
+				if not i:
+					g.tick_intro(3)
 			t.check(
-				g.mode == g.Mode.RETREAT and g.boss and g.Proof.SOURCE not in g.evidence,
+				g.mode == g.Mode.DIALOGUE and g.boss.leaving and g.evidence.is_empty(),
 				"Timeout granted proof"
 			)
-			g.tick_intro(1.0)
-			t.check(g.mode == g.Mode.DIALOGUE, "Lost handoff after timeout")
+			g.advance_dialogue(true)
+			t.check(
+				g.mode == g.Mode.DIALOGUE and not g.visiting() and g.card == 0,
+				"Lost handoff after timeout"
+			)
 			dispose(g)

@@ -179,6 +179,6 @@ func title(v, show, ink, core):
 		for side in [-1, 1]:
 			v.diamond(640 + side * width, edge, 6, Color(ink, show))
 	if v.act >= 0:
-		heading = "撑过时限" if timeout else "回声消散"
+		heading = "撑过时限" if timeout else ("符卡击破" if v.visiting() else "回声消散")
 	v.mid(heading, 640, y - 3, 39, Color(v.WHITE, show), true)
 	v.mid(v.finish_text, 640, y + 45, 23, Color(v.GOLD, show))

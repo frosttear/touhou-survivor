@@ -339,13 +339,19 @@ func link_targets(g, targets):
 
 
 # Test runs have neither a writable profile nor an autosave location.
-func load_fixture(g, boosted = false):
+func load_fixture(g, boosted = false, scarlet = false, watch = false, manor = false):
 	pending = decode(g, FileAccess.get_file_as_string(FIXTURE_PATH))
 	if not pending:
 		warning = "测试存档版本不兼容，请重新生成"
 		return
 	# Configure only this in-memory snapshot, so reset restores the same challenge.
-	if boosted:
+	if scarlet or manor:
+		pending.scarlet = scarlet
+		pending.watch = watch
+		pending.manor = manor
+		pending.state.itinerary.reverse()
+		pending.state.incident = 0
+	elif boosted:
 		pending.state.evidence.erase(g.Proof.SOURCE)
 		pending.state.enhanced = true
 	fixture = true
@@ -410,7 +416,14 @@ func resume(g):
 	if g.act == 2 and g.mode == g.Mode.GIFT and not data.get("gate_before_loan", false):
 		g.end_investigation()
 		save(g, true)
-	if g.mode == g.Mode.PLAY:
+	if fixture and data.get("scarlet", false):
+		g.watch_scarlet = data.get("watch", false)
+		g.aid_time = 0
+		g.time = g.stage_origin + g.BOSS_AT
+		g.hall_time = g.BOSS_AT
+		g.limits = g.limits.filter(func(k): return k <= g.kills)
+		g.begin_card()
+	elif g.mode == g.Mode.PLAY:
 		g.resume_mode = g.mode
 		g.mode = g.Mode.PAUSE
 	elif g.mode in [g.Mode.ROUTE, g.Mode.GATE]:

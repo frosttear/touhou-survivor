@@ -26,6 +26,8 @@ static func run(t):
 	road_formations(t)
 	road_visitors(t)
 	spell_signatures(t)
+	scarlet_phases(t)
+	scarlet_survival(t)
 	endurance(t)
 	var g = Scene.new()
 	var slot = "user://route-%d.cfg" % Time.get_ticks_usec()
@@ -64,7 +66,7 @@ static func run(t):
 			t.check(first.born == g.stage_origin, "Stale formation time")
 			g.director.dispatch(g, 51, false)
 			var n = g.enemies.filter(func(e): return e.role == g.director.ELITE).size()
-			t.check(n == 1 + int(i == 2), "Elite count")
+			t.check(n == int(i == 2), "Elite count")
 			g.time = g.stage_origin + 65
 			g.step(0.02, Vector2.ZERO, false)
 			for j in i + 2:
@@ -115,15 +117,20 @@ static func proof_run(t, g):
 	g.depart(2)
 	if g.opening:
 		g.pick_gift(0)
-	g.director.dispatch(g, 48, false)
-	var warden = g.enemies.back()
-	for e in g.enemies:
-		if e.get("warden", false):
-			warden = e
-	t.check(warden.hp == 840, "No enhanced elite")
-	g.damage(warden, 1000)
-	g.damage(warden, 1000)
-	t.check(g.evidence == [g.Proof.SOURCE], "Duplicate or missing source")
+	g.time = g.stage_origin + 40
+	g.waves(0.01)
+	if g.mode == g.Mode.RETREAT:
+		g.tick_intro(1)
+	g.advance_dialogue(true)
+	for i in 2:
+		g.tick_intro(3)
+		t.check(g.boss.hp == 840, "No enhanced visitor")
+		g.damage(g.boss, 1000)
+		g.damage(g.boss, 1000)
+		g.step(0.02, Vector2.ZERO, false)
+		g.tick_intro(2)
+		t.check(g.evidence == ([] if i == 0 else [g.Proof.SOURCE]), "Wrong proof timing")
+	g.advance_dialogue(true)
 	g.clear_arena()
 	g.mode = g.Mode.FORK
 	g.choose_trial(g.Trial.BOLD)
@@ -522,30 +529,54 @@ static func road_visitors(t):
 				g.investigating = true
 				g.enhanced = boosted
 				g.director.section = -1
-				g.director.dispatch(g, 47.99, false)
+				g.mode = g.Mode.PLAY
+				g.time = g.stage_origin + 39.99
+				g.waves(0.01)
+				t.check(not g.visiting(), "Visitor too early")
+				g.time = g.stage_origin + 40
+				g.waves(0.01)
+				if g.mode == g.Mode.RETREAT:
+					g.tick_intro(1)
 				t.check(
-					not g.enemies.any(func(e): return road.is_visitor(g, e)), "Visitor too early"
+					g.mode == g.Mode.DIALOGUE and g.boss.guest == road.visitor(id, act),
+					"Missing visitor"
 				)
-				g.director.dispatch(g, 48, false)
-				var guests = g.enemies.filter(func(e): return road.is_visitor(g, e))
-				t.check(
-					guests.size() == 1 and g.ALLY[road.visitor(id, act)] != null, "Missing visitor"
-				)
-				var guest = guests[0]
-				g.time = g.stage_origin + 49.7
-				g.field.clear()
-				g.director.lake_move(g, guest)
-				var shots = g.field.bullets.size()
-				if boosted:
-					t.check(
-						shots == normal + 7 and guest.hp == 840, "Wrong investigation challenge"
-					)
-				else:
-					normal = shots
-					t.check(normal > 0 and guest.hp == 420, "Silent visitor")
+				g.advance_dialogue(true)
 				g.hp = 2
-				g.damage(guest, 999)
-				t.check(g.hp == 4 and (g.Proof.SOURCE in g.evidence) == boosted, "Visitor reward")
+				for part in 2:
+					t.check(
+						g.mode == g.Mode.DECLARE and g.boss.part == part,
+						"Missing visitor declaration"
+					)
+					g.advance_dialogue(true)
+					t.check(g.mode == g.Mode.DECLARE, "Skipped declaration")
+					g.tick_intro(3)
+					g.phase_time = 0.7
+					g.spell_wave()
+					var shots = g.field.bullets.size()
+					t.check(shots > 0 and g.boss.hp == (840 if boosted else 420), "Silent visitor")
+					if part == 0:
+						if boosted:
+							t.check(shots == normal + 7, "Missing challenge shots")
+						else:
+							normal = shots
+					g.damage(g.boss, 999)
+					g.step(0.01, Vector2.ZERO, false)
+					g.tick_intro(2)
+					if part == 0:
+						t.check(g.hp == 2 and g.evidence.is_empty(), "First spell rewarded")
+				t.check(
+					(
+						g.mode == g.Mode.DIALOGUE
+						and g.boss.leaving
+						and g.hp == 4
+						and (g.Proof.SOURCE in g.evidence) == boosted
+					),
+					"Visitor outcome"
+				)
+				g.advance_dialogue(true)
+				g.step(0.01, Vector2.ZERO, false)
+				t.check(g.mode == g.Mode.PLAY and not g.boss, "Repeated visitor")
 	g.field.free()
 	g.hud.free()
 	g.free()
@@ -619,6 +650,98 @@ static func endurance(t):
 			"Achievement history missing"
 		)
 	DirAccess.remove_absolute(slot)
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
+static func scarlet_phases(t):
+	var g = Scene.new()
+	g.checkpoint.load_fixture(g, false, true)
+	for act in 3:
+		g.duration = 26 + act * 5
+		for cut in [1, 2]:
+			g.phase_time = cut * g.duration / 3.0 - 0.001
+			t.check(g.Scarlet.verse(g) == cut - 1, "Early verse")
+			g.phase_time += 0.001
+			t.check(g.Scarlet.verse(g) == cut, "Late verse")
+	t.check(
+		g.incident == 0 and g.itinerary[2] == 0 and g.card_count == 4 and g.mode == g.Mode.DIALOGUE,
+		"Wrong scarlet start"
+	)
+	for i in 4:
+		g.card = i
+		for low_hp in [false, true]:
+			g.begin_card()
+			g.mode = g.Mode.PLAY
+			if low_hp:
+				g.boss.hp = 1
+			var patterns = []
+			for stage in 3:
+				if stage:
+					g.phase_time = stage * g.duration / 3.0 - 0.01
+					g.spell_wave()
+					t.check(g.boss.get("verse", 0) == stage - 1, "HP or early clock changed attack")
+					g.field.clear()
+					g.phase_time = stage * g.duration / 3.0
+					g.spell_wave()
+					t.check(g.boss.verse == stage and not g.beat, "Scarlet transition missed")
+				g.phase_time += 0.7
+				g.spell_wave()
+				var shape = []
+				for b in g.field.bullets:
+					shape.append([b.pos, b.velocity, b.spin, b.bend])
+				t.check(shape.size() > 0 and shape not in patterns, "Unchanged scarlet attack")
+				patterns.append(shape)
+				g.field.clear()
+			g.phase_time = g.duration - 0.01
+			g.step(0.02, Vector2.ZERO, false)
+			t.check(g.mode == g.Mode.FINALE and g.finale.timeout, "Scarlet timeout reset")
+			g.finale = null
+	g.checkpoint.resume(g)
+	t.check(g.card == 0 and g.incident == 0 and g.phase_time == 0 and g.beat == 0, "Scarlet reset")
+	g.mode = g.Mode.PLAY
+	g.phase_time = 12.0
+	g.spell_wave()
+	g.phase_time += 0.8
+	g.spell_wave()
+	var data = g.checkpoint.capture(g, g.mode)
+	g.checkpoint.pending = g.checkpoint.decode(g, g.checkpoint.encode(data))
+	g.checkpoint.resume(g)
+	t.check(g.boss.verse == 1 and g.phase_time == 12.8 and g.beat == 1, "Lost scarlet clock")
+	g.field.free()
+	g.hud.free()
+	g.free()
+
+
+static func scarlet_survival(t):
+	var g = Scene.new()
+	g.checkpoint.load_fixture(g, false, true, true)
+	g.advance_dialogue(true)
+	var passed = g.survived_spells.size()
+	for card in 4:
+		t.check(g.mode == g.Mode.DECLARE and card == g.card, "Missing scarlet declaration")
+		g.tick_intro(2)
+		var fired = [0, 0, 0]
+		for frame in 2162:
+			g.inv = 1
+			var before = g.beat
+			g.step(1.0 / 60, Vector2.ZERO, false)
+			if g.mode != g.Mode.PLAY:
+				break
+			if g.beat > before:
+				fired[g.Scarlet.verse(g)] += 1
+		t.check(
+			fired == [7, 8, 9] and g.boss.hp == g.max_health,
+			"Incomplete no-damage pattern: " + str(fired)
+		)
+		t.check(g.mode == g.Mode.FINALE and g.finale.timeout, "No-damage clear failed")
+		g.tick_intro(2)
+	t.check(
+		g.mode == g.Mode.FORK and g.survived_spells.size() == passed + 4, "Failed to reach trial"
+	)
+	g.checkpoint.load_fixture(g)
+	t.check(not g.watch_scarlet and g.incident == 2, "Test setting leaked")
 	g.field.free()
 	g.hud.free()
 	g.free()
