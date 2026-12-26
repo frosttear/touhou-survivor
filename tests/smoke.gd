@@ -2056,6 +2056,7 @@ func check_bond_save():
 
 
 func _initialize():
+	check_reserve_wheel()
 	check_mastery()
 	check_standby()
 	check_aid_entry()
@@ -2534,6 +2535,82 @@ func check_mastery():
 					hp - target.hp == expected if expected else hp > target.hp,
 					"Mastery damage %d got %d" % [id, hp - target.hp]
 				)
+	g.hud.free()
+	g.field.free()
+	g.free()
+
+
+func check_reserve_wheel():
+	var g = preload("res://main.gd").new()
+	var origin = Vector2(810, 455)
+	var drag = InputEventScreenDrag.new()
+	drag.index = 9
+	for layout in [g.Wheel.PLAYER, g.Wheel.FLOATING, g.Wheel.FIXED]:
+		g.start_run()
+		g.wheel_mode = layout
+		g.standby.assign([2, 3])
+		touch(g, 9, origin)
+		drag.position = origin + Vector2(54, -80)
+		g._input(drag)
+		check(g.slide_id == 3 and g.slide_stored and g.slide_slot == 1, "Upper standby fan")
+		g.offers = [1, 3, 4]
+		g._input(drag)
+		check(g.slide_stored, "Draft changed active gesture")
+		touch(g, 9, drag.position, false)
+		check(g.standby_view and g.card_select == 1 and not g.levels[3], "Standby release")
+		key_press(g, KEY_ESCAPE)
+		touch(g, 9, origin)
+		drag.position = origin + Vector2.UP * 80
+		g._input(drag)
+		g.update_inspection(0.56)
+		check(g.slide_id == 3 and not g.slide_stored, "Mixed draft upper fan")
+		drag.position = origin + Vector2(54, 80)
+		g._input(drag)
+		g.update_inspection(0.35)
+		check(g.mode == g.Mode.PLAY and g.slide_stored, "Equal ID carried hold across fans")
+		drag.position = origin
+		g._input(drag)
+		touch(g, 9, origin, false)
+		check(g.mode == g.Mode.PLAY and g.standby == [2, 3], "Wheel cancel")
+		touch(g, 9, origin)
+		drag.position = origin + Vector2(54, 80)
+		g._input(drag)
+		g.update_inspection(0.81)
+		touch(g, 9, drag.position, false)
+		check(g.mode == g.Mode.CHOICE and g.standby_view and g.card_select == 1, "Standby hold")
+		key_press(g, KEY_ENTER)
+		check(
+			g.levels[3] == 1 and g.standby == [2] and g.offers == [1, 3, 4],
+			"Standby spent ordinary choice"
+		)
+	g.start_run()
+	g.standby.assign([2, 3, 4])
+	key_press(g, KEY_3)
+	check(g.standby_view and g.card_select == 2, "Keyboard standby")
+	key_press(g, KEY_ESCAPE)
+	g.trial_active = true
+	touch(g, 9, origin)
+	g.aim_slide(origin + Vector2.UP * 80)
+	check(not g.slide_valid() and not g.can_read_offers(true), "Trial exposed standby")
+	g.trial_active = false
+	g.start_run()
+	g.levels = [1, 1, 1, 0, 0, 1]
+	g.contrib = [120, 230, 9999, 0, 0, 999]
+	g.ice_damage = 170
+	check(
+		g.stats.damage_order(g) == [1, 5, 0] and g.stats.lead(g) == 1, "Defense counted as damage"
+	)
+	g.start_run()
+	var center = g.player
+	for dist in [134, 136]:
+		g.field.ring(center + Vector2.RIGHT * dist, 1, 0, 0)
+	g.activate()
+	check(not g.field.bullets[0].alive and g.field.bullets[1].alive, "Barrier clear radius")
+	g.step(0.1, Vector2.UP, false)
+	check(
+		g.barrier_origin == center and g.player != center and is_equal_approx(g.barrier_left, 1.65),
+		"Moving barrier timing"
+	)
 	g.hud.free()
 	g.field.free()
 	g.free()

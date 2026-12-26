@@ -193,6 +193,8 @@ enum Mode {
 }
 
 const BARRIER_TIME := 1.75
+const BARRIER_RADIUS := 135.0
+var barrier_origin := Vector2.ZERO
 const RETREAT_TIME := 0.75
 var barrier_left := 0.0
 var departing := []
@@ -621,8 +623,8 @@ func activate():
 		cue("shield")
 		barrier_left = BARRIER_TIME
 		inv = maxf(inv, BARRIER_TIME)
-		var cleared = erase(135)
-		effect(player, player, Color("ff81ab"), 135, 0.6)
+		barrier_origin = player
+		var cleared = erase(BARRIER_RADIUS)
 		if cleared and skill_bond() == 1 and time_slash(nearest(player)):
 			caption += " · 时停斩"
 	else:

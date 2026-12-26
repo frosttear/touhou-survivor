@@ -126,8 +126,22 @@ func title(g):
 	return "寻声而来" if g.act >= 0 else "初探雾湖"
 
 
+# Timepiece counts cancellations and ice counts freezes. Only compare damage.
+func aid_damage(g, id):
+	if id == 2:
+		return 0
+	return g.ice_damage if id == 5 else g.contrib[id]
+
+
+func damage_order(g):
+	var ids = []
+	for id in g.levels.size():
+		if g.levels[id] and id != 2:
+			ids.append(id)
+	ids.sort_custom(func(a, b): return aid_damage(g, a) > aid_damage(g, b))
+	return ids
+
+
 func lead(g):
-	var values = g.contrib.duplicate()
-	values[2] = 0
-	values[5] = g.ice_damage
-	return values.find(values.max()) if values.max() > 0 else -1
+	var ids = damage_order(g)
+	return ids[0] if ids and aid_damage(g, ids[0]) > 0 else -1

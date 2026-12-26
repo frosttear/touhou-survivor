@@ -141,6 +141,8 @@ const DRAG_THRESHOLD := 18.0
 var slide_box := Rect2()
 var slide_id := -1
 var slide_slot := -1
+var slide_stored := false
+var started_with_standby := false
 const INSPECT_DELAY := 0.8
 var inspect_elapsed := 0.0
 
@@ -150,6 +152,37 @@ func reset_slide():
 	slide_box = Rect2()
 	slide_id = -1
 	slide_slot = -1
+	slide_stored = false
+	started_with_standby = false
+
+
+# Keep the upper fan stable if a new draft arrives during a gesture.
+func upper_stored():
+	return (
+		not standby.is_empty()
+		and (offers.is_empty() or (stick.concentrated() and started_with_standby))
+	)
+
+
+func wheel_stored():
+	return slide_stored or upper_stored()
+
+
+func wheel_cards():
+	return standby if wheel_stored() else offers
+
+
+func wheel_column(slot, count):
+	if count == 1:
+		return 1
+	if count == 2:
+		return slot * 2
+	return slot
+
+
+func slide_valid():
+	var cards = standby if slide_stored else offers
+	return slide_slot >= 0 and slide_slot < cards.size() and cards[slide_slot] == slide_id
 
 
 func aim_slide(pos):
@@ -159,32 +192,43 @@ func aim_slide(pos):
 	var box = Rect2()
 	var id = -1
 	var slot = -1
-	# Fan centred on up. The bottom sector cancels without firing.
+	var stored = false
 	var angle = rad_to_deg(Vector2.UP.angle_to(action_offset))
-	if action_offset.length() >= 52 and abs(angle) <= 125:
-		if abs(angle) >= 54:
+	if action_offset.length() >= 52:
+		if abs(angle) >= 54 and abs(angle) <= 125:
 			box = TOUCH_SKILL if angle < 0 else TOUCH_SPELL
-		elif offers and not trial_active:
-			slot = clampi(roundi(angle / 36) + 1, 0, 2)
-			box = quick_box(slot)
-			id = offers[slot]
-	if slot != slide_slot or id != slide_id:
+		else:
+			var down = abs(angle) > 125
+			stored = upper_stored() or down
+			var cards = standby if stored else offers
+			if cards and (not down or (offers and not upper_stored())):
+				if down:
+					angle = rad_to_deg(
+						Vector2.UP.angle_to(Vector2(action_offset.x, -action_offset.y))
+					)
+				slot = clampi(floori((angle + 54) * cards.size() / 108.0), 0, cards.size() - 1)
+				box = quick_box(wheel_column(slot, cards.size()))
+				id = cards[slot]
+			else:
+				stored = false
+	if slot != slide_slot or id != slide_id or stored != slide_stored:
 		inspect_elapsed = 0.0
 	slide_box = box
 	slide_id = id
 	slide_slot = slot
+	slide_stored = stored
 
 
 func update_inspection(dt):
 	if slide_slot < 0 or not stick.concentrated():
 		return
-	if not can_read_offers() or offers[slide_slot] != slide_id:
+	if not can_read_offers(slide_stored) or not slide_valid():
 		reset_slide()
 		return
 	inspect_elapsed += dt
 	if inspect_elapsed >= INSPECT_DELAY:
 		# Detach the wheel finger before opening the cards. Lifting it is neutral.
-		read_offers(slide_slot)
+		read_offers(slide_slot, slide_stored)
 
 
 func draw_inspect_ring(center, radius):
@@ -196,14 +240,14 @@ func draw_inspect_ring(center, radius):
 
 
 func confirm_slide():
-	if slide_id >= 0 and (trial_active or not offers or offers[slide_slot] != slide_id):
+	if slide_id >= 0 and (trial_active or not slide_valid()):
 		return
 	if slide_box == TOUCH_SKILL:
 		activate()
 	elif slide_box == TOUCH_SPELL:
 		spell()
 	elif slide_slot >= 0:
-		read_offers(slide_slot)
+		read_offers(slide_slot, slide_stored)
 
 
 func draw_petals():
@@ -537,7 +581,11 @@ func can_read_offers(stored = false):
 
 
 func read_offers(slot = 0, stored = false):
-	if not can_read_offers(stored):
+	if (
+		not can_read_offers(stored)
+		or slot < 0
+		or slot >= (standby.size() if stored else offers.size())
+	):
 		return
 	standby_view = stored
 	choice_origin = mode
@@ -650,15 +698,17 @@ func tap(point: Vector2, pointer := MOUSE_POINTER):
 				read_offers()
 			elif touch_ui and not stick.concentrated() and pointer >= 0 and mouse.x >= 640:
 				stick.press_slow(pointer)
+				started_with_standby = not offers and not standby.is_empty()
 				action_started = Time.get_ticks_msec()
 				action_origin = point
 				action_offset = Vector2.ZERO
 				action_dragged = false
 				tapped_card = -1
-				if offers and not trial_active:
-					for i in 3:
-						if quick_box(i).has_point(point):
-							tapped_card = offers[i]
+				if not trial_active and (offers or fixed_wheel):
+					var cards = wheel_cards()
+					for i in cards.size():
+						if quick_box(wheel_column(i, cards.size())).has_point(point):
+							tapped_card = cards[i]
 			elif touch_ui and action_hit(TOUCH_SKILL, mouse):
 				activate()
 			elif touch_ui and action_hit(TOUCH_SPELL, mouse):
@@ -721,10 +771,14 @@ func _input(event):
 						activate()
 					elif action_hit(TOUCH_SPELL, action_origin):
 						spell()
-					elif tapped_card >= 0 and offers and not trial_active:
-						for i in 3:
-							if quick_box(i).has_point(action_origin) and offers[i] == tapped_card:
-								read_offers(i)
+					elif tapped_card >= 0 and not trial_active:
+						var cards = wheel_cards()
+						for i in cards.size():
+							if (
+								quick_box(wheel_column(i, cards.size())).has_point(action_origin)
+								and cards[i] == tapped_card
+							):
+								read_offers(i, wheel_stored())
 								break
 				reset_slide()
 			stick.release(finger_id)
@@ -799,9 +853,9 @@ func _input(event):
 			if practice and k == KEY_T:
 				switch_counter()
 			if k == KEY_Q:
-				read_offers()
-			if not trial_active and k in [KEY_1, KEY_2, KEY_3]:
-				read_offers(k - KEY_1)
+				read_offers(0, upper_stored())
+			if not trial_active and k in [KEY_1, KEY_2, KEY_3] and k - KEY_1 < wheel_cards().size():
+				read_offers(k - KEY_1, upper_stored())
 			if k in [KEY_P, KEY_ESCAPE]:
 				pause_game()
 			if k == KEY_SPACE:
@@ -1656,6 +1710,8 @@ func draw_standby():
 	var size = 35 if touch_ui else 30
 	portrait(standby[0], Rect2(r.position.x + 6, r.get_center().y - size * 0.5, size, size))
 	var text = "待命 ×%d" % standby.size()
+	if touch_ui:
+		text = ("上推" if upper_stored() else "下拉") + "待命%d" % standby.size()
 	label(
 		text if touch_ui else text + " [V]",
 		r.position.x + 43,
@@ -2097,6 +2153,61 @@ func choice_screen():
 		mid("回车或点卡确认    /    Q 或 Esc 暂存返回", 640, 672, 17, MUTED)
 
 
+func draw_damage_chart():
+	var ids = stats.damage_order(self)
+	label("援护伤害", 279, 333, 21, WHITE, -1, 0, true)
+	label(
+		"符卡消弹 %d    /    反击 %d    /    联动 %d" % [cleaned, counters, combos],
+		431,
+		332,
+		16,
+		MUTED,
+		561,
+		RIGHT
+	)
+	if not ids and not levels[2]:
+		mid("还有待选援助，下次按 Q 查看" if pending() else "击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
+		return
+	var high = maxi(1, stats.aid_damage(self, ids[0])) if ids else 1
+	var rows = (ids.size() + 1) / 2 if ids.size() > 6 else maxi(1, ids.size())
+	var width = 352 if ids.size() > 6 else 714
+	var pitch = mini(40, 155 / rows)
+	for i in ids.size():
+		var id = ids[i]
+		var x = 280 + 368 * (i / rows)
+		var y = 356 + (i % rows) * pitch
+		var ink = HUES[id]
+		var amount = stats.aid_damage(self, id)
+		var length = width - 205
+		portrait(id, Rect2(x, y - 11, 22, 22))
+		label(CARDS[id], x + 27, y + 6, 16, ink, 85)
+		label(level_name(id), x + 109, y + 5, 13, GOLD if levels[id] == 3 else MUTED)
+		hud.draw_rect(Rect2(x + 143, y - 5, length, 10), Color(ink, 0.15))
+		if amount:
+			var fill = length * float(amount) / high
+			hud.draw_rect(Rect2(x + 143, y - 5, fill, 10), ink)
+			hud.draw_rect(Rect2(x + 143, y - 5, fill, 2), Color(WHITE, 0.38))
+		label(
+			str(amount), x + width - 61, y + 6, 16, GOLD if i == 0 and amount else WHITE, 61, RIGHT
+		)
+	if not ids:
+		mid("本局仅有防御援护", 640, 412, 19, MUTED)
+	for id in [2, 5]:
+		if levels[id]:
+			var x = 280 if id == 2 else 648
+			portrait(id, Rect2(x, 502, 22, 22))
+			label(CARDS[id] + " · " + level_name(id), x + 29, 519, 16, HUES[id])
+			label(
+				("消弹 %d 发" if id == 2 else "冻结 %d 次") % contrib[id],
+				x + 188,
+				519,
+				16,
+				SKY,
+				163,
+				RIGHT
+			)
+
+
 func result_screen():
 	hud.draw_rect(FULL, Color("060d26b5"))
 	hud.draw_rect(Rect2(249, 45, 782, 630), DARK)
@@ -2149,55 +2260,7 @@ func result_screen():
 			true
 		)
 	line(331, 300, 949, 300)
-	label("援助贡献", 336, 342, 23, WHITE, -1, 0, true)
-	label(
-		"符卡消弹 %d    /    反击 %d    /    联动 %d" % [cleaned, counters, combos],
-		516,
-		341,
-		17,
-		MUTED,
-		426,
-		RIGHT
-	)
-	var row = 0
-	var per_column = maxi(5, (levels.size() - levels.count(0) + 1) / 2)
-	for id in levels.size():
-		if not levels[id]:
-			continue
-		if act >= 0:
-			var left = 268 + 382 * (row / per_column)
-			var pitch = mini(31, 174 / per_column)
-			var top = 378 + row % per_column * pitch
-			var size = mini(25, pitch - 2)
-			portrait(id, Rect2(left, top - 20, size, size))
-			label(CARDS[id] + "  " + level_name(id), left + 36, top, 17, HUES[id])
-			var amount = (
-				"冻结 %d 次" % contrib[id]
-				if id == 5
-				else ("消弹 %d" if id == 2 else "伤害 %d") % contrib[id]
-			)
-			label(amount, left + 205, top, 16)
-			row += 1
-			continue
-		var y = 375 + row * 28
-		portrait(id, Rect2(336, y - 20, 24, 24))
-		label(CARDS[id] + "   Lv. %d" % levels[id], 380, y, 17, HUES[id])
-		label(
-			(
-				("冻结 %d 次  ·  伤害 %d" % [contrib[id], ice_damage])
-				if id == 5
-				else (("消弹 %d 发" if id == 2 else "伤害 %d") % contrib[id])
-			),
-			635,
-			y,
-			17,
-			WHITE,
-			306,
-			RIGHT
-		)
-		row += 1
-	if not row:
-		mid("还有待选援助，下次按 Q 查看" if pending() else "击破五只敌人即可获得首次援助", 640, 437, 19, MUTED)
+	draw_damage_chart()
 	if act >= 0:
 		mid(evidence_text(), 640, 206, 16, SKY)
 	elif lake_clear:
@@ -2433,12 +2496,15 @@ func touch_panel():
 	elif spell_lab:
 		mid("符卡练习", 1131, 321, 26, GOLD, true)
 		mid("一次受击结束", 1131, 370, 20)
+	elif fixed_wheel and wheel_stored():
+		label("待命援护", 1007, 262, 21, GOLD)
+		draw_fixed_offers()
 	elif offers.is_empty():
 		progress(998, 245, 266)
 		var row = draw_build(296 if standby else 270, 590)
 		if row == 0 and standby:
 			mid("援护已待命", 1131, 339, 23, GOLD, true)
-			mid("点待命选择登场时机", 1131, 380, 19, SKY)
+			mid("上推选择登场时机", 1131, 380, 19, SKY)
 		elif row == 0:
 			mid("左手移动 · 右手选招", 1131, 339, 23, WHITE, true)
 			mid("左推技能，右推符卡", 1131, 380, 20, SKY)
@@ -2457,14 +2523,15 @@ func touch_panel():
 	else:
 		draw_action_buttons()
 	if not fixed_wheel:
-		if slide_box.has_area():
+		if slide_box.has_area() and not slide_stored:
 			trim(slide_box, GOLD)
 		if stick.concentrated() and wheel_mode == Wheel.FLOATING:
 			draw_action_stick()
 
 
 func draw_fixed_offers():
-	if slide_id >= 0 and offers[slide_slot] == slide_id:
+	var cards = wheel_cards()
+	if slide_valid():
 		var id = slide_id
 		mid(CARDS[id] + " · " + ["1阶 初鸣", "2阶 共鸣", "3阶 极意"][levels[id]], 1131, 313, 21, GOLD, true)
 		mid(aid_help(id), 1131, 339, 17, WHITE)
@@ -2472,15 +2539,15 @@ func draw_fixed_offers():
 		if hint != aid_help(id):
 			mid(hint, 1131, 363, 16, SKY)
 	else:
-		mid("上推预选援助", 1131, 325, 22, WHITE, true)
+		mid("上推预选待命" if wheel_stored() else "上推预选援助", 1131, 325, 22, WHITE, true)
 		mid("松开查看 · 回中取消", 1131, 355, 18, MUTED)
-	for i in 3:
-		var id = offers[i]
+	for i in cards.size():
+		var id = cards[i]
 		portrait(id, Rect2(1004, 372 + i * 30, 26, 26))
 		label(offer_link(id), 1040, 392 + i * 30, 16, SKY)
-	for i in 3:
-		var id = offers[i]
-		var box = quick_box(i)
+	for i in cards.size():
+		var id = cards[i]
+		var box = quick_box(wheel_column(i, cards.size()))
 		var active = slide_box == box
 		var color = GOLD if active else HUES[id]
 		var p = box.position
@@ -2798,7 +2865,8 @@ func draw_player_choices(keyboard = false):
 			and action_offset.length() >= DRAG_THRESHOLD
 		)
 	)
-	var available = not offers.is_empty() and not trial_active
+	var cards = wheel_cards()
+	var available = not cards.is_empty() and not trial_active
 	if not showing:
 		if time - entry_start < ENTRY_TITLE_TIME:
 			return
@@ -2834,10 +2902,11 @@ func draw_player_choices(keyboard = false):
 			if keyboard:
 				draw_rect(Rect2(center + Vector2(-26, 36), Vector2(52, 23)), DARK)
 				mid("E" if skill else "空格", center.x, center.y + 54, 17, WHITE)
-		elif available:
+		elif available and i <= cards.size():
 			var slot = i - 1
-			var id = offers[slot]
-			var pos = p + Vector2((i - 2) * 96, side * (159 if i == 2 else 133))
+			var id = cards[slot]
+			var column = wheel_column(slot, cards.size())
+			var pos = p + Vector2((column - 1) * 96, side * (159 if column == 1 else 133))
 			var selected = slide_slot == slot and slide_id == id
 			var r = Rect2(pos - Vector2(32, 32), Vector2(64, 64))
 			var links = bond_changes(id)
@@ -2865,12 +2934,26 @@ func draw_player_choices(keyboard = false):
 			var badge = tier_badge(id)
 			draw_rect(Rect2(pos + Vector2(-44, 34), Vector2(88, 26)), Color(DARK, 0.86))
 			mid(badge, pos.x, pos.y + 54, 18 if links else 20, ink)
+	if standby and not slide_valid() and not slide_box.has_area():
+		var hint = (
+			("待命" if upper_stored() else "下拉待命")
+			if not keyboard
+			else ("待命" if upper_stored() else "V 待命")
+		)
+		if not upper_stored():
+			for id in standby:
+				hint += "  " + MARKS[id]
+		var here = p + Vector2(0, side * (242 if keyboard else 215))
+		draw_rect(Rect2(here - Vector2(102, 15), Vector2(204, 30)), DARK)
+		mid(hint, here.x, here.y + 7, 19, GOLD)
 	if keyboard:
 		return
 	var headline = ""
 	var detail = ""
-	if available and slide_id >= 0 and offers[slide_slot] == slide_id:
-		headline = CARDS[slide_id] + " · " + aid_preview(slide_id)
+	if available and slide_valid():
+		headline = (
+			("待命 · " if slide_stored else "") + CARDS[slide_id] + " · " + aid_preview(slide_id)
+		)
 		detail = slide_hint(slide_id)
 	elif slide_box == TOUCH_SKILL:
 		headline = SKILL[hero]
@@ -2882,7 +2965,7 @@ func draw_player_choices(keyboard = false):
 		var pos = p + Vector2(0, side * (239 if available else 119))
 		if side > 0 and available:
 			pos.y += 6
-		var half_width = 176 if detail else 68
+		var half_width = 199 if slide_stored else (176 if detail else 68)
 		draw_rect(
 			Rect2(pos - Vector2(half_width, 17), Vector2(half_width * 2, 56 if detail else 34)),
 			Color(DARK, 0.82)
@@ -2918,16 +3001,18 @@ func draw_action_stick():
 	hud.draw_line(p, thumb, Color(ink, 0.45), 8, true)
 	hud.draw_circle(thumb, 26, Color(ink, 0.36))
 	hud.draw_arc(thumb, 26, 0, TAU, 40, ink, 2, true)
+	var cards = wheel_cards()
 	for i in 5:
-		if i > 0 and i < 4 and (not offers or trial_active):
+		if i > 0 and i < 4 and (i > cards.size() or trial_active):
 			continue
-		var angle = deg_to_rad([-90, -36, 0, 36, 90][i])
+		var column = wheel_column(i - 1, cards.size()) if i > 0 and i < 4 else i - 1
+		var angle = deg_to_rad([-90, -36, 0, 36, 90][column + 1])
 		var target = p + Vector2.UP.rotated(angle) * 101
-		var box = TOUCH_SKILL if i == 0 else (TOUCH_SPELL if i == 4 else quick_box(i - 1))
+		var box = TOUCH_SKILL if i == 0 else (TOUCH_SPELL if i == 4 else quick_box(column))
 		var selected = slide_box == box
 		var color = GOLD if selected else ink
 		if i > 0 and i < 4:
-			var id = offers[i - 1]
+			var id = cards[i - 1]
 			target = p + Vector2.UP.rotated(angle) * 133
 			var r = Rect2(target - Vector2(25, 25), Vector2(50, 50))
 			wheel_mark(id, r)
@@ -2939,9 +3024,9 @@ func draw_action_stick():
 			mid(badge, target.x, target.y + 46, 18, GOLD if selected or levels[id] else WHITE)
 		else:
 			action_badge(target, i == 0, 34)
-	if slide_id >= 0 and offers and offers[slide_slot] == slide_id:
+	if slide_valid():
 		hud.draw_rect(Rect2(p.x - 136, p.y - 224, 272, 60), Color(DARK, 0.94))
-		mid(CARDS[slide_id], p.x, p.y - 200, 22, GOLD, true)
+		mid(("待命 · " if slide_stored else "") + CARDS[slide_id], p.x, p.y - 200, 22, GOLD, true)
 		mid(aid_preview(slide_id), p.x, p.y - 174, 20, WHITE)
 
 
@@ -3492,21 +3577,66 @@ func enemy_shadow():
 func draw_barrier():
 	var ratio = barrier_left / BARRIER_TIME
 	var age = BARRIER_TIME - barrier_left
-	var r = 52.0 + 12.0 * maxf(0, 1 - age * 4)
-	var ink = GOLD if ratio > 0.25 else ROSE
-	draw_circle(player, r, Color(ROSE, 0.13), true, -1, true)
-	draw_arc(player, r - 6, 0, TAU, 72, Color(ROSE, 0.8), 2, true)
-	draw_arc(player, r, 0, TAU, 72, Color("271530"), 7, true)
-	draw_arc(player, r, -PI / 2, TAU * ratio - PI / 2, 80, ink, 5, true)
-	for i in 6:
-		var angle = i * PI / 3 + age * 2.4
-		draw_set_transform(player + Vector2.from_angle(angle) * (r - 6), angle)
-		draw_rect(Rect2(-11, -5, 22, 10), Color("c3284a"))
-		draw_rect(Rect2(-9, -3, 18, 6), WHITE)
-		diamond(0, 0, 3, Color("d2234b"))
+	var red = Color("ff315c")
+	var ink = GOLD if barrier_left > 0.45 else ROSE
+	# The pulse stays at the cast point. Only protection follows the player.
+	if age < 0.48:
+		var fade = 1.0 - smoothstep(0.17, 0.48, age)
+		var pulse = BARRIER_RADIUS * lerpf(0.22, 1.0, 1.0 - pow(1.0 - minf(1, age / 0.21), 3))
+		draw_circle(barrier_origin, pulse, Color(red, fade * 0.14))
+		draw_arc(barrier_origin, pulse, 0, TAU, 96, Color(red, fade * 0.58), 16, true)
+		draw_arc(barrier_origin, pulse, 0, TAU, 96, Color(WHITE, fade), 4, true)
+		if full_effects:
+			for i in 16:
+				var dir = Vector2.from_angle(TAU * i / 16)
+				draw_line(
+					barrier_origin + dir * pulse * 0.75,
+					barrier_origin + dir * pulse,
+					Color(GOLD, fade),
+					2,
+					true
+				)
+	var r = METER_RADIUS + 30.0 + 6.0 * maxf(0, 1 - age * 4)
+	draw_circle(player, r, Color(red, 0.11))
+	draw_arc(player, r, 0, TAU, 96, Color(red, 0.38), 16, true)
+	draw_arc(player, r, 0, TAU, 96, DARK, 10, true)
+	draw_arc(player, r, 0, TAU, 96, Color(red, 0.62), 4, true)
+	var end = -PI / 2 + TAU * ratio
+	draw_arc(player, r, -PI / 2, end, 96, ink, 7, true)
+	draw_arc(player, r, -PI / 2, end, 96, WHITE, 2, true)
+	if full_effects:
+		for i in 8:
+			var start = Vector2.from_angle(age * 1.3 + i * TAU / 8)
+			draw_line(
+				player + start * (r - 7),
+				player + start.rotated(PI / 2) * (r - 7),
+				Color(GOLD, 0.6),
+				1.6,
+				true
+			)
+	for i in 8:
+		var angle = i * TAU / 8 + age * 1.3
+		draw_set_transform(player + Vector2.from_angle(angle) * (r - 13), angle)
+		draw_rect(Rect2(-7, -13, 14, 26), red)
+		draw_rect(Rect2(-5, -11, 10, 22), WHITE)
+		diamond(0, 0, 5, red)
+		draw_line(Vector2(0, -9), Vector2(0, 9), red, 1.5)
 	draw_set_transform(Vector2.ZERO)
-	var end = player + Vector2.from_angle(TAU * ratio - PI / 2) * r
-	draw_circle(end, 5, WHITE, true, -1, true)
+	draw_circle(player + Vector2.from_angle(end) * r, 6, WHITE)
+	if (
+		(
+			touch_ui
+			and wheel_mode == Wheel.PLAYER
+			and stick.concentrated()
+			and action_offset.length() >= DRAG_THRESHOLD
+		)
+		or keyboard_wheel(Input.is_key_pressed(KEY_TAB))
+	):
+		return
+	var p = Vector2(clampf(player.x, 76, 908), player.y + (-125 if player.y > 568 else 125))
+	draw_rect(Rect2(p - Vector2(71, 15), Vector2(142, 30)), DARK)
+	draw_rect(Rect2(p - Vector2(71, 15), Vector2(142, 30)), ink, false, 1.5)
+	mid("结界  ·  %.1f 秒" % (ceilf(barrier_left * 10) / 10), p.x, p.y + 7, 19, ink, true)
 
 
 func invincibility_status():
