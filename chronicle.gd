@@ -188,6 +188,8 @@ func snapshot(g):
 		lead = s.lead(g),
 		highlight = s.defense if s.best_cancel >= 20 or not s.highlight else s.highlight
 	}
+	if g.act == 2 and g.final_trial_bonus():
+		details.note += "    /    耐久挑战 +%d 分" % g.final_trial_bonus()
 	if g.act < 0 and g.lake_clear:
 		details.note = g.trial_summary() + "    /    " + g.PACT_NAMES[g.pact]
 		if g.pact != g.Pact.NONE:

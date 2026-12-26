@@ -206,7 +206,7 @@ func choose_trial(index):
 		return
 	trial = index
 	if index == Trial.SKIP:
-		begin_gift()
+		after_trial()
 		return
 	# Keep the expedition untouched while the exhibition runs.
 	for key in [
@@ -266,7 +266,18 @@ func finish_trial():
 		won = trial_success
 		mode = Mode.RESULT
 	else:
-		begin_gift()
+		after_trial()
+
+
+const FINAL_REWARDS = [1500, 3500, 0]
+
+
+func final_trial_bonus():
+	return FINAL_REWARDS[trial] if act == 2 and trial_success else 0
+
+
+func after_trial():
+	begin_gift()
 
 
 func skill_period():

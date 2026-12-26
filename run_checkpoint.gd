@@ -154,6 +154,7 @@ func capture(g, mode):
 		)
 	return {
 		format = FORMAT,
+		gate_before_loan = true,
 		mode = g.Mode.keys()[mode],
 		state = extract(g, state_keys),
 		boss = g.boss,
@@ -401,6 +402,10 @@ func resume(g):
 	last_mode = g.mode
 	last_time = g.time
 	saved_trial = g.trial_active
+	# Older builds offered a final loan before asking whether to enter EX.
+	if g.act == 2 and g.mode == g.Mode.GIFT and not data.get("gate_before_loan", false):
+		g.end_investigation()
+		save(g, true)
 	if g.mode == g.Mode.PLAY:
 		g.resume_mode = g.mode
 		g.mode = g.Mode.PAUSE

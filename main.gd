@@ -3546,6 +3546,13 @@ func intermission_screen():
 		heading = "第二幕  ·  冰晶回廊"
 		sub = "珍宝已生效    /    出发时恢复 2 格生命    /    选择一份契约或直接出发"
 		foot = "道中 28 秒    ·    击破核心或撑过 %d 秒    ·    契约持续到本局结束" % SPELL_LIMITS[4]
+	if act == 2:
+		heading = "终幕加赛  ·  耐久符卡"
+		sub = "三幕已通关  ·  挑战成功可获得额外分数"
+		if investigating and Proof.ECHO not in evidence:
+			sub += "和残响之证"
+		elif investigating:
+			sub += "  /  残响之证已取得"
 	mid(heading, 640, 100, 44, WHITE, true)
 	mid(sub, 640, 149, 21, GOLD)
 	for i in 3:
@@ -3562,6 +3569,14 @@ func intermission_screen():
 		var tag = ["稳妥  /  12 秒", "冒险  /  12 秒", "跳过试炼"][i]
 		var cost = TRIAL_OBJECTIVES[i] if i < 2 else "照常选择珍宝"
 		var gain = ["可重抽一件同类珍宝", "可指定一件珍宝进入候选", "跳过后不可返回"][i]
+		if act == 2:
+			if i == 2:
+				title = "跳过挑战"
+				tag = "直接继续"
+				cost = "不获得加分"
+				gain = final_destination() if Proof.ECHO in evidence else "普通结局"
+			else:
+				gain = "成功  +%d 分" % FINAL_REWARDS[i]
 		if pact_screen:
 			tag = "自由出发" if id == Pact.NONE else "异变契约"
 			cost = PACT_COST[id]
@@ -3606,8 +3621,17 @@ func intermission_screen():
 			mid("请稍候，松开后再选择", 640, 592, 21, GOLD)
 		else:
 			mid("选择挑战或跳过试炼", 640, 592, 21, GOLD)
-		mid("特殊规则  /  " + TRIAL_RULE, 640, 643, 21, SKY)
-		mid("失败只失去额外奖励，生命、残机和正关构筑全部保留", 640, 681, 19, WHITE)
+		label("特殊规则  /  " + TRIAL_RULE, 100, 643, 21, SKY, 1080, CENTER)
+		var reminder = "失败只失去额外奖励，生命、残机和正关构筑全部保留"
+		if act == 2:
+			reminder = "失败或跳过不扣分，保留生命与构筑"
+			if not investigating or Proof.SOURCE not in evidence:
+				reminder += "  /  加赛后进入普通结局"
+			elif Proof.ECHO in evidence:
+				reminder += "  /  不影响后续追查"
+			else:
+				reminder = "通过后" + final_destination() + "，失败或跳过不扣分，进入普通结局"
+		label(reminder, 100, 681, 19, WHITE, 1080, CENTER)
 	else:
 		mid(foot, 640, 697 if mode == Mode.GIFT else 620, 19, MUTED)
 

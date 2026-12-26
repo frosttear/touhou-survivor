@@ -111,6 +111,7 @@ func score(g):
 		+ int(best_clean) * 30
 		+ g.combos * 120
 		+ (10000 if g.won else 0)
+		+ (g.final_trial_bonus() if g.act == 2 else 0)
 	)
 
 

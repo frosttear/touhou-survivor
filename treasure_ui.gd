@@ -208,6 +208,8 @@ static func draw(g):
 		g.button(g.RETURN_BUTTON, "返回候选", false)
 		return
 	var heading = "辉夜的借物" if g.opening else "幕间借宝"
+	if g.act == 2:
+		heading = "出发前借宝  ·  隐藏关 EX"
 	if g.inspecting:
 		heading = "调查赝品"
 	g.mid(heading, 640, 53, 36, g.GOLD, true)
@@ -274,8 +276,8 @@ static func draw(g):
 		tip = "奖励已使用  ·  请选择一件珍宝"
 	if g.can_inspect() and not g.reward_available:
 		tip = "借取赝品会承担代价，选择调查可放弃本次借宝换取伪物之证"
-	if g.act == 2:
-		tip = "本幕借到的珍宝仅在隐藏关 EX 中生效"
+	if g.act == 2 and not g.reward_available:
+		tip = "选择一件珍宝后，立即进入隐藏关 EX"
 	if g.inspecting:
 		tip = ("点击右侧赝品" if g.touch_ui else "按 3 或回车调查右侧赝品") + "  ·  放弃能力与代价，集齐三证通关可进入隐藏关 EX"
 	if g.fork_guard > 0:

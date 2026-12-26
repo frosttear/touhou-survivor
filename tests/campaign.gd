@@ -67,8 +67,11 @@ static func run(t):
 				play_card(t, g, j == 0)
 			if g.mode == g.Mode.FORK:
 				g.choose_trial(g.Trial.SKIP)
-			t.check(g.mode == g.Mode.GIFT and g.treasures.choices.size() == 3, "Missing gift")
-			g.pick_gift(0)
+			if i < 2:
+				t.check(g.mode == g.Mode.GIFT and g.treasures.choices.size() == 3, "Missing gift")
+				g.pick_gift(0)
+			else:
+				t.check(g.mode == g.Mode.ENDING, "Unusable final gift")
 		t.check(
 			g.won and g.mode == g.Mode.ENDING and g.captures == 6 and g.survived_spells.size() == 3,
 			"Incomplete run"
@@ -76,7 +79,7 @@ static func run(t):
 		g._physics_process(1)
 		t.key_press(g, KEY_ENTER)
 		t.check(g.mode == g.Mode.RESULT, "No ending exit")
-		t.check(g.upgrades == 0 and g.treasures.held.size() == 4, "Carryover failed")
+		t.check(g.upgrades == 0 and g.treasures.held.size() == 3, "Carryover failed")
 	g.book = preload("res://chronicle.gd").new()
 	t.check(g.book.file.load(slot) == OK, "Missing route flag")
 	t.check(g.book.stamps() == 255 and g.book.earned(0) == 3, "Bad collection after reload")
@@ -89,6 +92,7 @@ static func run(t):
 	)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
 	aid_budget(t, g)
+	final_paths(t, g)
 	builds(t, g)
 	simulate(t, g)
 	g.start_run()
@@ -157,13 +161,20 @@ static func proof_run(t, g):
 		t.check(g.mode == g.Mode.FORK, "No repeated investigation opportunity")
 		g.choose_trial(g.Trial.SKIP)
 		t.check(not g.can_inspect(), "Duplicate fake offered")
-		g.pick_gift(0)
+		if i == 1:
+			g.pick_gift(0)
 	t.check(g.mode == g.Mode.GATE, "EX gate missing")
 	g.tap(g.RouteUI.ACCEPT.get_center())
 	t.check(g.mode == g.Mode.GATE, "EX input leaked")
 	g._physics_process(1)
 	var earned = g.limits.duplicate()
 	t.key_press(g, KEY_2)
+	t.check(
+		g.mode == g.Mode.GIFT and not g.in_ex and g.treasures.held.size() == 2, "No loan before EX"
+	)
+	g._physics_process(0.6)
+	t.key_press(g, KEY_1)
+	t.check(g.treasures.held.size() == 3, "Missing EX treasure")
 	t.check(g.in_ex and g.mimics and not g.won and g.pact == g.Pact.NONE, "EX confirmation missing")
 	t.check(not g.standby and g.upgrades == 1, "EX granted an extra aid")
 	for i in 6:
@@ -185,15 +196,19 @@ static func proof_run(t, g):
 	g.book.finish(g)
 	t.check(g.mode == g.Mode.RESULT and g.book.history()[1][8] != "真结局", "Double finish")
 	g.plan()
+	g.act = 2
 	g.evidence = [0, 1, 2]
 	g.end_investigation()
 	g.page_guard = 0
 	t.key_press(g, KEY_1)
 	t.check(g.mode == g.Mode.ENDING and not g.in_ex and g.book.ex_wins() == 1, "Decline EX")
 	g.plan()
+	g.act = 2
 	g.evidence = [0, 1, 2]
 	g.end_investigation()
 	g.enter_ex()
+	# Avoid the lethal-hit ward when testing EX defeat.
+	g.pick_gift(2)
 	g.mode = g.Mode.PLAY
 	g.hp = 1
 	g.life = 0
@@ -374,9 +389,73 @@ static func aid_budget(t, g):
 		t.check(g.pending() == 0, "Fifth road aid")
 		g.card = g.card_count - 1
 		g.complete_phase()
-		t.check(
-			g.mode == g.Mode.GIFT and g.pending() == 0 and not g.offers, "Clear added a road offer"
-		)
-		g.pick_gift(0)
+		t.check(g.pending() == 0 and not g.offers, "Clear added a road offer")
+		if chapter == 2:
+			t.check(g.mode == g.Mode.FORK, "First clear lost trial")
+			g.choose_trial(g.Trial.SKIP)
+			t.check(g.won and not g.in_ex and g.mode == g.Mode.ENDING, "First clear should end")
+		else:
+			g.pick_gift(0)
 		t.check(g.upgrades == 4 * (chapter + 1) and not g.standby, "Incorrect chapter budget")
 	t.check(g.limits.size() == 12 and g.pending() == 0, "Incorrect campaign cap")
+
+
+static func final_paths(t, g):
+	for mask in 8:
+		for outcome in 4:
+			g.book = preload("res://chronicle.gd").new()
+			g.book.unlock_investigation()
+			g.plan()
+			g.act = 2
+			g.preview()
+			g.depart(2)
+			for proof in 3:
+				if mask & (1 << proof):
+					g.evidence.append(proof)
+			var had_fake = g.Proof.FAKE in g.evidence
+			var had_echo = g.Proof.ECHO in g.evidence
+			var source = g.Proof.SOURCE in g.evidence
+			for i in 2 if had_fake else 3:
+				g.treasures.take(g)
+			g.card = 3
+			g.complete_phase()
+			t.check(g.mode == g.Mode.FORK, "Final endurance unavailable")
+			var success = outcome >= 2
+			if outcome == 0:
+				g.choose_trial(g.Trial.SKIP)
+			else:
+				g.choose_trial(g.Trial.BOLD if outcome == 3 else g.Trial.SAFE)
+				g.trial_time = g.TRIAL_SECONDS if success else 0
+				g.trial_grazes = 8
+				g.finish_trial()
+			var bonus = [0, 0, 1500, 3500][outcome]
+			t.check(g.final_trial_bonus() == bonus and not g.reward_available, "Wrong trial reward")
+			var score = g.stats.score(g)
+			var complete = g.trial_success
+			g.trial_success = false
+			t.check(g.stats.score(g) == score - bonus, "Bonus not applied exactly once")
+			g.trial_success = complete
+			t.check(g.treasures.choices.is_empty(), "Premature deal")
+			if not source or not (had_echo or success):
+				t.check(
+					g.mode == g.Mode.ENDING and g.won and g.book.history().size() == 1,
+					"Missing proof did not end"
+				)
+				continue
+			t.check(g.mode == g.Mode.GATE and not g.won, "Missing EX decision")
+			g.page_guard = 0
+			g.tap(g.RouteUI.ACCEPT.get_center())
+			if had_fake:
+				t.check(
+					g.mode == g.Mode.GIFT and g.treasures.choices.size() == 3, "EX loan missing"
+				)
+				g.pick_gift(0)
+			t.check(
+				(
+					g.in_ex
+					and g.evidence.size() == 3
+					and g.treasures.held.size() == 3
+					and g.final_trial_bonus() == bonus
+				),
+				"EX trade or score mismatch"
+			)

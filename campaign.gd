@@ -388,7 +388,7 @@ func complete_phase():
 	draft()
 	if act == 2:
 		book.unlock_investigation()
-	if investigating:
+	if investigating or act == 2:
 		mode = Mode.FORK
 	else:
 		begin_gift()
@@ -416,7 +416,7 @@ func pick_gift(index):
 		depart(opening_pact)
 		return
 	if act == 2:
-		end_investigation()
+		start_ex_battle()
 	else:
 		act += 1
 		preview()
@@ -429,7 +429,13 @@ func route_name():
 
 
 func can_inspect():
-	return mode == Mode.GIFT and not opening and investigating and Proof.FAKE not in evidence
+	return (
+		act < 2
+		and mode == Mode.GIFT
+		and not opening
+		and investigating
+		and Proof.FAKE not in evidence
+	)
 
 
 func evidence_text():
@@ -457,20 +463,36 @@ func damage(e, amount, source = Origin.SHOT, link = -1):
 		cue("capture")
 
 
-func finish_trial():
-	var qualifying = trial_active and investigating
-	super.finish_trial()
-	if qualifying and trial_success and Proof.ECHO not in evidence:
+func after_trial():
+	if investigating and trial != Trial.SKIP and trial_success and Proof.ECHO not in evidence:
 		evidence.append(Proof.ECHO)
 		cue("capture")
+	if act == 2:
+		end_investigation()
+	else:
+		super.after_trial()
 
 
 func end_investigation():
-	if investigating and evidence.size() == 3:
+	reward_available = false
+	inspecting = false
+	if act == 2 and investigating and Proof.SOURCE in evidence and Proof.ECHO in evidence:
 		mode = Mode.GATE
 		page_guard = 0.65
 	else:
 		show_ending()
+
+
+func final_destination():
+	if not investigating or Proof.SOURCE not in evidence:
+		return "普通结局"
+	return "选择是否进入 EX" if Proof.FAKE in evidence else "可调查赝品进入 EX"
+
+
+# Three loans before EX minus the one exchanged for the forgery proof.
+# An older save at this gate may already have taken its last loan.
+func can_borrow_for_ex():
+	return Proof.FAKE in evidence and treasures.held.size() < 3
 
 
 func show_ending():
@@ -481,8 +503,30 @@ func show_ending():
 
 
 func enter_ex():
-	if mode != Mode.GATE or not investigating or evidence.size() != 3:
+	if (
+		mode != Mode.GATE
+		or act != 2
+		or not investigating
+		or Proof.SOURCE not in evidence
+		or Proof.ECHO not in evidence
+	):
 		return
+	if can_borrow_for_ex():
+		var prior_choices = treasures.choices.duplicate()
+		begin_gift()
+		if prior_choices:
+			treasures.choices = prior_choices
+		return
+	if Proof.FAKE not in evidence:
+		evidence.append(Proof.FAKE)
+	start_ex_battle()
+
+
+func start_ex_battle():
+	if act != 2 or not investigating or in_ex or evidence.size() != 3:
+		return
+	reward_available = false
+	treasures.choices.clear()
 	in_ex = true
 	mimics = roster.filter(func(id): return levels[id] > 0)
 	mimics.sort_custom(func(a, b): return contrib[a] > contrib[b])
@@ -495,7 +539,6 @@ func enter_ex():
 	inv = 2
 	barrier_left = 0
 	hp = mini(5, hp + 2)
-	trial = Trial.SKIP
 	stage_origin = time
 	card = 0
 	card_count = 6

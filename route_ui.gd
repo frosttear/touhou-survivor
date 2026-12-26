@@ -107,15 +107,38 @@ static func draw(g):
 		ending(g)
 		return
 	if g.mode == g.Mode.GATE:
-		g.mid("无名异变", 640, 159, 50, g.GOLD, true)
-		g.mid("三处传闻，竟是同一个声音。", 640, 227, 24)
+		var investigate = g.Proof.FAKE not in g.evidence
+		var action = "进入 EX"
+		var note = "三证已齐，带着已有珍宝追查幕后黑手"
+		if investigate:
+			action = "调查赝品并进入 EX"
+			note = "放弃最后一次借宝，调查赝品取得伪物之证，直接进入隐藏关"
+		elif g.can_borrow_for_ex():
+			action = "借宝并进入 EX"
+			note = "三证已齐，选择进入隐藏关后可再借一件珍宝"
+		if g.trial != g.Trial.SKIP:
+			g.mid(
+				"耐久挑战  " + g.trial_grade() + "  ·  +%d 分" % g.final_trial_bonus(),
+				640,
+				66,
+				20,
+				g.SKY
+			)
+		g.mid("无名异变", 640, 135, 50, g.GOLD, true)
+		g.mid("三处传闻，竟是同一个声音。", 640, 195, 24)
 		for i in 3:
 			var x = 342 + i * 298
-			g.diamond(x, 326, 31, g.Incidents.INK[g.itinerary[i]])
-			g.mid(g.PROOFS[i], x, 404, 26, g.WHITE, true)
-		g.mid("EX 六张符卡  ·  保留构筑，恢复两格生命，解除契约", 640, 477, 20, g.SKY)
+			var found = i in g.evidence
+			var ink = g.Incidents.INK[g.itinerary[i]] if found else g.GOLD
+			g.diamond(x, 280, 31, ink)
+			if not found:
+				g.diamond(x, 280, 24, g.DARK)
+			g.mid(g.PROOFS[i], x, 357, 26, g.WHITE, true)
+			g.mid("已取得" if found else "待调查", x, 389, 18, g.SKY if found else g.GOLD)
+		g.mid(note, 640, 439, 21, g.GOLD)
+		g.mid("EX 六张符卡  ·  保留构筑，恢复两格生命，解除契约", 640, 478, 20, g.SKY)
 		g.button(DECLINE, "普通结局" if g.touch_ui else "[ 1 ] 普通结局", false)
-		g.button(ACCEPT, "进入 EX" if g.touch_ui else "[ 2 ] 进入 EX")
+		g.button(ACCEPT, action if g.touch_ui else "[ 2 ] " + action)
 		return
 	if g.investigating:
 		if g.Proof.SOURCE not in g.evidence:
@@ -214,5 +237,16 @@ static func ending(g):
 		if g.in_ex
 		else ("下次集齐三证，追寻山里的声音" if g.investigating else "调查已开放    ·    下局可收集三种证据")
 	)
+	if not g.in_ex and g.investigating:
+		if g.Proof.SOURCE not in g.evidence:
+			hint = "未取得异源之证  ·  下局可在出发前开启强化精英挑战"
+		elif g.Proof.ECHO not in g.evidence:
+			hint = "未取得残响之证  ·  下局通过一次耐久挑战即可取得"
+		else:
+			hint = "本局调查结束  ·  已保留战绩与图鉴进展"
+	if not g.in_ex and g.trial != g.Trial.SKIP:
+		g.mid(
+			"耐久挑战  " + g.trial_grade() + "  ·  +%d 分" % g.final_trial_bonus(), 640, 491, 18, g.GOLD
+		)
 	g.mid(hint, 640, 530, 20, g.SKY)
 	g.button(CONTINUE, "查看战绩" if g.touch_ui else "查看战绩    [ Enter ]")

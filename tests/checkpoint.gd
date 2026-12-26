@@ -21,6 +21,28 @@ static func reload_game(t, g, location):
 	return next
 
 
+static func legacy_final_loan(t):
+	for early in [false, true]:
+		var g = Game.new()
+		g.checkpoint.load_fixture(g)
+		if early:
+			g.evidence.append(g.Proof.FAKE)
+			g.treasures.held.pop_back()
+		g.begin_gift()
+		var choices = g.treasures.choices.duplicate()
+		var previous = g.checkpoint.capture(g, g.mode).duplicate(true)
+		previous.erase("gate_before_loan")
+		g.checkpoint.pending = previous
+		g.checkpoint.resume(g)
+		t.check(g.mode == g.Mode.GATE, "Old final loan bypassed EX decision")
+		g.enter_ex()
+		if early:
+			t.check(g.mode == g.Mode.GIFT and g.treasures.choices == choices, "Lost old loan")
+			g.pick_gift(0)
+		t.check(g.in_ex and g.treasures.held.size() == 3, "Wrong legacy loan count")
+		dispose(g)
+
+
 static func check_fixture(t):
 	var g = Game.new()
 	g.checkpoint.load_fixture(g)
@@ -100,6 +122,7 @@ static func check_fixture(t):
 
 
 static func run(t):
+	legacy_final_loan(t)
 	check_fixture(t)
 	var path = "user://test-continue-%d.dat" % Time.get_ticks_usec()
 	var g = Game.new()
@@ -230,12 +253,22 @@ static func run(t):
 	g.act = 2
 	g.investigating = true
 	g.evidence.assign([0, 1, 2])
+	g.trial = g.Trial.BOLD
+	g.trial_success = true
 	g.mode = g.Mode.GATE
 	g = reload_game(t, g, path)
 	t.check(g.mode == g.Mode.GATE and g.evidence.size() == 3, "Lost EX gate")
 	g.enter_ex()
+	var loans = g.treasures.choices.duplicate()
+	g = reload_game(t, g, path)
+	t.check(
+		g.mode == g.Mode.GIFT and loans.size() == 3 and g.treasures.choices == loans,
+		"EX loan rerolled"
+	)
+	g.pick_gift(0)
 	g = reload_game(t, g, path)
 	t.check(g.in_ex and g.card_count == 6 and g.boss and g.mode == g.Mode.DIALOGUE, "Lost EX entry")
+	t.check(g.final_trial_bonus() == 3500, "Lost trial points in EX")
 	g.mode = g.Mode.RESULT
 	g.checkpoint.save(g)
 	t.check(
