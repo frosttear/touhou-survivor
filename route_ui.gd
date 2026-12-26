@@ -1,7 +1,7 @@
 extends RefCounted
 
 const WARDEN = Rect2(927, 30, 308, 66)
-const FAKE = Rect2(961, 40, 262, 63)
+const FAKE = Rect2(991, 7, 250, 50)
 const CONTINUE = Rect2(461, 573, 358, 74)
 const ACCEPT = Rect2(655, 524, 310, 70)
 const DECLINE = Rect2(315, 524, 310, 70)

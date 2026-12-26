@@ -3143,11 +3143,60 @@ func intermission_key(k, confirm):
 			mode = Mode.NOMINATE
 
 
+# Keep both groups in view while comparing rewards. A reserved copy has
+# no active level and may also appear in the first group.
+func gift_lineup():
+	var active = []
+	for id in levels.size():
+		if levels[id] > 0:
+			active.append(id)
+	var total = active.size() + standby.size()
+	if not total:
+		mid("暂无已登场或待命的援护", 640, 139, 21, MUTED)
+		return
+	var headers = 2 if active and standby else 1
+	var pitch = minf(100, floorf((1220 - headers * 86.0) / total))
+	var x = roundf((1280 - total * pitch - headers * 86) / 2.0)
+	for held in [false, true]:
+		var group = standby if held else active
+		if group.is_empty():
+			continue
+		var ink = GOLD if held else SKY
+		var width = group.size() * pitch + 86
+		hud.draw_rect(Rect2(x + 3, 84, width - 6, 87), Color(DARK, 0.91))
+		hud.draw_rect(Rect2(x + 3, 84, 80, 87), Color(ink, 0.10))
+		line(x + 3, 84, x + 3, 171, ink, 2)
+		mid("待命" if held else "已登场", x + 43, 122, 19, ink, true)
+		mid("× %d" % group.size(), x + 43, 150, 19, WHITE)
+		x += 86
+		for id in group:
+			var cx = roundf(x + pitch / 2)
+			portrait(id, Rect2(cx - 26, 89, 52, 52))
+			if not held:
+				hud.draw_rect(Rect2(cx - 34, 87, 33, 21), DARK)
+				label(
+					"%d阶" % levels[id],
+					cx - 34,
+					103,
+					15,
+					GOLD if levels[id] == 2 else WHITE,
+					33,
+					CENTER
+				)
+			mid(CARDS[id], cx, 164, 17, HUES[id])
+			x += pitch
+
+
+func gift_header(title, subtitle):
+	mid(title, 640, 43, 34, WHITE, true)
+	label(subtitle, 80, 72, 17, GOLD, 1120, CENTER)
+	gift_lineup()
+
+
 func intermission_screen():
 	hud.draw_rect(FULL, Color("040c22ac"))
 	if mode == Mode.NOMINATE:
-		mid("指定一名援助", 640, 107, 40, GOLD, true)
-		mid("替换右侧第三张候选，再从三张卡中选择一张", 640, 154, 21)
+		gift_header("指定一名援助", "替换右侧第三张候选，再从三张卡中选择一张")
 		for i in candidates():
 			var box = ally_box(i)
 			var p = box.position
@@ -3224,8 +3273,11 @@ func intermission_screen():
 		heading = "第二幕  ·  冰晶回廊"
 		sub = (ALLIES[gift_id] + " 已待命" + "    /    出发时恢复 2 格生命    /    选择一份契约或直接出发")
 		foot = "道中 28 秒    ·    击破核心或撑过 %d 秒    ·    契约持续到本局结束" % SPELL_LIMITS[4]
-	mid(heading, 640, 100, 44, WHITE, true)
-	mid(sub, 640, 149, 21, GOLD)
+	if mode == Mode.GIFT:
+		gift_header(heading, sub)
+	else:
+		mid(heading, 640, 100, 44, WHITE, true)
+		mid(sub, 640, 149, 21, GOLD)
 	for i in 3:
 		var box = offer_box(i)
 		var x = box.get_center().x
@@ -3242,7 +3294,8 @@ func intermission_screen():
 		if mode == Mode.GIFT:
 			var id = offers[i]
 			portrait(id, Rect2(x - 48, 209, 96, 96))
-			mid(ALLIES[id] + "  ·  " + ["初鸣", "共鸣"][levels[id]], x, 329, 17, c)
+			var state = "已待命 ×1" if id in standby else ("1阶 → 共鸣" if levels[id] else "初鸣")
+			mid(ALLIES[id] + "  ·  " + state, x, 329, 17, c)
 			mid(CARDS[id], x, 361, 24, WHITE, true)
 			mid(aid_help(id), x, 388, 16)
 			draw_bonds(id, x, 412)
